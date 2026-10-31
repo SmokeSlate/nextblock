@@ -1,0 +1,90 @@
+import {randomUUID} from 'node:crypto';
+import {randomToken,hash,readJson} from './security.mjs';
+import {HttpError,text,date,object,settings as validateSettings} from './validation.mjs';
+import {publicUser,getConfig,getExceptions,classmates} from './db.mjs';
+import {daySchedule,addDays,schoolDate,BLOCKS} from '../public/core/schedule.js';
+import {schedulePresentation} from '../public/core/schedule-presentation.js';
+import {scheduleIcal} from './ical.mjs';
+import {assignmentViews,courseViews,setAssignmentCompletion,setCourseDisposition} from './academic-store.mjs';
+import {lunchView} from './lunch-ai.mjs';
+
+const TOKEN_PREFIX='wc_pat_';
+const completed=new Set(['TURNED_IN','RETURNED','EXCUSED','MANUALLY_COMPLETED']);
+const listNumber=(value,{fallback,min=0,max})=>{const n=value===null||value===''?fallback:Number(value);if(!Number.isInteger(n)||n<min||n>max)throw new HttpError(400,`Use an integer from ${min} to ${max}`);return n;};
+const page=url=>({limit:listNumber(url.searchParams.get('limit'),{fallback:100,min:1,max:500}),offset:listNumber(url.searchParams.get('offset'),{fallback:0,min:0,max:10000})});
+const collection=(items,{limit,offset})=>({data:items.slice(offset,offset+limit),meta:{count:items.length,limit,offset}});
+const preferences=row=>row?{assignments:!!row.assignments,announcements:!!row.announcements,lunch:!!row.lunch}:{assignments:true,announcements:true,lunch:true};
+
+export function listApiTokens(db,userId,{now=Date.now()}={}){
+ return db.prepare('SELECT id,name,prefix,created_at,last_used_at,expires_at FROM api_tokens WHERE user_id=? AND revoked_at IS NULL AND expires_at>? ORDER BY created_at DESC').all(userId,now).map(row=>({id:row.id,name:row.name,prefix:row.prefix,createdAt:row.created_at,lastUsedAt:row.last_used_at,expiresAt:row.expires_at}));
+}
+
+export function issueApiToken(db,userId,input,{now=Date.now()}={}){
+ object(input);const name=text(input.name,80),days=input.expiresInDays===undefined?365:listNumber(input.expiresInDays,{fallback:365,min:1,max:3650});
+ if(db.prepare('SELECT COUNT(*) n FROM api_tokens WHERE user_id=? AND revoked_at IS NULL AND expires_at>?').get(userId,now).n>=20)throw new HttpError(400,'Revoke an API token before creating another');
+ const token=TOKEN_PREFIX+randomToken(),id=randomUUID(),record={id,name,prefix:token.slice(0,16),createdAt:now,lastUsedAt:null,expiresAt:now+days*86400000};
+ db.prepare('INSERT INTO api_tokens(id,user_id,name,token_hash,prefix,created_at,last_used_at,expires_at,revoked_at) VALUES(?,?,?,?,?,?,NULL,?,NULL)').run(id,userId,name,hash(token),record.prefix,now,record.expiresAt);
+ return {token,record};
+}
+
+export function revokeApiToken(db,userId,id,{now=Date.now()}={}){
+ if(typeof id!=='string'||id.length>100)throw new HttpError(404,'API token not found');
+ const result=db.prepare('UPDATE api_tokens SET revoked_at=? WHERE id=? AND user_id=? AND revoked_at IS NULL').run(now,id,userId);
+ if(!result.changes)throw new HttpError(404,'API token not found');return {revoked:true};
+}
+
+export function authenticateApiToken(db,authorization,{now=Date.now()}={}){
+ const match=typeof authorization==='string'&&authorization.match(/^Bearer (wc_pat_[A-Za-z0-9_-]{43})$/);
+ if(!match)throw new HttpError(401,'Use a valid WickCentral bearer token');
+ const row=db.prepare('SELECT t.id token_id,t.last_used_at,u.*,c.health_state bridge_health_state,c.last_success bridge_last_success,c.last_seen bridge_last_seen,c.revoked_at bridge_revoked_at FROM api_tokens t JOIN users u ON u.id=t.user_id LEFT JOIN apps_script_connections c ON c.user_id=u.id WHERE t.token_hash=? AND t.revoked_at IS NULL AND t.expires_at>?').get(hash(match[1]),now);
+ if(!row)throw new HttpError(401,'API token is invalid, expired, or revoked');
+ if(!row.last_used_at||now-row.last_used_at>60000)db.prepare('UPDATE api_tokens SET last_used_at=? WHERE id=?').run(now,row.token_id);
+ const {token_id,last_used_at,...user}=row;return {user,tokenId:token_id};
+}
+
+function settingsFor(db,userId){const row=db.prepare('SELECT settings FROM users WHERE id=?').get(userId);if(!row)throw new HttpError(404,'Account not found');return JSON.parse(row.settings);}
+function saveSettings(db,env,user,body){
+ const patch=validateSettings(body),before=settingsFor(db,user.id),profile=publicUser(user,env);
+ if(patch.courseBlocks){const own=new Set(db.prepare('SELECT id FROM courses WHERE user_id=?').all(user.id).map(row=>row.id));if(Object.keys(patch.courseBlocks).some(id=>!own.has(id)))throw new HttpError(403,'Only your imported courses can be mapped');}
+ const {displayName,...rest}=patch,next={...before,...rest};if(next.discoverable&&!profile.studentVerified)throw new HttpError(403,'Verify your student enrollment before enabling classmate matching');
+ if(displayName!==undefined)db.prepare('UPDATE users SET settings=?,name=?,display_name_customized=1 WHERE id=?').run(JSON.stringify(next),displayName,user.id);else db.prepare('UPDATE users SET settings=? WHERE id=?').run(JSON.stringify(next),user.id);return next;
+}
+function assignments(db,userId,url){
+ const status=url.searchParams.get('status')||'upcoming';if(!['upcoming','completed','all'].includes(status))throw new HttpError(400,'status must be upcoming, completed, or all');
+ const courseId=url.searchParams.get('courseId'),from=url.searchParams.get('dueFrom'),through=url.searchParams.get('dueThrough');if(from)date(from);if(through)date(through);if(from&&through&&through<from)throw new HttpError(400,'dueThrough must not precede dueFrom');
+ return assignmentViews(db,userId).filter(item=>(status==='all'||(status==='completed')===completed.has(item.state))&&(!courseId||item.course_id===courseId)&&(!from||item.due_at&&schoolDate(new Date(item.due_at))>=from)&&(!through||item.due_at&&schoolDate(new Date(item.due_at))<=through)).map(item=>({...item,late:!!item.late}));
+}
+function taskBody(value,old={}){object(value);if(value.done!==undefined&&typeof value.done!=='boolean')throw new HttpError(400,'done must be true or false');return {title:value.title===undefined?old.title:text(value.title,300),dueDate:value.due_date===undefined?old.due_date:value.due_date?date(value.due_date):null,done:value.done===undefined?!!old.done:value.done};}
+function notificationPreferences(db,userId){return preferences(db.prepare('SELECT assignments,announcements,lunch FROM notification_preferences WHERE user_id=?').get(userId));}
+function updateNotificationPreferences(db,userId,value){object(value);const next={...notificationPreferences(db,userId)};for(const key of ['assignments','announcements','lunch'])if(value[key]!==undefined){if(typeof value[key]!=='boolean')throw new HttpError(400,`${key} must be true or false`);next[key]=value[key];}db.prepare('INSERT INTO notification_preferences(user_id,assignments,announcements,lunch,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET assignments=excluded.assignments,announcements=excluded.announcements,lunch=excluded.lunch,updated_at=excluded.updated_at').run(userId,Number(next.assignments),Number(next.announcements),Number(next.lunch),Date.now());return next;}
+
+export async function apiV1Route({db,env,req,res,url,json,user}){
+ const path=url.pathname,method=req.method||'GET',userId=user.id;
+ if(path==='/api/v1'&&method==='GET')return json(res,{version:'v1',resources:['me','schedule','courses','assignments','tasks','lunch','announcements','notifications','settings','calendar.ics'],openapi:env.origin+'/api/v1/openapi.json'});
+ if(path==='/api/v1/me'&&method==='GET')return json(res,{data:publicUser(user,env)});
+ if(path==='/api/v1/settings'&&method==='GET')return json(res,{data:settingsFor(db,userId)});
+ if(path==='/api/v1/settings'&&method==='PATCH')return json(res,{data:saveSettings(db,env,user,object(await readJson(req)))});
+ if(path==='/api/v1/schedule'&&method==='GET'){const start=date(url.searchParams.get('start')||schoolDate()),days=listNumber(url.searchParams.get('days'),{fallback:7,min:1,max:90}),config=getConfig(db),exceptions=getExceptions(db),settings=settingsFor(db,userId),presentation=schedulePresentation(settings,courseViews(db,userId).courses);return json(res,{data:Array.from({length:days},(_,i)=>{const day=daySchedule(addDays(start,i),config,exceptions,settings);return {...day,slots:presentation.displaySlots(day.slots)};}),meta:{start,days}});}
+ if(path==='/api/v1/courses'&&method==='GET'){const p=page(url),settings=settingsFor(db,userId),views=courseViews(db,userId),items=views.courses.map(course=>({...course,block:settings.courseBlocks?.[course.id]||null}));return json(res,{...collection(items,p),removed:views.removed});}
+ const courseMatch=path.match(/^\/api\/v1\/courses\/([^/]+)$/);
+ if(courseMatch&&method==='PATCH'){const id=decodeURIComponent(courseMatch[1]),body=object(await readJson(req));if(body.disposition!==undefined)setCourseDisposition(db,userId,id,body.disposition);if(body.block!==undefined){if(!BLOCKS.includes(body.block)&&body.block!=='')throw new HttpError(400,'block must be A through G or empty');if(!db.prepare('SELECT 1 FROM courses WHERE user_id=? AND id=?').get(userId,id))throw new HttpError(404,'Course not found');const current=settingsFor(db,userId);saveSettings(db,env,user,{courseBlocks:{...(current.courseBlocks||{}),[id]:body.block}});}return json(res,{data:courseViews(db,userId).courses.find(course=>course.id===id)||null});}
+ const memberMatch=path.match(/^\/api\/v1\/courses\/([^/]+)\/classmates$/);
+ if(memberMatch&&method==='GET'){const id=decodeURIComponent(memberMatch[1]),profile=publicUser(user,env);if(!db.prepare('SELECT 1 FROM courses WHERE user_id=? AND id=?').get(userId,id))throw new HttpError(404,'Course not found');if(!profile.studentVerified)throw new HttpError(403,'Student verification expired');return json(res,{data:classmates(db,user,id,env)});}
+ if(path==='/api/v1/assignments'&&method==='GET'){const p=page(url);return json(res,collection(assignments(db,userId,url),p));}
+ const completionMatch=path.match(/^\/api\/v1\/assignments\/([^/]+)\/([^/]+)\/completion$/);if(completionMatch&&method==='PATCH'){const body=object(await readJson(req));return json(res,{data:setAssignmentCompletion(db,userId,decodeURIComponent(completionMatch[1]),decodeURIComponent(completionMatch[2]),body.done)});}
+ if(path==='/api/v1/tasks'&&method==='GET'){const p=page(url),items=db.prepare('SELECT id,title,due_date,done,created_at FROM tasks WHERE user_id=? ORDER BY done,due_date IS NULL,due_date,created_at').all(userId).map(item=>({...item,done:!!item.done}));return json(res,collection(items,p));}
+ if(path==='/api/v1/tasks'&&method==='POST'){if(db.prepare('SELECT COUNT(*) n FROM tasks WHERE user_id=?').get(userId).n>=1000)throw new HttpError(400,'Task limit reached');const body=taskBody(await readJson(req)),id=randomUUID(),createdAt=Date.now();db.prepare('INSERT INTO tasks VALUES(?,?,?,?,?,?)').run(id,userId,body.title,body.dueDate,Number(body.done),createdAt);return json(res,{data:{id,title:body.title,due_date:body.dueDate,done:body.done,created_at:createdAt}},201);}
+ const taskMatch=path.match(/^\/api\/v1\/tasks\/([^/]+)$/);
+ if(taskMatch&&['GET','PATCH','DELETE'].includes(method)){const id=decodeURIComponent(taskMatch[1]),old=db.prepare('SELECT * FROM tasks WHERE id=? AND user_id=?').get(id,userId);if(!old)throw new HttpError(404,'Task not found');if(method==='GET')return json(res,{data:{...old,user_id:undefined,done:!!old.done}});if(method==='DELETE'){db.prepare('DELETE FROM tasks WHERE id=? AND user_id=?').run(id,userId);res.statusCode=204;return res.end();}const body=taskBody(await readJson(req),old);db.prepare('UPDATE tasks SET title=?,due_date=?,done=? WHERE id=? AND user_id=?').run(body.title,body.dueDate,Number(body.done),id,userId);return json(res,{data:{id,title:body.title,due_date:body.dueDate,done:body.done,created_at:old.created_at}});}
+ if(path==='/api/v1/lunch'&&method==='GET'){const p=page(url),start=date(url.searchParams.get('start')||schoolDate()),days=listNumber(url.searchParams.get('days'),{fallback:7,min:1,max:90}),end=addDays(start,days-1),school=url.searchParams.get('school');if(school&&!['north','south'].includes(school))throw new HttpError(400,'school must be north or south');const items=lunchView(db).filter(item=>item.date>=start&&item.date<=end&&(!school||item.school===school));return json(res,collection(items,p));}
+ if(path==='/api/v1/announcements'&&method==='GET'){const p=page(url),on=url.searchParams.get('date');if(on)date(on);const items=db.prepare('SELECT id,title,body,start_date,end_date,severity FROM announcements ORDER BY start_date DESC,id').all().filter(item=>!on||item.start_date<=on&&item.end_date>=on);return json(res,collection(items,p));}
+ if(path==='/api/v1/notifications'&&method==='GET')return json(res,{data:notificationPreferences(db,userId)});
+ if(path==='/api/v1/notifications'&&method==='PATCH')return json(res,{data:updateNotificationPreferences(db,userId,await readJson(req))});
+ if(path==='/api/v1/calendar.ics'&&method==='GET'){const start=date(url.searchParams.get('start')||schoolDate()),end=date(url.searchParams.get('end')||addDays(start,30));const learning=courseViews(db,userId),settings=schedulePresentation(settingsFor(db,userId),learning.courses).calendarSettings(),output=scheduleIcal({start,end,config:getConfig(db),exceptions:getExceptions(db),settings,userId:hash(userId).slice(0,16)});res.writeHead(200,{'Content-Type':'text/calendar; charset=utf-8','Content-Disposition':'attachment; filename="wickcentral-schedule.ics"','Cache-Control':'no-store','Access-Control-Allow-Origin':'*'});return res.end(output);}
+ throw new HttpError(404,'API v1 route not found');
+}
+
+export function openApiSpec(origin){
+ const paths={};for(const [path,methods] of Object.entries({'/api/v1':{get:'Discover resources'},'/api/v1/me':{get:'Read profile'},'/api/v1/schedule':{get:'Read schedules'},'/api/v1/courses':{get:'List courses'},'/api/v1/courses/{courseId}':{patch:'Set course block or visibility'},'/api/v1/courses/{courseId}/classmates':{get:'List opted-in classmates'},'/api/v1/assignments':{get:'List assignments'},'/api/v1/tasks':{get:'List tasks',post:'Create a task'},'/api/v1/tasks/{taskId}':{get:'Read a task',patch:'Update a task',delete:'Delete a task'},'/api/v1/lunch':{get:'List lunch menus'},'/api/v1/announcements':{get:'List notices'},'/api/v1/notifications':{get:'Read notification preferences',patch:'Update notification preferences'},'/api/v1/settings':{get:'Read settings',patch:'Update settings'},'/api/v1/calendar.ics':{get:'Download a calendar snapshot'}}))paths[path]=Object.fromEntries(Object.entries(methods).map(([method,summary])=>[method,{summary,security:[{bearerAuth:[]}],responses:{200:{description:'Success'},400:{description:'Invalid request'},401:{description:'Invalid token'},404:{description:'Not found'}}}]));
+ return {openapi:'3.1.0',info:{title:'WickCentral API',version:'1.0.0',description:'User-owned schedules, coursework, tasks, lunch menus, notices, and preferences.'},servers:[{url:origin}],components:{securitySchemes:{bearerAuth:{type:'http',scheme:'bearer',bearerFormat:'wc_pat'}}},paths};
+}

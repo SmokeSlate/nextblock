@@ -1,0 +1,34 @@
+name: wickcentral
+services:
+  app:
+    build: .
+    network_mode: host
+    env_file: .env
+    environment:
+      APP_ORIGIN: https://wc.smke.gg
+      PORT: "3010"
+      HOST: 0.0.0.0
+      DATABASE_PATH: /data/wickcentral.db
+      DEMO_MODE: "false"
+      BACKGROUND_SYNC: "true"
+      LLAMA_CPP_URL: http://127.0.0.1:11435
+      LLAMA_CPP_MODEL: qwen3-4b-q4_k_m
+    volumes:
+      - wickcentral-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:uid=1000,gid=1000,mode=0700,size=64m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 4m
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3010/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  wickcentral-data:

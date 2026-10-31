@@ -1,0 +1,28 @@
+name: Test and container smoke check
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm run check
+      - run: npm test
+      - run: sudo apt-get update && sudo apt-get install -y python3 poppler-utils
+      - run: npm run test:imap
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose -f compose.demo.yml config --quiet
+      - run: docker compose -f compose.demo.yml up --build -d --wait
+      - run: curl --fail http://localhost:3000/healthz
+      - if: always()
+        run: docker compose -f compose.demo.yml down -v

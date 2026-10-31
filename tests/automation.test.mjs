@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {fixture,NOW,ID,prefs} from './automation-fixture.mjs';
+import {profile,saveProfile} from '../server/automation/store.mjs';
+import {desiredEvents,reconcileLocal,calendarIcs,fold} from '../server/automation/calendar.mjs';
+import {createAutomationWorker} from '../server/automation/engine.mjs';
+import {getConfig} from '../server/db.mjs';
+
+test('calendar publication refuses unverified setup',t=>{const{db,env}=fixture(t);prefs(db,env,{scheduleConfirmed:false});assert.throws(()=>desiredEvents(db,env,ID,{now:NOW}),/Confirm/);prefs(db,env,{scheduleConfirmed:true});const config=getConfig(db);config.verified=false;db.prepare("UPDATE settings SET value=? WHERE key='school'").run(JSON.stringify(config));assert.throws(()=>desiredEvents(db,env,ID,{now:NOW}),/administrator/);});
+
+test('calendar profile ignores removed mailbox credentials and bus choices',t=>{const{db,env}=fixture(t),stored=profile(db,env,ID);saveProfile(db,env,ID,{prefs:{...stored.prefs,imapEnabled:true,automatic:true,trips:[{id:'old-bus'}]},secrets:{appPassword:'old-password',feedToken:'keep-feed'}});const current=profile(db,env,ID);assert.equal('imapEnabled' in current.prefs,false);assert.equal('automatic' in current.prefs,false);assert.equal('trips' in current.prefs,false);assert.equal('appPassword' in current.secrets,false);assert.equal(current.secrets.feedToken,'keep-feed');});
+
+test('calendar generation contains classes, lunch and assignments but no bus events',t=>{const{db,env}=fixture(t),events=desiredEvents(db,env,ID,{now:NOW,days:7}).events;assert.ok(events.some(event=>event.category==='class'));assert.ok(events.some(event=>event.category==='lunch'));assert.ok(events.some(event=>event.category==='assignment'));assert.equal(events.some(event=>event.category==='bus'),false);});
+
+test('calendar ledger is idempotent and category feeds stay separate',t=>{const{db,env}=fixture(t);reconcileLocal(db,env,ID,{now:NOW,days:2});assert.equal(reconcileLocal(db,env,ID,{now:NOW+1000,days:2}).changed,0);const lunch=calendarIcs(db,env,ID,'lunch',{now:NOW});assert.match(lunch,/BEGIN:VCALENDAR/);assert.doesNotMatch(lunch,/CATEGORIES:CLASS/);assert.throws(()=>calendarIcs(db,env,ID,'bus',{now:NOW}),/not found/);for(const line of fold('DESCRIPTION:'+('🍎'.repeat(100))).split('\r\n'))assert.ok(Buffer.byteLength(line)<=74);});
+
+test('calendar worker only reconciles local calendar state',async t=>{const{db,env}=fixture(t),worker=createAutomationWorker(db,env);await worker.tick();assert.equal(profile(db,env,ID).status.calendar.ok,true);assert.ok(db.prepare('SELECT COUNT(*) n FROM auto_events').get().n>0);assert.equal(worker.busy,false);await worker.stop();});

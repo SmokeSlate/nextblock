@@ -1,0 +1,16 @@
+[package]
+name = "wickcentral"
+version = "1.1.0"
+description = "WickCentral native shell"
+authors = ["WickCentral"]
+edition = "2021"
+
+[lib]
+name = "wickcentral_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }

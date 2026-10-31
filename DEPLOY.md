@@ -1,0 +1,158 @@
+# Deploy WickCentral
+
+This deployment runs the Node server and SQLite in Docker. Qwen3-4B runs outside Docker through a native llama.cpp system service. Google access stays in the centrally managed Apps Script project.
+
+`wc.smke.gg` is published by the small streaming proxy in `cloudflare/wc-domain`. Cloudflare owns its DNS record and certificate as a Worker Custom Domain, while the existing named tunnel remains the upstream connection to port 3010. Deploy that alias with `wrangler deploy --config cloudflare/wc-domain/wrangler.jsonc`.
+
+## 1. Prepare the host
+
+Install Docker Engine with the Compose plugin, `curl`, and systemd on an x86-64 Linux host. The stack is CPU-compatible and does not require an NVIDIA GPU. Keep at least 4 GB free for llama.cpp and `Qwen3-4B-Q4_K_M.gguf`, plus room for Docker images, SQLite, and backups.
+
+Generate the configuration:
+
+```sh
+node scripts/setup.mjs
+```
+
+The setup script creates a new encryption key, Apps Script shared secret, and Web Push VAPID key pair. It refuses to overwrite an existing `.env`. Keep these values when upgrading. Losing the encryption key makes retained mail and automation secrets unreadable. Rotating the VAPID keys invalidates every device subscription.
+
+Set these values in `.env`:
+
+```dotenv
+APP_ORIGIN=https://schedule.your-domain.example
+APPS_SCRIPT_WEB_APP_URL=https://script.google.com/macros/s/DEPLOYMENT_ID/exec
+APPS_SCRIPT_SHARED_SECRET=keep-the-generated-value
+ALLOWED_GOOGLE_DOMAINS=north.example,south.example
+ADMIN_EMAILS=your-school-email@north.example
+CLOUDFLARE_TUNNEL_TOKEN=your-named-tunnel-token
+AUTOMATION_ENABLED=true
+BACKGROUND_SYNC=true
+VAPID_PUBLIC_KEY=generated-public-key
+VAPID_PRIVATE_KEY=generated-private-key
+VAPID_SUBJECT=https://schedule.your-domain.example/
+LLAMA_CPP_URL=http://127.0.0.1:11435
+LLAMA_CPP_MODEL=qwen3-4b-q4_k_m
+DEMO_MODE=false
+```
+
+Do not commit `.env` or paste its secrets into chat.
+
+Existing deployments created before push notifications need one VAPID key pair. Run `npx web-push generate-vapid-keys`, add both keys and the public HTTPS site URL as `VAPID_SUBJECT`, then recreate the app container. Keep the private key secret and stable.
+
+## 2. Deploy Apps Script
+
+Follow [docs/APPS_SCRIPT_SETUP.md](docs/APPS_SCRIPT_SETUP.md). In short:
+
+1. Create one operator-owned standalone Apps Script project.
+2. copy in `google-apps-script/Code.gs` and `google-apps-script/appsscript.json`.
+3. Set `WICKCENTRAL_URL` and `WICKCENTRAL_SHARED_SECRET` in Script Properties.
+4. Deploy it as a web app that executes as the user accessing it and is limited to the school domain. Repeat the deployment under each accepted Workspace domain. A North-scoped deployment cannot sign in South Campus users.
+5. Put its `/exec` URL in `APPS_SCRIPT_WEB_APP_URL`.
+
+Students must not receive edit access to the script or its properties. The bridge secret authenticates imported school identity and Classroom membership.
+
+Apps Script still needs Google authorization. Ask the Workspace administrator to approve the project and requested Classroom, Gmail, Calendar, external request, and trigger scopes. Gmail read access is restricted under Google's policy. The bridge cannot override a school block.
+
+## 3. Create the Cloudflare tunnel
+
+Create a remotely managed named tunnel on a domain you control. Configure its public hostname to use this service on mb-1:
+
+```text
+http://localhost:3010
+```
+
+The mb-1 connector runs as a host service, while the app container uses host networking and binds only to loopback. Copy the tunnel token to `/etc/cloudflared/wickcentral.token` with mode `0600`; do not pass it to application code.
+
+Do not forward router ports or publish port 11435. Create cache-bypass rules for `/auth/*`, `/bridge/*`, `/api/*`, `/calendar/*`, and HTML. Avoid logging private calendar URLs.
+
+## 4. Download the model and start
+
+```sh
+sudo sh scripts/install-llama-mb1.sh
+docker compose -f compose.mb1.yml up -d --build
+sudo cp ops/cloudflared-wickcentral.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now cloudflared-wickcentral
+```
+
+The pinned service uses llama.cpp build `b10930`, the official Qwen `Qwen3-4B-Q4_K_M.gguf` file, six CPU threads, an 8,192-token context, temperature 0, one inference slot, and grammar-constrained JSON. It binds to `127.0.0.1:11435`, so only software on mb-1 can call it.
+
+Check the services:
+
+```sh
+docker compose -f compose.mb1.yml ps
+docker compose -f compose.mb1.yml logs --tail=80 app
+systemctl status llama.cpp-wickcentral cloudflared-wickcentral
+curl --fail http://127.0.0.1:3010/healthz
+curl --fail http://127.0.0.1:11435/health
+```
+
+A healthy endpoint proves only that Node and SQLite answer. Test Apps Script pairing, Classroom, Gmail, model inference, feeds, and the dedicated calendar separately.
+
+## 5. Pair the first account
+
+Open the public WickCentral address and choose **Continue through Apps Script**. Google opens the central script under the student's account. After authorization, the script:
+
+- signs the pairing request;
+- installs a one-minute trigger owned by that student;
+- imports the first Classroom snapshot;
+- returns the browser to WickCentral;
+- creates the normal seven-day local session.
+
+Confirm that the email and courses are correct. The exact email in `ADMIN_EMAILS` receives calendar administration access.
+
+## 6. Verify the school baseline
+
+Before publishing calendars or enabling automatic changes, confirm:
+
+- school-year start and end dates;
+- rotation anchor and index;
+- ordinary bell times and lunch variant;
+- holidays and special days;
+- course-to-block mappings;
+- selected bus route names and published times.
+
+The included baseline is not proof of the current school schedule. Leave publication blocked until the operator and student verify it.
+
+## 7. Enable automation
+
+Open **Automatic email, bus & calendar sync**. Add exact trusted sender addresses, confirm the schedule, and enable the desired switches.
+
+Run **Sync Apps Script** once after changing Gmail or Calendar switches. The first cycle tells the script which sources are enabled. A later cycle begins Gmail import. Raw mail is bounded and filtered again on the server. Messages without matching receiving-provider authentication remain review-only.
+
+The script creates `WickCentral Automatic Schedule` as a secondary calendar. It refuses to modify the primary calendar. Private ICS feeds remain available for Apple Calendar and other clients.
+
+## 8. Backups and upgrades
+
+Use the supplied backup command while the app is running:
+
+```sh
+npm run backup -- ./backups/wickcentral-YYYY-MM-DD.db
+```
+
+Store the backup on encrypted media and keep the matching `TOKEN_ENCRYPTION_KEY` separately. A database snapshot contains academic records and retained encrypted mail.
+
+Before an upgrade, back up the database and `.env`. Rebuild with the same Compose project and volume. Never regenerate the encryption key or Apps Script shared secret during a normal upgrade.
+
+## 9. Disconnect or remove a student
+
+Disconnecting inside WickCentral rejects later bridge cycles, disables automation, revokes private feed links, and removes imported Classroom data. It cannot delete a trigger owned by a Google user.
+
+The student or operator must also remove the `syncWickCentral` trigger in Apps Script. Revoke the script in the Google account if access should end completely.
+
+## Acceptance checklist
+
+Before relying on the app for transport or opening it to other students:
+
+- restore a real database backup in a test environment;
+- pair and sync a real approved school account;
+- confirm the script runs under the accessing student, not the operator;
+- verify that student's one-minute trigger;
+- compare imported courses and assignments with Classroom;
+- process a real authenticated announcement in review mode;
+- confirm no unrelated Gmail message reaches the queue;
+- apply and undo one reviewed schedule change;
+- confirm the secondary calendar updates and the primary calendar does not;
+- revoke a private feed link and confirm it stops working;
+- disconnect a student and remove the Apps Script trigger;
+- verify that the database, secrets, bridge endpoints, and llama.cpp are not publicly exposed.

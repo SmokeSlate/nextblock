@@ -1,0 +1,19 @@
+{
+  "prefs": {
+    "mirrorEnabled": true,
+    "scheduleConfirmed": true,
+    "includeAssignments": true
+  },
+  "status": {},
+  "feed": {
+    "all": "https://fictional.example/calendar/NOT-A-REAL-TOKEN/all.ics",
+    "class": "https://fictional.example/calendar/NOT-A-REAL-TOKEN/class.ics",
+    "lunch": "https://fictional.example/calendar/NOT-A-REAL-TOKEN/lunch.ics",
+    "assignment": "https://fictional.example/calendar/NOT-A-REAL-TOKEN/assignment.ics"
+  },
+  "csrf": "fictional-csrf",
+  "enabled": true,
+  "demo": false,
+  "readiness": [],
+  "events": []
+}

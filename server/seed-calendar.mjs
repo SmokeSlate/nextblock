@@ -1,0 +1,38 @@
+import {readFileSync} from 'node:fs';
+import {getConfig} from './db.mjs';
+import {importFeed} from './feeds.mjs';
+import {plannerConfig,plannerExceptions,plannerAnnouncements} from './planner-2026-27.mjs';
+import {exception as validateException} from './validation.mjs';
+const SOURCE='https://north.example/calendar';
+/** A review queue, never an automatic claim that the bell schedule is verified. */
+export function seedReferenceCalendar(db){
+ const marker='reference-calendar-2026-27';const c=getConfig(db);
+ if(!c.startDate.startsWith('2026-')||db.prepare('SELECT key FROM settings WHERE key=?').get(marker))return;
+ if(!c.verified&&c.startDate==='2026-09-01'&&c.endDate==='2027-06-15'){
+  c.startDate='2026-09-08';c.endDate='2027-06-08';
+  c.sourceNote='Opening date and MS/US closing ceremony from the published 2026–27 calendar. Holidays are queued for review. Bell times, exam days, early dismissals and the A–G rotation anchor still require verification.';
+  db.prepare("UPDATE settings SET value=? WHERE key='school'").run(JSON.stringify(c));
+ }
+ importFeed(db,'school',readFileSync(new URL('../config/north-2026-27-review.ics',import.meta.url),'utf8'),SOURCE);
+ for(const date of ['2026-11-24','2026-12-18'])db.prepare('INSERT OR IGNORE INTO announcements VALUES(?,?,?,?,?,?)').run('reference-early-'+date,'Early dismissal — confirm exact times','The published year calendar lists early dismissal today but does not give bell times. Check current school communications; an administrator must publish the exact schedule.',date,date,'warning');
+ db.prepare('INSERT INTO settings VALUES(?,?)').run(marker,'loaded-for-review');
+}
+
+/** One-time import of the printed 2026–27 Upper School planner supplied by the operator. */
+export function seedPlannerCalendar(db){
+ const marker='planner-calendar-2026-27-v3';if(db.prepare('SELECT key FROM settings WHERE key=?').get(marker))return false;
+ const current=getConfig(db);if(!current.startDate.startsWith('2026-'))return false;
+ const now=Date.now();db.exec('BEGIN IMMEDIATE');try{
+  if(db.prepare("SELECT key FROM settings WHERE key='planner-calendar-2026-27-v2'").get()){
+   const correction=validateException(plannerExceptions.find(item=>item.date==='2026-10-16'));
+   db.prepare('INSERT OR REPLACE INTO exceptions VALUES(?,?,?)').run(correction.date,JSON.stringify(correction),now);
+   db.prepare('INSERT INTO settings VALUES(?,?)').run(marker,'imported');db.exec('COMMIT');return true;
+  }
+  db.prepare("UPDATE settings SET value=? WHERE key='school'").run(JSON.stringify(plannerConfig));
+  for(const raw of plannerExceptions){const item=validateException(raw);db.prepare('INSERT OR REPLACE INTO exceptions VALUES(?,?,?)').run(item.date,JSON.stringify(item),now);}
+  for(const item of plannerAnnouncements)db.prepare('INSERT OR REPLACE INTO announcements VALUES(?,?,?,?,?,?)').run(item.id,item.title,item.body,item.start_date,item.end_date,item.severity);
+  db.prepare('DELETE FROM announcements WHERE id IN (?,?)').run('reference-early-2026-11-24','reference-early-2026-12-18');
+  db.prepare('UPDATE feed_candidates SET status=? WHERE source=?').run('approved',SOURCE);
+  db.prepare('INSERT INTO settings VALUES(?,?)').run(marker,'imported');db.exec('COMMIT');return true;
+ }catch(error){db.exec('ROLLBACK');throw error;}
+}

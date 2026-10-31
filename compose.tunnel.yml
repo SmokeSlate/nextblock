@@ -1,0 +1,44 @@
+# Standalone deployment: docker compose -f compose.tunnel.yml up -d --build
+# In Cloudflare's named-tunnel dashboard, route your hostname to http://localhost:3010.
+services:
+  app:
+    build: .
+    env_file: .env
+    environment:
+      PORT: "3010"
+      HOST: 127.0.0.1
+      DATABASE_PATH: /data/wickcentral.db
+      LLAMA_CPP_URL: http://127.0.0.1:11435
+      CLOUDFLARE_TUNNEL_TOKEN: "" # Never pass tunnel credentials to application code.
+    network_mode: host
+    volumes:
+      - wickcentral-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:uid=1000,gid=1000,mode=0700,size=64m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 4m
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3010/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+  cloudflared:
+    image: ${CLOUDFLARED_IMAGE:-cloudflare/cloudflared:latest}
+    command: tunnel --no-autoupdate run
+    network_mode: host
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN in .env}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      app:
+        condition: service_healthy
+volumes:
+  wickcentral-data:

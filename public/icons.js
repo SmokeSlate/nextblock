@@ -1,0 +1,28 @@
+const paths={
+ calendar:'M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2m3 10h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01',
+ check:'m5 12 4 4L19 6', tasks:'M9 5h11M9 12h11M9 19h11M3 5h.01M3 12h.01M3 19h.01',
+ book:'M4 3h6a3 3 0 0 1 3 3v15a3 3 0 0 0-3-3H4zM13 6a3 3 0 0 1 3-3h5v15h-5a3 3 0 0 0-3 3',
+ campus:'m3 10 9-7 9 7M5 10v10m14-10v10M9 10v10m6-10v10M3 21h18M9 7h6',
+ settings:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2',
+ chevron:'m9 5 7 7-7 7', left:'m15 5-7 7 7 7', down:'m5 9 7 7 7-7', arrow:'M4 12h16m-6-6 6 6-6 6',
+ sync:'M20 7a8 8 0 0 0-13-2L3 9m0-6v6h6M4 17a8 8 0 0 0 13 2l4-4m0 6v-6h-6',
+ clock:'M12 8v4l3 2M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
+ users:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M15 3a4 4 0 0 1 0 8M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+ chat:'M21 14a4 4 0 0 1-4 4H8l-5 3v-15a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4zM8 8h8M8 12h5',
+ plus:'M12 5v14M5 12h14', x:'m6 6 12 12M6 18 18 6',
+ external:'M14 3h7v7m0-7L10 14M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5',
+ shield:'m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6zM8 12l3 3 5-6',
+ bell:'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4',
+ food:'M4 3v7a3 3 0 0 0 6 0V3M7 3v19M20 3c-4 0-5 7-4 10h4m0-10v19',
+ download:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
+ logout:'M9 3H4v18h5m5-14 5 5-5 5M8 12h11',
+ moon:'M20.9 13A9 9 0 0 1 11 3a9 9 0 1 0 9.9 10',
+ sun:'M12 3V1m0 22v-2M3 12H1m22 0h-2M4.2 4.2 2.8 2.8m18.4 18.4-1.4-1.4M4.2 19.8l-1.4 1.4M21.2 2.8l-1.4 1.4M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0',
+ wifi:'m3 8 3-2a12 12 0 0 1 15 2M6 12a8 8 0 0 1 12 0m-9 4a4 4 0 0 1 6 0m-3 4h.01M2 2l20 20',
+ info:'M12 11v6m0-10h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
+ trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7', edit:'m16 3 5 5-12 12-6 1 1-6zM14 5l5 5',
+ grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+ more:'M5 12h.01M12 12h.01M19 12h.01',
+ share:'M4 12v8h16v-8M12 16V3m-5 5 5-5 5 5'
+};
+export const icon=(name,cls='')=>`<svg class="icon ${cls}" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]||paths.info}"/></svg>`;

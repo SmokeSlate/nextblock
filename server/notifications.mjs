@@ -1,0 +1,96 @@
+import {createHash} from 'node:crypto';
+import webpush from 'web-push';
+import {schoolDate,ZONE} from '../public/core/schedule.js';
+import {HttpError} from './validation.mjs';
+import {lunchSummary,lunchView} from './lunch-ai.mjs';
+
+const defaultPreferences=()=>({assignments:true,announcements:true,lunch:true});
+const subscriptionId=endpoint=>createHash('sha256').update(endpoint).digest('hex');
+const bool=(value,name)=>{if(typeof value!=='boolean')throw new HttpError(400,`${name} must be true or false`);return value;};
+const clip=(value,max)=>String(value||'').replace(/\s+/g,' ').trim().slice(0,max);
+const knownPushHost=host=>['fcm.googleapis.com','updates.push.services.mozilla.com','push.services.mozilla.com','web.push.apple.com','push.opera.com'].includes(host)||host.endsWith('.notify.windows.com');
+
+function validSubscription(value){
+ if(!value||typeof value!=='object'||Array.isArray(value))throw new HttpError(400,'Use a valid push subscription');
+ let endpoint;try{endpoint=new URL(value.endpoint);}catch{throw new HttpError(400,'Use a valid push endpoint');}
+ if(endpoint.protocol!=='https:'||endpoint.username||endpoint.password||endpoint.href.length>2048)throw new HttpError(400,'Push endpoints must use HTTPS');
+ if(!knownPushHost(endpoint.hostname.toLowerCase()))throw new HttpError(400,'Unsupported Web Push provider');
+ const p256dh=value.keys?.p256dh,auth=value.keys?.auth,encoded=/^[A-Za-z0-9_-]+$/;
+ if(typeof p256dh!=='string'||p256dh.length<40||p256dh.length>200||!encoded.test(p256dh)||typeof auth!=='string'||auth.length<8||auth.length>100||!encoded.test(auth))throw new HttpError(400,'Invalid push subscription keys');
+ return {endpoint:endpoint.href,p256dh,auth};
+}
+
+function preferenceRow(db,userId){
+ const row=db.prepare('SELECT assignments,announcements,lunch FROM notification_preferences WHERE user_id=?').get(userId);
+ return row?{assignments:!!row.assignments,announcements:!!row.announcements,lunch:!!row.lunch}:defaultPreferences();
+}
+
+function minutesInSchoolZone(now){const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:ZONE,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(now)).filter(part=>part.type!=='literal').map(part=>[part.type,Number(part.value)]));return parts.hour*60+parts.minute;}
+function lunchPayload(db,date){
+ const names={north:'North',south:'South Campus'},menus=lunchView(db).filter(menu=>menu.date===date&&menu.items.length);
+ if(!menus.length)return null;
+ const body=menus.map(menu=>`${names[menu.school]||menu.school}: ${lunchSummary(menu.items,{maxItems:2,maxLength:68})}`).join(' · ');
+ return{kind:'lunch',title:'Lunch today',body:clip(body,180),url:'/#lunch',tag:`lunch-${date}`};
+}
+
+function assignmentPayload(row,now){
+ const due=new Date(row.due_at),sameDay=schoolDate(due)===schoolDate(new Date(now));
+ const time=due.toLocaleTimeString('en-US',{timeZone:ZONE,hour:'numeric',minute:'2-digit'});
+ return {kind:'assignment',title:clip(row.title,110),body:clip(`${row.course_name} · Due ${sameDay?'today':'tomorrow'} at ${time}`,180),url:'/#planner',tag:`assignment-${row.course_id}-${row.id}`};
+}
+
+function eventsFor(db,userId,preferences,now){
+ const events=[];
+ if(preferences.assignments){
+  const limit=now+24*60*60*1000;
+  const rows=db.prepare("SELECT a.course_id,a.id,a.title,a.due_at,c.name course_name FROM assignments a JOIN courses c ON c.user_id=a.user_id AND c.id=a.course_id LEFT JOIN course_preferences p ON p.user_id=a.user_id AND p.canonical_id=a.course_id LEFT JOIN assignment_overrides o ON o.user_id=a.user_id AND o.course_id=a.course_id AND o.assignment_id=a.id WHERE a.user_id=? AND a.due_at IS NOT NULL AND a.state NOT IN ('TURNED_IN','RETURNED','EXCUSED') AND o.completed_at IS NULL AND COALESCE(p.disposition,'visible')='visible'").all(userId);
+  for(const row of rows){const due=Date.parse(row.due_at);if(Number.isFinite(due)&&due>now&&due<=limit)events.push({key:`assignment:${row.course_id}:${row.id}:${row.due_at}`,payload:assignmentPayload(row,now)});}
+ }
+ if(preferences.announcements){
+  const date=schoolDate(new Date(now));
+  for(const row of db.prepare('SELECT id,title,body,start_date,end_date,severity FROM announcements WHERE start_date<=? AND end_date>=? ORDER BY start_date,id').all(date,date))events.push({key:`announcement:${row.id}:${row.start_date}:${row.end_date}`,payload:{kind:'announcement',title:clip(row.title,110),body:clip(row.body,180),url:'/#today',tag:`announcement-${row.id}`,urgent:row.severity==='urgent'}});
+ }
+ const schoolMinutes=minutesInSchoolZone(now);
+ if(preferences.lunch&&schoolMinutes>=600&&schoolMinutes<720){const date=schoolDate(new Date(now)),payload=lunchPayload(db,date);if(payload)events.push({key:`lunch:${date}`,payload});}
+ return events;
+}
+
+export function createNotificationService(db,env,{send,clock=Date.now,logger=console}={}){
+ const available=!!(env.pushPublicKey&&env.pushPrivateKey&&env.pushSubject);
+ let deliver=send;
+ if(!deliver&&available){webpush.setVapidDetails(env.pushSubject,env.pushPublicKey,env.pushPrivateKey);deliver=(subscription,payload)=>webpush.sendNotification(subscription,JSON.stringify(payload),{TTL:3600,urgency:payload.urgent?'high':'normal'});}
+ const view=userId=>({available,publicKey:available?env.pushPublicKey:'',deviceCount:db.prepare('SELECT COUNT(*) n FROM push_subscriptions WHERE user_id=?').get(userId).n,preferences:preferenceRow(db,userId)});
+ async function subscribe(userId,value){
+  if(!available)throw new HttpError(503,'Push notifications are not configured');
+  const item=validSubscription(value),id=subscriptionId(item.endpoint),now=clock(),existing=db.prepare('SELECT user_id FROM push_subscriptions WHERE id=?').get(id);
+  if(existing&&existing.user_id!==userId)db.prepare('DELETE FROM push_subscriptions WHERE id=?').run(id);
+  db.prepare('INSERT INTO push_subscriptions(id,user_id,endpoint,p256dh,auth,created_at,last_seen) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET user_id=excluded.user_id,p256dh=excluded.p256dh,auth=excluded.auth,last_seen=excluded.last_seen').run(id,userId,item.endpoint,item.p256dh,item.auth,now,now);
+  db.prepare('INSERT OR IGNORE INTO notification_preferences(user_id,assignments,announcements,lunch,updated_at) VALUES(?,?,?,?,?)').run(userId,1,1,1,now);
+  return {subscribed:true,deviceCount:view(userId).deviceCount};
+ }
+ function unsubscribe(userId,endpoint){
+  if(typeof endpoint!=='string'||endpoint.length>2048)throw new HttpError(400,'Use a valid push endpoint');
+  return {removed:db.prepare('DELETE FROM push_subscriptions WHERE id=? AND user_id=?').run(subscriptionId(endpoint),userId).changes>0,deviceCount:view(userId).deviceCount};
+ }
+ function updatePreferences(userId,value){
+  if(!value||typeof value!=='object'||Array.isArray(value))throw new HttpError(400,'Use valid notification preferences');
+  const current=preferenceRow(db,userId),next={assignments:value.assignments===undefined?current.assignments:bool(value.assignments,'assignments'),announcements:value.announcements===undefined?current.announcements:bool(value.announcements,'announcements'),lunch:value.lunch===undefined?current.lunch:bool(value.lunch,'lunch')},now=clock();
+  db.prepare('INSERT INTO notification_preferences(user_id,assignments,announcements,lunch,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET assignments=excluded.assignments,announcements=excluded.announcements,lunch=excluded.lunch,updated_at=excluded.updated_at').run(userId,Number(next.assignments),Number(next.announcements),Number(next.lunch),now);return next;
+ }
+ async function attempt(row,payload){
+  try{await deliver({endpoint:row.endpoint,keys:{p256dh:row.p256dh,auth:row.auth}},payload);return 'sent';}
+  catch(error){if([404,410].includes(error?.statusCode)){db.prepare('DELETE FROM push_subscriptions WHERE id=?').run(row.id);return 'removed';}logger.error?.('Push notification failed:',clip(error?.message||error,300));return 'failed';}
+ }
+ async function sendTest(userId){
+  if(!available||!deliver)throw new HttpError(503,'Push notifications are not configured');
+  const rows=db.prepare('SELECT * FROM push_subscriptions WHERE user_id=? ORDER BY created_at LIMIT 20').all(userId);if(!rows.length)throw new HttpError(400,'Turn on notifications on this device first');
+  let sent=0,removed=0;for(const row of rows){const result=await attempt(row,{kind:'test',title:'WickCentral notifications are on',body:'Assignment reminders, lunch menus, and school alerts can reach this device.',url:'/#settings',tag:'wickcentral-test'});if(result==='sent')sent++;if(result==='removed')removed++;}return {sent,removed};
+ }
+ async function tick(){
+  if(!available||!deliver)return 0;const now=clock();db.prepare('DELETE FROM notification_deliveries WHERE sent_at<?').run(now-90*86400000);let sent=0;
+  const rows=db.prepare('SELECT * FROM push_subscriptions ORDER BY last_seen DESC LIMIT 500').all();
+  for(const row of rows){for(const event of eventsFor(db,row.user_id,preferenceRow(db,row.user_id),now)){if(db.prepare('SELECT 1 FROM notification_deliveries WHERE subscription_id=? AND event_key=?').get(row.id,event.key))continue;const result=await attempt(row,event.payload);if(result==='removed')break;if(result==='sent'){db.prepare('INSERT OR IGNORE INTO notification_deliveries VALUES(?,?,?)').run(row.id,event.key,now);sent++;}}}
+  return sent;
+ }
+ return {view,subscribe,unsubscribe,updatePreferences,sendTest,tick};
+}

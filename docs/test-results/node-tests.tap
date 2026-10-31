@@ -1,0 +1,634 @@
+
+> wickcentral@1.0.0 test
+> node --test tests/*.test.mjs
+
+TAP version 13
+# (node:577) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: anonymous requests cannot read private bootstrap, assignments or exports
+ok 1 - anonymous requests cannot read private bootstrap, assignments or exports
+  ---
+  duration_ms: 29.163913
+  type: 'test'
+  ...
+# Subtest: demo bootstrap contains own data but no OAuth tokens or peer email addresses
+ok 2 - demo bootstrap contains own data but no OAuth tokens or peer email addresses
+  ---
+  duration_ms: 9.563347
+  type: 'test'
+  ...
+# Subtest: mutations require exact Origin AND session CSRF token
+ok 3 - mutations require exact Origin AND session CSRF token
+  ---
+  duration_ms: 12.178188
+  type: 'test'
+  ...
+# Subtest: personal task add, edit, complete and delete are persisted and owner-isolated
+ok 4 - personal task add, edit, complete and delete are persisted and owner-isolated
+  ---
+  duration_ms: 15.69144
+  type: 'test'
+  ...
+# Subtest: pending students cannot enable discovery and unowned courses cannot be mapped
+ok 5 - pending students cannot enable discovery and unowned courses cannot be mapped
+  ---
+  duration_ms: 6.899823
+  type: 'test'
+  ...
+# Subtest: opt-in matches exact verified participants and hiding a course removes them
+ok 6 - opt-in matches exact verified participants and hiding a course removes them
+  ---
+  duration_ms: 9.094502
+  type: 'test'
+  ...
+# Subtest: ordinary users cannot administer schedules or elevate their account
+ok 7 - ordinary users cannot administer schedules or elevate their account
+  ---
+  duration_ms: 5.630585
+  type: 'test'
+  ...
+# Subtest: admin holiday ranges, early dismissal and removal recalculate schedule
+ok 8 - admin holiday ranges, early dismissal and removal recalculate schedule
+  ---
+  duration_ms: 10.918625
+  type: 'test'
+  ...
+# Subtest: calendar review workflow does not publish before approval and covers multi-day events
+ok 9 - calendar review workflow does not publish before approval and covers multi-day events
+  ---
+  duration_ms: 8.318205
+  type: 'test'
+  ...
+# Subtest: invalid schedules, excessively large windows and request bodies return client errors
+ok 10 - invalid schedules, excessively large windows and request bodies return client errors
+  ---
+  duration_ms: 20.135811
+  type: 'test'
+  ...
+# Subtest: export uses mapped course names when custom labels are empty
+ok 11 - export uses mapped course names when custom labels are empty
+  ---
+  duration_ms: 7.375467
+  type: 'test'
+  ...
+# Subtest: public resources have restrictive headers and secrets are not static files
+ok 12 - public resources have restrictive headers and secrets are not static files
+  ---
+  duration_ms: 14.298065
+  type: 'test'
+  ...
+# Subtest: notices can be published and deleted by app administrators
+ok 13 - notices can be published and deleted by app administrators
+  ---
+  duration_ms: 5.302401
+  type: 'test'
+  ...
+# Subtest: disconnect removes imported data and discovery but retains personal tasks
+ok 14 - disconnect removes imported data and discovery but retains personal tasks
+  ---
+  duration_ms: 2.944126
+  type: 'test'
+  ...
+# Subtest: logout invalidates server session and clears cookie
+ok 15 - logout invalidates server session and clears cookie
+  ---
+  duration_ms: 3.316886
+  type: 'test'
+  ...
+# Subtest: real account deletion requires confirmation and clears own records only
+ok 16 - real account deletion requires confirmation and clears own records only
+  ---
+  duration_ms: 5.963045
+  type: 'test'
+  ...
+# Subtest: demo login is unavailable in non-demo deployments
+ok 17 - demo login is unavailable in non-demo deployments
+  ---
+  duration_ms: 2.557986
+  type: 'test'
+  ...
+# (node:578) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Classroom sync uses own student enrollment and own submissions only
+ok 18 - Classroom sync uses own student enrollment and own submissions only
+  ---
+  duration_ms: 20.817665
+  type: 'test'
+  ...
+# Subtest: pagination fetches every page and keeps same student filter
+ok 19 - pagination fetches every page and keeps same student filter
+  ---
+  duration_ms: 1.179474
+  type: 'test'
+  ...
+# Subtest: repeated pagination tokens fail rather than silently truncate
+ok 20 - repeated pagination tokens fail rather than silently truncate
+  ---
+  duration_ms: 1.439424
+  type: 'test'
+  ...
+# Subtest: failed enrollment listing preserves existing courses and verification timestamp
+ok 21 - failed enrollment listing preserves existing courses and verification timestamp
+  ---
+  duration_ms: 2.759969
+  type: 'test'
+  ...
+# Subtest: permission errors retain previous per-course assignment snapshots
+ok 22 - permission errors retain previous per-course assignment snapshots
+  ---
+  duration_ms: 3.286971
+  type: 'test'
+  ...
+# Subtest: removed courses lose assignments and mappings after complete enrollment refresh
+ok 23 - removed courses lose assignments and mappings after complete enrollment refresh
+  ---
+  duration_ms: 3.6854
+  type: 'test'
+  ...
+# Subtest: token renewal keeps refresh token encrypted and cannot be transplanted to another user
+ok 24 - token renewal keeps refresh token encrypted and cannot be transplanted to another user
+  ---
+  duration_ms: 2.067868
+  type: 'test'
+  ...
+# Subtest: disconnect during access-token renewal cannot restore a revoked local connection
+ok 25 - disconnect during access-token renewal cannot restore a revoked local connection
+  ---
+  duration_ms: 1.108857
+  type: 'test'
+  ...
+# Subtest: disconnect during enrollment fetch cannot recreate courses or enable matching
+ok 26 - disconnect during enrollment fetch cannot recreate courses or enable matching
+  ---
+  duration_ms: 1.15783
+  type: 'test'
+  ...
+# Subtest: Classroom due time is UTC and links cannot point to arbitrary origins
+ok 27 - Classroom due time is UTC and links cannot point to arbitrary origins
+  ---
+  duration_ms: 0.340021
+  type: 'test'
+  ...
+# (node:579) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: multi-day all-day events retain exclusive end date
+ok 28 - multi-day all-day events retain exclusive end date
+  ---
+  duration_ms: 2.643975
+  type: 'test'
+  ...
+# Subtest: folded descriptions, escaped delimiters and HTML become safe text
+ok 29 - folded descriptions, escaped delimiters and HTML become safe text
+  ---
+  duration_ms: 0.334423
+  type: 'test'
+  ...
+# Subtest: weekly recurrence respects count and EXDATE
+ok 30 - weekly recurrence respects count and EXDATE
+  ---
+  duration_ms: 1.109599
+  type: 'test'
+  ...
+# Subtest: monthly ordinal BYDAY and yearly BYMONTH recurrence
+ok 31 - monthly ordinal BYDAY and yearly BYMONTH recurrence
+  ---
+  duration_ms: 1.407616
+  type: 'test'
+  ...
+# Subtest: RECURRENCE-ID moves one occurrence and cancellations omit another
+ok 32 - RECURRENCE-ID moves one occurrence and cancellations omit another
+  ---
+  duration_ms: 0.458429
+  type: 'test'
+  ...
+# Subtest: unsupported RRULE and timed recurrence are warnings, not fabricated single occurrences
+ok 33 - unsupported RRULE and timed recurrence are warnings, not fabricated single occurrences
+  ---
+  duration_ms: 14.361009
+  type: 'test'
+  ...
+# Subtest: timezone-aware timed event converts to New York calendar date
+ok 34 - timezone-aware timed event converts to New York calendar date
+  ---
+  duration_ms: 0.518199
+  type: 'test'
+  ...
+# Subtest: nested alarms do not replace event description or title
+ok 35 - nested alarms do not replace event description or title
+  ---
+  duration_ms: 0.218829
+  type: 'test'
+  ...
+# Subtest: malformed or oversized iCalendar is rejected
+ok 36 - malformed or oversized iCalendar is rejected
+  ---
+  duration_ms: 1.328868
+  type: 'test'
+  ...
+# Subtest: live school iCal sync identifies likely holidays and special schedules without ordinary-event noise
+ok 37 - live school iCal sync identifies likely holidays and special schedules without ordinary-event noise
+  ---
+  duration_ms: 3.077837
+  type: 'test'
+  ...
+# Subtest: school imports are review-only, idempotent, and changed events return to review
+ok 38 - school imports are review-only, idempotent, and changed events return to review
+  ---
+  duration_ms: 1.206724
+  type: 'test'
+  ...
+# Subtest: lunch import publishes menu but failed or empty import preserves good data
+ok 39 - lunch import publishes menu but failed or empty import preserves good data
+  ---
+  duration_ms: 1.122197
+  type: 'test'
+  ...
+# Subtest: feed address filter rejects local, loopback, metadata and private networks
+ok 40 - feed address filter rejects local, loopback, metadata and private networks
+  ---
+  duration_ms: 4.254306
+  type: 'test'
+  ...
+# Subtest: export emits UTC events, custom class labels, escaped text and UTF-8 bounded lines
+ok 41 - export emits UTC events, custom class labels, escaped text and UTF-8 bounded lines
+  ---
+  duration_ms: 3.501564
+  type: 'test'
+  ...
+# Subtest: export respects closures and caps requested window
+ok 42 - export respects closures and caps requested window
+  ---
+  duration_ms: 0.363476
+  type: 'test'
+  ...
+# Subtest: bundled 2026–27 source dates are review-only and do not mark dismissal days closed
+ok 43 - bundled 2026–27 source dates are review-only and do not mark dismissal days closed
+  ---
+  duration_ms: 14.001359
+  type: 'test'
+  ...
+# Subtest: complete seven-day cycle repeats without resetting on Monday
+ok 44 - complete seven-day cycle repeats without resetting on Monday
+  ---
+  duration_ms: 2.164714
+  type: 'test'
+  ...
+# Subtest: weekends have no classes
+ok 45 - weekends have no classes
+  ---
+  duration_ms: 0.237808
+  type: 'test'
+  ...
+# Subtest: holidays pause the rotation
+ok 46 - holidays pause the rotation
+  ---
+  duration_ms: 0.237627
+  type: 'test'
+  ...
+# Subtest: multi-day breaks pause rather than reset the sequence
+ok 47 - multi-day breaks pause rather than reset the sequence
+  ---
+  duration_ms: 0.161092
+  type: 'test'
+  ...
+# Subtest: dates before anchor use correct positive modulo
+ok 48 - dates before anchor use correct positive modulo
+  ---
+  duration_ms: 0.193782
+  type: 'test'
+  ...
+# Subtest: school year boundary fails closed
+ok 49 - school year boundary fails closed
+  ---
+  duration_ms: 0.186901
+  type: 'test'
+  ...
+# Subtest: default configuration is explicitly unverified and has no invented grade split
+ok 50 - default configuration is explicitly unverified and has no invented grade split
+  ---
+  duration_ms: 0.375735
+  type: 'test'
+  ...
+# Subtest: Monday: both baseline lunch variants, five blocks and dismissal
+ok 51 - Monday: both baseline lunch variants, five blocks and dismissal
+  ---
+  duration_ms: 0.418789
+  type: 'test'
+  ...
+# Subtest: Tuesday: both baseline lunch variants, five blocks and dismissal
+ok 52 - Tuesday: both baseline lunch variants, five blocks and dismissal
+  ---
+  duration_ms: 0.27941
+  type: 'test'
+  ...
+# Subtest: Wednesday: both baseline lunch variants, five blocks and dismissal
+ok 53 - Wednesday: both baseline lunch variants, five blocks and dismissal
+  ---
+  duration_ms: 0.300793
+  type: 'test'
+  ...
+# Subtest: Thursday: both baseline lunch variants, five blocks and dismissal
+ok 54 - Thursday: both baseline lunch variants, five blocks and dismissal
+  ---
+  duration_ms: 0.335594
+  type: 'test'
+  ...
+# Subtest: Friday: both baseline lunch variants, five blocks and dismissal
+ok 55 - Friday: both baseline lunch variants, five blocks and dismissal
+  ---
+  duration_ms: 0.168073
+  type: 'test'
+  ...
+# Subtest: Wednesday reverses lunch order and has fifty-minute classes
+ok 56 - Wednesday reverses lunch order and has fifty-minute classes
+  ---
+  duration_ms: 0.11321
+  type: 'test'
+  ...
+# Subtest: Monday assembly/advisory preserved
+ok 57 - Monday assembly/advisory preserved
+  ---
+  duration_ms: 0.174833
+  type: 'test'
+  ...
+# Subtest: early dismissal clips crossing period and removes later periods
+ok 58 - early dismissal clips crossing period and removes later periods
+  ---
+  duration_ms: 0.301503
+  type: 'test'
+  ...
+# Subtest: delay removes periods before delayed start and clips ongoing period
+ok 59 - delay removes periods before delayed start and clips ongoing period
+  ---
+  duration_ms: 0.152379
+  type: 'test'
+  ...
+# Subtest: non-advancing special day does not shift next day
+ok 60 - non-advancing special day does not shift next day
+  ---
+  duration_ms: 0.123275
+  type: 'test'
+  ...
+# Subtest: Saturday instructional override advances rotation explicitly
+ok 61 - Saturday instructional override advances rotation explicitly
+  ---
+  duration_ms: 0.154172
+  type: 'test'
+  ...
+# Subtest: explicit block order affects that day but not next day rotation
+ok 62 - explicit block order affects that day but not next day rotation
+  ---
+  duration_ms: 0.129565
+  type: 'test'
+  ...
+# Subtest: explicit rotation reset anchors subsequent days
+ok 63 - explicit rotation reset anchors subsequent days
+  ---
+  duration_ms: 0.123796
+  type: 'test'
+  ...
+# Subtest: custom bell periods can differ for both lunch variants
+ok 64 - custom bell periods can differ for both lunch variants
+  ---
+  duration_ms: 0.204537
+  type: 'test'
+  ...
+# Subtest: grade mapping applies only when configured and personal choice takes priority
+ok 65 - grade mapping applies only when configured and personal choice takes priority
+  ---
+  duration_ms: 0.132549
+  type: 'test'
+  ...
+# Subtest: schedule calls do not mutate exception period objects
+ok 66 - schedule calls do not mutate exception period objects
+  ---
+  duration_ms: 0.103295
+  type: 'test'
+  ...
+# Subtest: current period has end-exclusive boundaries
+ok 67 - current period has end-exclusive boundaries
+  ---
+  duration_ms: 0.167111
+  type: 'test'
+  ...
+# Subtest: New York school date and clock independent of server timezone
+ok 68 - New York school date and clock independent of server timezone
+  ---
+  duration_ms: 11.773289
+  type: 'test'
+  ...
+# Subtest: day arithmetic remains date-only across daylight saving transitions
+ok 69 - day arithmetic remains date-only across daylight saving transitions
+  ---
+  duration_ms: 0.123395
+  type: 'test'
+  ...
+# Subtest: ICS times convert summer and winter offsets correctly
+ok 70 - ICS times convert summer and winter offsets correctly
+  ---
+  duration_ms: 0.987525
+  type: 'test'
+  ...
+# Subtest: nonexistent daylight-saving clock time is rejected
+ok 71 - nonexistent daylight-saving clock time is rejected
+  ---
+  duration_ms: 0.495565
+  type: 'test'
+  ...
+# Subtest: invalid dates and 24-hour times are rejected
+ok 72 - invalid dates and 24-hour times are rejected
+  ---
+  duration_ms: 0.162034
+  type: 'test'
+  ...
+# Subtest: block suggestions require explicit unambiguous labels
+ok 73 - block suggestions require explicit unambiguous labels
+  ---
+  duration_ms: 0.388955
+  type: 'test'
+  ...
+# Subtest: overlapping or invalid custom periods are validation errors, not server errors
+ok 74 - overlapping or invalid custom periods are validation errors, not server errors
+  ---
+  duration_ms: 0.423456
+  type: 'test'
+  ...
+# Subtest: config, preference and special-day input cannot inject arbitrary roles or invalid rotation
+ok 75 - config, preference and special-day input cannot inject arbitrary roles or invalid rotation
+  ---
+  duration_ms: 0.380833
+  type: 'test'
+  ...
+# (node:611) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: Google identity accepts valid signed audience, domain and nonce
+ok 76 - Google identity accepts valid signed audience, domain and nonce
+  ---
+  duration_ms: 3.043205
+  type: 'test'
+  ...
+# Subtest: Google identity rejects wrong audience
+ok 77 - Google identity rejects wrong audience
+  ---
+  duration_ms: 0.716697
+  type: 'test'
+  ...
+# Subtest: Google identity rejects wrong issuer
+ok 78 - Google identity rejects wrong issuer
+  ---
+  duration_ms: 0.538048
+  type: 'test'
+  ...
+# Subtest: Google identity rejects expired
+ok 79 - Google identity rejects expired
+  ---
+  duration_ms: 0.495184
+  type: 'test'
+  ...
+# Subtest: Google identity rejects future issued-at
+ok 80 - Google identity rejects future issued-at
+  ---
+  duration_ms: 0.597629
+  type: 'test'
+  ...
+# Subtest: Google identity rejects wrong nonce
+ok 81 - Google identity rejects wrong nonce
+  ---
+  duration_ms: 0.460652
+  type: 'test'
+  ...
+# Subtest: Google identity rejects unverified email
+ok 82 - Google identity rejects unverified email
+  ---
+  duration_ms: 0.519481
+  type: 'test'
+  ...
+# Subtest: Google identity rejects forged school email on personal account
+ok 83 - Google identity rejects forged school email on personal account
+  ---
+  duration_ms: 0.440301
+  type: 'test'
+  ...
+# Subtest: Google identity rejects email suffix mismatch
+ok 84 - Google identity rejects email suffix mismatch
+  ---
+  duration_ms: 0.801825
+  type: 'test'
+  ...
+# Subtest: Google identity rejects missing subject
+ok 85 - Google identity rejects missing subject
+  ---
+  duration_ms: 0.772612
+  type: 'test'
+  ...
+# Subtest: Google identity rejects missing hosted domain
+ok 86 - Google identity rejects missing hosted domain
+  ---
+  duration_ms: 0.496907
+  type: 'test'
+  ...
+# Subtest: Google identity rejects multiple audiences without matching authorized party
+ok 87 - Google identity rejects multiple audiences without matching authorized party
+  ---
+  duration_ms: 0.463237
+  type: 'test'
+  ...
+# Subtest: Google identity rejects unsigned algorithm and forged signature
+ok 88 - Google identity rejects unsigned algorithm and forged signature
+  ---
+  duration_ms: 0.787724
+  type: 'test'
+  ...
+# Subtest: AES-GCM roundtrip, random nonces, wrong-user AAD and tampering
+ok 89 - AES-GCM roundtrip, random nonces, wrong-user AAD and tampering
+  ---
+  duration_ms: 1.446124
+  type: 'test'
+  ...
+# Subtest: cookies are HttpOnly, SameSite and Secure in production
+ok 90 - cookies are HttpOnly, SameSite and Secure in production
+  ---
+  duration_ms: 0.318879
+  type: 'test'
+  ...
+# Subtest: rate limiter rejects excess calls
+ok 91 - rate limiter rejects excess calls
+  ---
+  duration_ms: 0.329986
+  type: 'test'
+  ...
+# Subtest: public HTTP origins and demo Google credentials are refused
+ok 92 - public HTTP origins and demo Google credentials are refused
+  ---
+  duration_ms: 0.854174
+  type: 'test'
+  ...
+# Subtest: OAuth consent uses student-only scopes and PKCE/state/nonce
+ok 93 - OAuth consent uses student-only scopes and PKCE/state/nonce
+  ---
+  duration_ms: 3.130395
+  type: 'test'
+  ...
+# Subtest: OAuth callback is browser-bound, state is consumed before network, and replay fails
+ok 94 - OAuth callback is browser-bound, state is consumed before network, and replay fails
+  ---
+  duration_ms: 2.036722
+  type: 'test'
+  ...
+# Subtest: classmate matching requires both opt-ins, exact course/domain, fresh enrollment and no per-course hiding
+ok 95 - classmate matching requires both opt-ins, exact course/domain, fresh enrollment and no per-course hiding
+  ---
+  duration_ms: 1.903292
+  type: 'test'
+  ...
+# Subtest: Google-domain affiliation is not student verification; exact allowlist is supported
+ok 96 - Google-domain affiliation is not student verification; exact allowlist is supported
+  ---
+  duration_ms: 0.41892
+  type: 'test'
+  ...
+# Subtest: deleting accounts cascades through enrollment, assignment, task and session records
+ok 97 - deleting accounts cascades through enrollment, assignment, task and session records
+  ---
+  duration_ms: 0.85151
+  type: 'test'
+  ...
+# Subtest: successful OAuth callback verifies Google signature, creates account, encrypts tokens, and reuses Google subject
+ok 98 - successful OAuth callback verifies Google signature, creates account, encrypts tokens, and reuses Google subject
+  ---
+  duration_ms: 17.652087
+  type: 'test'
+  ...
+# Subtest: service worker precaches only public assets, never accounts or Classroom data
+ok 99 - service worker precaches only public assets, never accounts or Classroom data
+  ---
+  duration_ms: 1.68926
+  type: 'test'
+  ...
+# Subtest: service worker does not intercept API, OAuth, off-origin or write requests
+ok 100 - service worker does not intercept API, OAuth, off-origin or write requests
+  ---
+  duration_ms: 1.305703
+  type: 'test'
+  ...
+# Subtest: offline navigation falls back to public shell only
+ok 101 - offline navigation falls back to public shell only
+  ---
+  duration_ms: 0.601144
+  type: 'test'
+  ...
+# Subtest: activation removes only old WickCentral caches, not unrelated applications
+ok 102 - activation removes only old WickCentral caches, not unrelated applications
+  ---
+  duration_ms: 1.032092
+  type: 'test'
+  ...
+1..102
+# tests 102
+# suites 0
+# pass 102
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 449.052091

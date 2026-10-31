@@ -1,0 +1,5 @@
+{
+ "id":"/","name":"WickCentral","short_name":"WickCentral","description":"Your school day, in one place.","lang":"en","start_url":"/","scope":"/","display":"standalone","display_override":["standalone","minimal-ui"],"orientation":"any","background_color":"#f6f5f1","theme_color":"#254b42",
+ "icons":[{"src":"/icons/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},{"src":"/icons/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"},{"src":"/icons/maskable-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}],
+ "shortcuts":[{"name":"My schedule","url":"/#today"},{"name":"Assignments","url":"/#planner"},{"name":"My classes","url":"/#classes"}]
+}

@@ -1,0 +1,30 @@
+{
+  "name": "wickcentral",
+  "version": "1.7.0",
+  "private": true,
+  "type": "module",
+  "description": "Private WickCentral schedule with Classroom, Canvas, lunch, class chat, and calendar sync",
+  "engines": {
+    "node": ">=22.16.0"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server/index.mjs",
+    "demo": "node scripts/demo.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "check": "node scripts/check.mjs",
+    "setup": "node scripts/setup.mjs",
+    "publish:private": "node scripts/publish.mjs",
+    "native": "tauri",
+    "native:desktop": "tauri build",
+    "native:android:init": "tauri android init",
+    "native:android": "tauri android build",
+    "native:ios:init": "tauri ios init",
+    "native:ios": "tauri ios build"
+  },
+  "dependencies": {
+    "web-push": "^3.6.7"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.11.4"
+  }
+}

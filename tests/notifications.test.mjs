@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {openDatabase} from '../server/db.mjs';
+import {seedDemo} from '../server/demo.mjs';
+import {createNotificationService} from '../server/notifications.mjs';
+import {environment} from '../server/config.mjs';
+import {randomBytes} from 'node:crypto';
+import webpush from 'web-push';
+
+const NOW=Date.parse('2026-09-08T12:00:00Z');
+const env={origin:'https://wick.example',pushPublicKey:'public-key',pushPrivateKey:'private-key',pushSubject:'https://wick.example'};
+const subscription=(endpoint='https://fcm.googleapis.com/fcm/send/device-1')=>({endpoint,expirationTime:null,keys:{p256dh:'A'.repeat(87),auth:'B'.repeat(22)}});
+
+function fixture(t,{send=async()=>{},now=NOW}={}){
+ const db=openDatabase(':memory:');seedDemo(db);t.after(()=>db.close());
+ return {db,service:createNotificationService(db,env,{send,clock:()=>now})};
+}
+
+test('notification subscriptions are private, device-scoped, and validated',async t=>{
+ const {db,service}=fixture(t);
+ assert.deepEqual(service.view('demo-user'),{available:true,publicKey:'public-key',deviceCount:0,preferences:{assignments:true,announcements:true,lunch:true}});
+ await service.subscribe('demo-user',subscription());
+ assert.equal(service.view('demo-user').deviceCount,1);
+ assert.equal(db.prepare('SELECT endpoint FROM push_subscriptions').get().endpoint,'https://fcm.googleapis.com/fcm/send/device-1');
+ await assert.rejects(service.subscribe('demo-user',subscription('http://push.example/insecure')),/HTTPS/);
+ await assert.rejects(service.subscribe('demo-user',subscription('https://internal.example/push')),/Unsupported/);
+ await assert.rejects(service.subscribe('demo-user',{endpoint:'https://fcm.googleapis.com/fcm/send/bad',keys:{p256dh:'short',auth:'short'}}),/subscription keys/);
+ assert.equal(service.unsubscribe('demo-user','https://fcm.googleapis.com/fcm/send/device-1').removed,true);
+ assert.equal(service.view('demo-user').deviceCount,0);
+});
+
+test('background delivery sends each due assignment and active school alert once per device',async t=>{
+ const sent=[];const {db,service}=fixture(t,{send:async(subscription,payload)=>sent.push({subscription,payload})});
+ db.prepare("UPDATE assignments SET due_at='2026-09-08T18:00:00Z' WHERE user_id='demo-user' AND id='1'").run();
+ db.prepare("UPDATE assignments SET due_at='2026-09-08T19:00:00Z',state='TURNED_IN' WHERE user_id='demo-user' AND id='2'").run();
+ await service.subscribe('demo-user',subscription());
+ assert.equal(await service.tick(),2);
+ assert.deepEqual(sent.map(item=>item.payload.kind).sort(),['announcement','assignment']);
+ const assignment=sent.find(item=>item.payload.kind==='assignment').payload;
+ assert.match(assignment.body,/Honors Chemistry/);
+ assert.ok(assignment.body.includes(' · '));assert.ok(assignment.body.length<=180);
+ assert.equal(assignment.url,'/#planner');
+ assert.equal(await service.tick(),0);
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM notification_deliveries').get().n,2);
+});
+
+test('preferences suppress categories and expired endpoints are removed',async t=>{
+ const expired=Object.assign(new Error('gone'),{statusCode:410});
+ const {db,service}=fixture(t,{send:async()=>{throw expired;}});
+ db.prepare("UPDATE assignments SET due_at='2026-09-08T18:00:00Z' WHERE user_id='demo-user' AND id='1'").run();
+ await service.subscribe('demo-user',subscription());
+ assert.deepEqual(service.updatePreferences('demo-user',{assignments:false,announcements:true}),{assignments:false,announcements:true,lunch:true});
+ assert.equal(await service.tick(),0);
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM push_subscriptions').get().n,0);
+});
+
+test('one morning lunch notification summarizes both published menus',async t=>{
+ const sent=[],now=Date.parse('2026-09-08T14:15:00Z');
+ const {service}=fixture(t,{now,send:async(_subscription,payload)=>sent.push(payload)});
+ await service.subscribe('demo-user',subscription());
+ service.updatePreferences('demo-user',{assignments:false,announcements:false,lunch:true});
+ assert.equal(await service.tick(),1);
+ assert.equal(await service.tick(),0);
+ assert.equal(sent[0].kind,'lunch');
+ assert.equal(sent[0].title,'Lunch today');
+ assert.equal(sent[0].url,'/#lunch');
+ assert.match(sent[0].body,/North:/);
+ assert.match(sent[0].body,/South Campus:/);
+ assert.ok(sent[0].body.length<=180);
+});
+
+test('test notification reaches every current device without creating a delivery record',async t=>{
+ const sent=[];const {db,service}=fixture(t,{send:async(subscription,payload)=>sent.push({subscription,payload})});
+ await service.subscribe('demo-user',subscription('https://fcm.googleapis.com/fcm/send/one'));
+ await service.subscribe('demo-user',subscription('https://fcm.googleapis.com/fcm/send/two'));
+ assert.deepEqual(await service.sendTest('demo-user'),{sent:2,removed:0});
+ assert.equal(sent.length,2);assert.ok(sent.every(item=>item.payload.kind==='test'));
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM notification_deliveries').get().n,0);
+});
+
+test('VAPID configuration requires a complete valid key pair and contact subject',()=>{
+ const keys=webpush.generateVAPIDKeys(),base={DEMO_MODE:'false',APP_ORIGIN:'https://wick.example',TOKEN_ENCRYPTION_KEY:randomBytes(32).toString('base64'),VAPID_PUBLIC_KEY:keys.publicKey,VAPID_PRIVATE_KEY:keys.privateKey,VAPID_SUBJECT:'https://wick.example/'};
+ const configured=environment(base);assert.equal(configured.pushPublicKey,keys.publicKey);assert.equal(configured.pushPrivateKey,keys.privateKey);
+ assert.throws(()=>environment({...base,VAPID_PRIVATE_KEY:''}),/both VAPID/);
+ assert.throws(()=>environment({...base,VAPID_SUBJECT:'javascript:alert(1)'}),/mailto: address or HTTPS/);
+});

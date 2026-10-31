@@ -1,0 +1,3 @@
+YAML parsed successfully: compose.demo.yml, compose.yml, compose.production.yml, compose.tunnel.yml, .github/workflows/ci.yml
+Python AST parsed: 3 files
+Docker semantic Compose validation/build/run: not executed; Docker unavailable.

@@ -1,0 +1,104 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//WickCentral//Reviewed public dates//EN
+X-WR-CALNAME:North 2026-27 dates — REVIEW BEFORE APPLYING
+BEGIN:VEVENT
+UID:north-2026-27-20260921@wickcentral.local
+DTSTART;VALUE=DATE:20260921
+DTEND;VALUE=DATE:20260922
+SUMMARY:Yom Kippur — no school
+DESCRIPTION:Date explicitly identified as no school. Source: North 20
+ 26-2027 calendar (updated December 11 2025). Review against current Uppe
+ r School communications. Bell times and rotation anchor are not verified
+ .
+URL:https://north.example/calendar
+END:VEVENT
+BEGIN:VEVENT
+UID:north-2026-27-20261012@wickcentral.local
+DTSTART;VALUE=DATE:20261012
+DTEND;VALUE=DATE:20261013
+SUMMARY:Columbus Day — no school
+DESCRIPTION:Date explicitly identified as no school. Source: North 20
+ 26-2027 calendar (updated December 11 2025). Review against current Uppe
+ r School communications. Bell times and rotation anchor are not verified
+ .
+URL:https://north.example/calendar
+END:VEVENT
+BEGIN:VEVENT
+UID:north-2026-27-20261125@wickcentral.local
+DTSTART;VALUE=DATE:20261125
+DTEND;VALUE=DATE:20261130
+SUMMARY:Thanksgiving vacation
+DESCRIPTION:No-class interval inferred between the published dismissal an
+ d resumption dates. Source: North 2026-2027 calendar (updated Decemb
+ er 11 2025). Review against current Upper School communications. Bell ti
+ mes and rotation anchor are not verified.
+URL:https://north.example/calendar
+END:VEVENT
+BEGIN:VEVENT
+UID:north-2026-27-20261219@wickcentral.local
+DTSTART;VALUE=DATE:20261219
+DTEND;VALUE=DATE:20270104
+SUMMARY:Holiday vacation
+DESCRIPTION:No-class interval inferred between the published dismissal an
+ d resumption dates. Source: North 2026-2027 calendar (updated Decemb
+ er 11 2025). Review against current Upper School communications. Bell ti
+ mes and rotation anchor are not verified.
+URL:https://north.example/calendar
+END:VEVENT
+BEGIN:VEVENT
+UID:north-2026-27-20270118@wickcentral.local
+DTSTART;VALUE=DATE:20270118
+DTEND;VALUE=DATE:20270119
+SUMMARY:Martin Luther King Jr. Day — no school
+DESCRIPTION:Date explicitly identified as no school. Source: North 20
+ 26-2027 calendar (updated December 11 2025). Review against current Uppe
+ r School communications. Bell times and rotation anchor are not verified
+ .
+URL:https://north.example/calendar
+END:VEVENT
+BEGIN:VEVENT
+UID:north-2026-27-20270211@wickcentral.local
+DTSTART;VALUE=DATE:20270211
+DTEND;VALUE=DATE:20270216
+SUMMARY:Presidents’ weekend
+DESCRIPTION:No-class interval inferred between the published dismissal an
+ d resumption dates. Source: North 2026-2027 calendar (updated Decemb
+ er 11 2025). Review against current Upper School communications. Bell ti
+ mes and rotation anchor are not verified.
+URL:https://north.example/calendar
+END:VEVENT
+BEGIN:VEVENT
+UID:north-2026-27-20270306@wickcentral.local
+DTSTART;VALUE=DATE:20270306
+DTEND;VALUE=DATE:20270322
+SUMMARY:Spring vacation
+DESCRIPTION:No-class interval inferred between the published dismissal an
+ d resumption dates. Source: North 2026-2027 calendar (updated Decemb
+ er 11 2025). Review against current Upper School communications. Bell ti
+ mes and rotation anchor are not verified.
+URL:https://north.example/calendar
+END:VEVENT
+BEGIN:VEVENT
+UID:north-2026-27-20270326@wickcentral.local
+DTSTART;VALUE=DATE:20270326
+DTEND;VALUE=DATE:20270327
+SUMMARY:Good Friday — no school
+DESCRIPTION:Date explicitly identified as no school. Source: North 20
+ 26-2027 calendar (updated December 11 2025). Review against current Uppe
+ r School communications. Bell times and rotation anchor are not verified
+ .
+URL:https://north.example/calendar
+END:VEVENT
+BEGIN:VEVENT
+UID:north-2026-27-20270531@wickcentral.local
+DTSTART;VALUE=DATE:20270531
+DTEND;VALUE=DATE:20270601
+SUMMARY:Memorial Day — no school
+DESCRIPTION:Date explicitly identified as no school. Source: North 20
+ 26-2027 calendar (updated December 11 2025). Review against current Uppe
+ r School communications. Bell times and rotation anchor are not verified
+ .
+URL:https://north.example/calendar
+END:VEVENT
+END:VCALENDAR

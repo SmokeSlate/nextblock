@@ -1,0 +1,101 @@
+import {transaction} from './db.mjs';
+import {HttpError} from './validation.mjs';
+import {detectedCourseMappings} from '../public/core/course-mapping.js';
+
+const SOURCES=new Set(['classroom','canvas']);
+const DISPOSITIONS=new Set(['hidden','removed']);
+const COMPLETED_STATES=new Set(['TURNED_IN','RETURNED','EXCUSED']);
+
+function classroomWebId(value){
+ const id=String(value||'');
+ return /^\d+$/.test(id)?Buffer.from(id,'utf8').toString('base64url'):encodeURIComponent(id);
+}
+
+export function assignmentCompletionUrl({source,course_id:courseId,id,state}={}){
+ if(source!=='classroom'||COMPLETED_STATES.has(String(state||'')))return null;
+ const course=String(courseId||''),assignment=String(id||'');
+ if(!course||!assignment||course.length>200||assignment.length>200)return null;
+ return `https://classroom.google.com/c/${classroomWebId(course)}/a/${classroomWebId(assignment)}/details?mad=true`;
+}
+
+function source(value){if(!SOURCES.has(value))throw new HttpError(400,'Unsupported learning source');return value;}
+function cleanSettings(db,userId){
+ const row=db.prepare('SELECT settings FROM users WHERE id=?').get(userId);if(!row)return;
+ const settings=JSON.parse(row.settings),ids=new Set(db.prepare('SELECT id FROM courses WHERE user_id=?').all(userId).map(x=>x.id));
+ settings.courseBlocks=Object.fromEntries(Object.entries(settings.courseBlocks||{}).filter(([id])=>ids.has(id)));
+ settings.hiddenCourses=(settings.hiddenCourses||[]).filter(id=>ids.has(id));
+ db.prepare('UPDATE users SET settings=? WHERE id=?').run(JSON.stringify(settings),userId);
+}
+function autoMapCourses(db,userId){
+ const row=db.prepare('SELECT settings FROM users WHERE id=?').get(userId);if(!row)return;
+ const settings=JSON.parse(row.settings),courses=db.prepare('SELECT id,name,section FROM courses WHERE user_id=?').all(userId);
+ const additions=detectedCourseMappings(courses,settings.courseBlocks||{});if(!Object.keys(additions).length)return;
+ settings.courseBlocks={...(settings.courseBlocks||{}),...additions};db.prepare('UPDATE users SET settings=? WHERE id=?').run(JSON.stringify(settings),userId);
+}
+function refreshVerification(db,userId,now){
+ const any=db.prepare('SELECT 1 FROM courses WHERE user_id=? LIMIT 1').get(userId);
+ db.prepare('UPDATE users SET verified_at=? WHERE id=?').run(any?now:null,userId);
+}
+
+export function replaceAcademicSnapshot(db,userId,provider,snapshot,{now=Date.now()}={}){
+ source(provider);const courses=Array.isArray(snapshot.courses)?snapshot.courses:[],assignments=Array.isArray(snapshot.assignments)?snapshot.assignments:[];
+ return transaction(db,()=>{
+  const completed=new Set(db.prepare('SELECT course_id,assignment_id FROM assignment_overrides WHERE user_id=?').all(userId).map(row=>row.course_id+'\n'+row.assignment_id));
+  const removed=new Set(db.prepare("SELECT canonical_id FROM course_preferences WHERE user_id=? AND source=? AND disposition='removed'").all(userId,provider).map(x=>x.canonical_id));
+  const accepted=courses.filter(c=>!removed.has(c.id)),acceptedIds=new Set(accepted.map(c=>c.id));
+  for(const c of courses)if(removed.has(c.id))db.prepare('UPDATE course_preferences SET name=?,updated_at=? WHERE user_id=? AND canonical_id=?').run(c.name,now,userId,c.id);
+  db.prepare('DELETE FROM courses WHERE user_id=? AND source=?').run(userId,provider);
+  const addCourse=db.prepare('INSERT INTO courses(user_id,id,name,section,room,url,verified_at,source,external_id) VALUES(?,?,?,?,?,?,?,?,?)');
+  for(const c of accepted)addCourse.run(userId,c.id,c.name,c.section||'',c.room||'',c.url,now,provider,String(c.externalId));
+  const addAssignment=db.prepare('INSERT INTO assignments(user_id,course_id,id,title,description,due_at,url,state,late) VALUES(?,?,?,?,?,?,?,?,?)');
+  const addCapability=db.prepare('INSERT INTO assignment_capabilities(user_id,course_id,assignment_id,manual_completion_allowed) VALUES(?,?,?,?)');
+  let assignmentCount=0;for(const a of assignments)if(acceptedIds.has(a.courseId)){addAssignment.run(userId,a.courseId,a.id,a.title,a.description||'',a.dueAt||null,a.url,a.state||'NEW',a.late?1:0);const allowed=provider==='canvas'&&a.manualCompletionAllowed===true;addCapability.run(userId,a.courseId,a.id,Number(allowed));if(allowed&&completed.has(a.courseId+'\n'+a.id))db.prepare('INSERT INTO assignment_overrides VALUES(?,?,?,?)').run(userId,a.courseId,a.id,now);assignmentCount++;}
+  cleanSettings(db,userId);autoMapCourses(db,userId);refreshVerification(db,userId,now);
+  db.prepare('UPDATE users SET last_sync=?,sync_error=? WHERE id=?').run(now,(snapshot.warnings||[]).join(' ')||null,userId);
+  return {courses:accepted.length,assignments:assignmentCount,suppressed:courses.length-accepted.length,warnings:snapshot.warnings||[]};
+ });
+}
+
+export function assignmentViews(db,userId){
+ return db.prepare(`SELECT a.*,c.name AS course_name,c.source,c.url AS course_url,COALESCE(p.disposition,'visible') course_visibility,
+  COALESCE(cap.manual_completion_allowed,0) manual_completion_allowed,o.completed_at manual_completed_at,
+  CASE WHEN o.completed_at IS NOT NULL THEN 'MANUALLY_COMPLETED' ELSE a.state END AS effective_state
+  FROM assignments a JOIN courses c ON a.user_id=c.user_id AND a.course_id=c.id
+  LEFT JOIN course_preferences p ON p.user_id=c.user_id AND p.canonical_id=c.id
+  LEFT JOIN assignment_capabilities cap ON cap.user_id=a.user_id AND cap.course_id=a.course_id AND cap.assignment_id=a.id
+  LEFT JOIN assignment_overrides o ON o.user_id=a.user_id AND o.course_id=a.course_id AND o.assignment_id=a.id
+  WHERE a.user_id=? ORDER BY a.due_at IS NULL,a.due_at,a.id`).all(userId).map(({user_id,...row})=>({...row,state:row.effective_state,manual_completion_allowed:!!row.manual_completion_allowed,manual_completed_at:row.manual_completed_at||null,completion_url:assignmentCompletionUrl({...row,state:row.effective_state})}));
+}
+
+export function setAssignmentCompletion(db,userId,courseId,assignmentId,done,{now=Date.now()}={}){
+ if(typeof done!=='boolean')throw new HttpError(400,'done must be true or false');
+ const assignment=db.prepare(`SELECT c.source,COALESCE(cap.manual_completion_allowed,0) allowed FROM assignments a JOIN courses c ON c.user_id=a.user_id AND c.id=a.course_id LEFT JOIN assignment_capabilities cap ON cap.user_id=a.user_id AND cap.course_id=a.course_id AND cap.assignment_id=a.id WHERE a.user_id=? AND a.course_id=? AND a.id=?`).get(userId,courseId,assignmentId);
+ if(!assignment)throw new HttpError(404,'Assignment not found');if(assignment.source!=='canvas'||!assignment.allowed)throw new HttpError(409,'This assignment must be completed in its learning system');
+ if(done)db.prepare('INSERT INTO assignment_overrides VALUES(?,?,?,?) ON CONFLICT(user_id,course_id,assignment_id) DO UPDATE SET completed_at=excluded.completed_at').run(userId,courseId,assignmentId,now);
+ else db.prepare('DELETE FROM assignment_overrides WHERE user_id=? AND course_id=? AND assignment_id=?').run(userId,courseId,assignmentId);
+ return {ok:true,done};
+}
+
+export function setCourseDisposition(db,userId,courseId,disposition,{now=Date.now()}={}){
+ if(disposition!=='visible'&&!DISPOSITIONS.has(disposition))throw new HttpError(400,'Invalid course visibility');
+ return transaction(db,()=>{
+  const course=db.prepare('SELECT * FROM courses WHERE user_id=? AND id=?').get(userId,courseId);
+  const pref=db.prepare('SELECT * FROM course_preferences WHERE user_id=? AND canonical_id=?').get(userId,courseId);
+  if(disposition==='visible'){
+   if(!course&&!pref)throw new HttpError(404,'Course not found');
+   db.prepare('DELETE FROM course_preferences WHERE user_id=? AND canonical_id=?').run(userId,courseId);
+   return {ok:true,restored:!course,source:course?.source||pref.source};
+  }
+  if(!course)throw new HttpError(404,'Course not found');
+  db.prepare('INSERT INTO course_preferences(user_id,canonical_id,source,external_id,name,disposition,updated_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(user_id,canonical_id) DO UPDATE SET source=excluded.source,external_id=excluded.external_id,name=excluded.name,disposition=excluded.disposition,updated_at=excluded.updated_at').run(userId,course.id,course.source,course.external_id,course.name,disposition,now);
+  if(disposition==='removed')db.prepare('DELETE FROM courses WHERE user_id=? AND id=?').run(userId,courseId);
+  cleanSettings(db,userId);refreshVerification(db,userId,now);
+  return {ok:true,removed:disposition==='removed',source:course.source};
+ });
+}
+
+export function courseViews(db,userId){
+ const courses=db.prepare("SELECT c.id,c.name,c.section,c.room,c.url,c.verified_at,c.source,COALESCE(p.disposition,'visible') visibility FROM courses c LEFT JOIN course_preferences p ON p.user_id=c.user_id AND p.canonical_id=c.id WHERE c.user_id=? ORDER BY c.name").all(userId);
+ const removed=db.prepare("SELECT canonical_id id,name,source,updated_at removedAt FROM course_preferences WHERE user_id=? AND disposition='removed' ORDER BY updated_at DESC").all(userId);
+ return {courses,removed};
+}

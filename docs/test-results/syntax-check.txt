@@ -1,0 +1,5 @@
+
+> wickcentral@1.0.0 check
+> node scripts/check.mjs
+
+Syntax and manifest checks passed: 26 JavaScript modules.

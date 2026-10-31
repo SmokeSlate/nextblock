@@ -1,0 +1,35 @@
+# Standalone HTTPS deployment. Set APP_DOMAIN and Apps Script bridge settings in .env.
+services:
+  app:
+    build: .
+    env_file: .env
+    environment:
+      APP_ORIGIN: "https://${APP_DOMAIN:?Set APP_DOMAIN in .env}"
+      PORT: "3000"
+      HOST: 0.0.0.0
+      DATABASE_PATH: /data/wickcentral.db
+      DEMO_MODE: "false"
+    volumes: ["wickcentral-data:/data"]
+    read_only: true
+    tmpfs: ["/tmp:uid=1000,gid=1000,mode=0700"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    restart: unless-stopped
+  proxy:
+    image: caddy:2-alpine
+    environment:
+      APP_DOMAIN: "${APP_DOMAIN:?Set APP_DOMAIN in .env}"
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+volumes:
+  wickcentral-data:
+  caddy-data:
+  caddy-config:
