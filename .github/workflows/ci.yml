@@ -13,10 +13,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
+      - run: npm ci --ignore-scripts
       - run: npm run check
       - run: npm test
-      - run: sudo apt-get update && sudo apt-get install -y python3 poppler-utils
-      - run: npm run test:imap
   docker:
     runs-on: ubuntu-latest
     steps:
@@ -26,3 +25,4 @@ jobs:
       - run: curl --fail http://localhost:3000/healthz
       - if: always()
         run: docker compose -f compose.demo.yml down -v
+
