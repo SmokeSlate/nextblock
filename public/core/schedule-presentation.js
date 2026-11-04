@@ -1,16 +1,17 @@
-import {BLOCKS} from './schedule.js?v=37';
+import {BLOCKS} from './schedule.js?v=38';
 
 const FREE_NAME=/^(?:study hall|free|free period|open period)$/i;
 
 export function combineLunchAndFree(slots=[],nameForBlock=block=>`Block ${block}`){
- const out=[];
- for(let index=0;index<slots.length;index++){
-  const first=slots[index],second=slots[index+1];
-  const pair=second&&first.end===second.start&&second.type==='lunch'&&first.block&&FREE_NAME.test(nameForBlock(first.block).trim());
-  if(!pair){out.push({...first});continue;}
-  out.push({label:'Free',start:first.start,end:second.end,type:'free',containsLunch:true});index++;
- }
- return out;
+ const lunchIndex=slots.findIndex(slot=>slot.type==='lunch'&&slot.pairedBlock);
+ if(lunchIndex<0)return slots.map(slot=>({...slot}));
+ const lunch=slots[lunchIndex],meetingIndex=slots.findIndex(slot=>slot.block===lunch.pairedBlock);
+ if(meetingIndex<0||Math.abs(meetingIndex-lunchIndex)!==1||!FREE_NAME.test(nameForBlock(lunch.pairedBlock).trim()))return slots.map(slot=>({...slot}));
+ const firstIndex=Math.min(lunchIndex,meetingIndex),lastIndex=Math.max(lunchIndex,meetingIndex);
+ return slots.flatMap((slot,index)=>{
+  if(index===firstIndex)return [{label:'Free',start:slots[firstIndex].start,end:slots[lastIndex].end,type:'free',containsLunch:true}];
+  return index===lastIndex?[]:[{...slot}];
+ });
 }
 
 export function schedulePresentation(settings={},courses=[]){

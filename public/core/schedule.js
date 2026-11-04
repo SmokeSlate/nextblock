@@ -59,26 +59,27 @@ function baseline(day,variant,blocks) {
   const out=[];
   const slot=(label,start,end,type='class',block)=>out.push({label,start,end,type,...(block?{block}:{})});
   const cls=(i,s,e)=>slot(blocks[i],s,e,'class',blocks[i]);
+  const lunch=(start,end)=>out.push({label:'Lunch',start,end,type:'lunch',pairedBlock:blocks[3]});
   const laterLunch=variant==='variant1';
   if(day===3) {
     slot('Advisory','08:45','09:00','advisory');cls(0,'09:10','10:00');cls(1,'10:10','11:00');cls(2,'11:10','12:00');
-    if(laterLunch){cls(3,'12:10','13:00');slot('Lunch','13:00','13:30','lunch');}
-    else {slot('Lunch','12:00','12:30','lunch');cls(3,'12:30','13:20');}
+    if(laterLunch){cls(3,'12:10','13:00');lunch('13:00','13:30');}
+    else {lunch('12:00','12:30');cls(3,'12:30','13:20');}
     cls(4,'13:30','14:20');
   } else if(day===1) {
     slot('Morning Meeting','07:45','08:00','assembly');cls(0,'08:10','09:10');cls(1,'09:20','10:20');slot('Flex','10:30','10:55','other');cls(2,'11:05','11:55');
-    if(laterLunch){cls(3,'12:05','13:05');slot('Lunch','13:05','13:30','lunch');}
-    else{slot('Lunch','11:55','12:20','lunch');cls(3,'12:30','13:30');}
+    if(laterLunch){cls(3,'12:05','13:05');lunch('13:05','13:30');}
+    else{lunch('11:55','12:20');cls(3,'12:30','13:30');}
     cls(4,'13:40','14:40');
   } else if(day===5) {
     slot('Advisory','07:45','08:00','advisory');cls(0,'08:10','09:10');cls(1,'09:20','10:20');cls(2,'10:30','11:30');
-    if(laterLunch){cls(3,'11:40','12:40');slot('Lunch','12:40','13:10','lunch');}
-    else{slot('Lunch','11:30','11:55','lunch');cls(3,'12:05','13:05');}
+    if(laterLunch){cls(3,'11:40','12:40');lunch('12:40','13:10');}
+    else{lunch('11:30','11:55');cls(3,'12:05','13:05');}
     cls(4,'13:15','14:15');
   } else {
     slot('Advisory','07:45','08:00','advisory');cls(0,'08:10','09:10');cls(1,'09:20','10:20');slot(day===4?'Assembly':'Flex','10:30','10:55',day===4?'assembly':'other');cls(2,'11:05','11:55');
-    if(laterLunch){cls(3,'12:05','13:05');slot('Lunch','13:05','13:30','lunch');}
-    else{slot('Lunch','11:55','12:20','lunch');cls(3,'12:30','13:30');}
+    if(laterLunch){cls(3,'12:05','13:05');lunch('13:05','13:30');}
+    else{lunch('11:55','12:20');cls(3,'12:30','13:30');}
     cls(4,'13:40','14:40');
   }
   return out;

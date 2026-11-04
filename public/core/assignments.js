@@ -1,4 +1,4 @@
-import {addDays,schoolDate} from './schedule.js?v=37';
+import {addDays,schoolDate} from './schedule.js?v=38';
 
 export const COMPLETE_ASSIGNMENT_STATES=new Set(['TURNED_IN','RETURNED','EXCUSED','MANUALLY_COMPLETED']);
 
