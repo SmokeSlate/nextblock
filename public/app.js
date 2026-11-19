@@ -1,12 +1,12 @@
-import {icon} from './icons.js?v=38';
-import {BLOCKS,ROTATION,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,weekday,ZONE} from './core/schedule.js?v=38';
-import {schedulePresentation} from './core/schedule-presentation.js?v=38';
-import {scheduleShareText,outstandingWorkCount,navigationAccess} from './core/student-tools.js?v=38';
-import {assignmentGroups,assignmentCounts,COMPLETE_ASSIGNMENT_STATES} from './core/assignments.js?v=38';
-import {createOfflineSnapshot,restoreOfflineSnapshot} from './core/offline-data.js?v=38';
-import {APP_VERSION,RELEASES} from './core/release-notes.js?v=38';
-import {onboardingPhase,ONBOARDING_PHASES} from './core/onboarding.js?v=38';
-import {adminOverview} from './core/admin-overview.js?v=38';
+import {icon} from './icons.js?v=39';
+import {BLOCKS,ROTATION,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,weekday,ZONE} from './core/schedule.js?v=39';
+import {schedulePresentation} from './core/schedule-presentation.js?v=39';
+import {scheduleShareText,outstandingWorkCount,navigationAccess} from './core/student-tools.js?v=39';
+import {assignmentGroups,assignmentCounts,COMPLETE_ASSIGNMENT_STATES} from './core/assignments.js?v=39';
+import {createOfflineSnapshot,restoreOfflineSnapshot} from './core/offline-data.js?v=39';
+import {APP_VERSION,RELEASES} from './core/release-notes.js?v=39';
+import {onboardingPhase,ONBOARDING_PHASES} from './core/onboarding.js?v=39';
+import {adminOverview} from './core/admin-overview.js?v=39';
 const root=document.querySelector('#app'),modal=document.querySelector('#modal');
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials=s=>String(s||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase();
@@ -150,7 +150,7 @@ function frame(body){
  configureAppsScriptLinks();
  const oldCampusShortcut=root.querySelector('[data-tab="campus"]');
  if(oldCampusShortcut){oldCampusShortcut.dataset.tab='lunch';oldCampusShortcut.setAttribute('aria-label','Lunch menus');oldCampusShortcut.innerHTML=icon('food');}
- const sidebar=document.createElement('aside');sidebar.className='sidebar';sidebar.innerHTML=`<div class="brand"><div class="brand-mark">W</div><div>WickCentral<small>${h(data.config.schoolName)}</small></div></div><div class="nav-caption">Navigate</div><nav aria-label="Main navigation">${tabs}</nav><div class="sidebar-bottom"><div class="school-note"><div class="eyebrow">Today at a glance</div><strong>${h(dateLong(today()))}</strong><p>${offline?'Saved offline schedule':'School time · Eastern'}</p></div></div>`;root.prepend(sidebar);
+ const sidebar=document.createElement('aside');sidebar.className='sidebar';sidebar.innerHTML=`<div class="brand"><div class="brand-mark">W</div><div>WickCentral<small>${h(data.config.schoolName)}</small></div></div><div class="nav-caption">Navigate</div><nav aria-label="Main navigation">${tabs}</nav>`;root.prepend(sidebar);
  hydrateProfilePhoto();tick();
 }
 function heading(title,description,actions=''){return `<div class="page-heading"><div><h1>${h(title)}</h1><p>${h(description)}</p></div>${actions?`<div class="heading-actions">${actions}</div>`:''}</div>`;}
