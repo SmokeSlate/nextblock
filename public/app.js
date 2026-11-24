@@ -1,12 +1,12 @@
-import {icon} from './icons.js?v=39';
-import {BLOCKS,ROTATION,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,weekday,ZONE} from './core/schedule.js?v=39';
-import {schedulePresentation} from './core/schedule-presentation.js?v=39';
-import {scheduleShareText,outstandingWorkCount,navigationAccess} from './core/student-tools.js?v=39';
-import {assignmentGroups,assignmentCounts,COMPLETE_ASSIGNMENT_STATES} from './core/assignments.js?v=39';
-import {createOfflineSnapshot,restoreOfflineSnapshot} from './core/offline-data.js?v=39';
-import {APP_VERSION,RELEASES} from './core/release-notes.js?v=39';
-import {onboardingPhase,ONBOARDING_PHASES} from './core/onboarding.js?v=39';
-import {adminOverview} from './core/admin-overview.js?v=39';
+import {icon} from './icons.js?v=40';
+import {BLOCKS,ROTATION,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,weekday,ZONE} from './core/schedule.js?v=40';
+import {schedulePresentation} from './core/schedule-presentation.js?v=40';
+import {scheduleShareText,outstandingWorkCount,navigationAccess} from './core/student-tools.js?v=40';
+import {assignmentGroups,assignmentCounts,COMPLETE_ASSIGNMENT_STATES} from './core/assignments.js?v=40';
+import {createOfflineSnapshot,restoreOfflineSnapshot} from './core/offline-data.js?v=40';
+import {APP_VERSION,RELEASES} from './core/release-notes.js?v=40';
+import {onboardingPhase,ONBOARDING_PHASES} from './core/onboarding.js?v=40';
+import {adminOverview} from './core/admin-overview.js?v=40';
 const root=document.querySelector('#app'),modal=document.querySelector('#modal');
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials=s=>String(s||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase();
@@ -126,7 +126,7 @@ async function updateAppBadge(){
 }
 async function start(){
  if(location.pathname==='/privacy'){renderPrivacy();return;}
- if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('controllerchange',()=>{if(data&&!offline)void persistSnapshot();});serviceWorkerRegistration=await navigator.serviceWorker.register('/sw.js').catch(()=>null);}
+ if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('controllerchange',()=>{if(data&&!offline)void persistSnapshot();});serviceWorkerRegistration=await navigator.serviceWorker.register('/sw.js?v=40').catch(()=>null);}
  try{publicConfig=await api('/api/public/config');}catch{}
  try{if(!await honorPendingLogout()){await refresh({quiet:true});selected=today();render();}}
  catch(e){if(!navigator.onLine&&await readSnapshot()){applyTheme();applyPwaBranding();render();}else renderLogin(e.message);}
