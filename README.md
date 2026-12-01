@@ -65,7 +65,7 @@ Canvas is optional. The operator configures one fixed Canvas site, and the deplo
 
 Push notifications are optional per device. Desktop browsers and installed mobile PWAs can receive assignment reminders and school alerts while WickCentral is closed. See [the notification setup](docs/PUSH_NOTIFICATIONS.md).
 
-An intentionally small Tauri 2 project is ready for Windows, macOS, Android, and iOS packaging. Native releases are not signed or published yet. See [native builds](docs/NATIVE_BUILDS.md).
+A .NET MAUI app with native controls covers Windows, macOS, iOS, and Android. It signs users in through WickCentral OAuth 2.0 with PKCE and stores rotating refresh tokens in device secure storage. The older Tauri web wrapper remains in the repo. Download development installers from [GitHub Releases](https://github.com/SmokeSlate/wickcentral/releases). See [native builds](docs/NATIVE_BUILDS.md).
 
 See [DEPLOY.md](DEPLOY.md) for the full deployment checklist.
 

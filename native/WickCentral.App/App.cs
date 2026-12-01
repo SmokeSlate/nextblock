@@ -1,0 +1,136 @@
+using WickCentral.Core;
+
+namespace WickCentral.App;
+
+public sealed class App : Application
+{
+    private readonly WickCentralApi api;
+    private readonly NativeOAuth oauth;
+    private readonly NativeNotifications notifications;
+    private readonly NativeUpdater updater;
+    private readonly CredentialStore secrets;
+    private Window? window;
+    private bool connected;
+
+    public App(WickCentralApi api, NativeOAuth oauth, NativeNotifications notifications, NativeUpdater updater, CredentialStore secrets)
+    {
+        this.api = api;
+        this.oauth = oauth;
+        this.notifications = notifications;
+        this.updater = updater;
+        this.secrets = secrets;
+        api.OnTokensChanged = SaveOAuthTokens;
+        Theme.Initialize(this);
+        _ = RestoreSession();
+    }
+
+    protected override Window CreateWindow(IActivationState? activationState)
+    {
+        window = new Window(connected ? new HomeShell(api, notifications, updater, secrets, SignOut) : new NavigationPage(new ConnectPage(api, oauth, secrets, ShowHome)));
+        window.Resumed += (_, _) => _ = RefreshNotifications();
+        _ = CheckForUpdateOnLaunch();
+        return window;
+    }
+
+    private async Task RestoreSession()
+    {
+        try
+        {
+            var refresh = await secrets.GetAsync("wickcentral.oauthRefresh");
+            if (!string.IsNullOrWhiteSpace(refresh))
+            {
+                var access = await secrets.GetAsync("wickcentral.oauthAccess") ?? "";
+                var expiry = await secrets.GetAsync("wickcentral.oauthExpiresAt");
+                var seconds = long.TryParse(expiry, out var unix) ? (int)Math.Clamp(unix - DateTimeOffset.UtcNow.ToUnixTimeSeconds(), 0, 900) : 0;
+                api.SetOAuthTokens(new OAuthTokens(access, refresh, seconds, "Bearer"));
+                try { await api.Profile(); MainThread.BeginInvokeOnMainThread(ShowHome); return; }
+                catch (HttpRequestException) { MainThread.BeginInvokeOnMainThread(ShowHome); return; }
+                catch (TaskCanceledException) { MainThread.BeginInvokeOnMainThread(ShowHome); return; }
+                catch { ClearOAuthStorage(); api.ClearTokens(); }
+            }
+            var token = await secrets.GetAsync("wickcentral.apiToken");
+            if (string.IsNullOrWhiteSpace(token)) return;
+            api.Token = token;
+            try { await api.Profile(); }
+            catch (WickCentralApiException error) when (error.StatusCode == 401)
+            {
+                api.ClearTokens();
+                secrets.Remove("wickcentral.apiToken");
+                return;
+            }
+            catch (HttpRequestException) { }
+            catch (TaskCanceledException) { }
+            MainThread.BeginInvokeOnMainThread(ShowHome);
+        }
+        catch
+        {
+            api.ClearTokens();
+        }
+    }
+
+    private async Task SaveOAuthTokens(OAuthTokens tokens)
+    {
+        await secrets.SetAsync("wickcentral.oauthRefresh", tokens.RefreshToken);
+        await secrets.SetAsync("wickcentral.oauthAccess", tokens.AccessToken);
+        await secrets.SetAsync("wickcentral.oauthExpiresAt", DateTimeOffset.UtcNow.AddSeconds(tokens.ExpiresIn).ToUnixTimeSeconds().ToString());
+        secrets.Remove("wickcentral.apiToken");
+    }
+
+    private void ClearOAuthStorage()
+    {
+        secrets.Remove("wickcentral.oauthAccess");
+        secrets.Remove("wickcentral.oauthRefresh");
+        secrets.Remove("wickcentral.oauthExpiresAt");
+    }
+
+    public void ShowHome()
+    {
+        connected = true;
+        if (api.RefreshToken is null) ClearOAuthStorage();
+        if (window is not null) window.Page = new HomeShell(api, notifications, updater, secrets, SignOut);
+        _ = RefreshNotifications();
+    }
+
+    private void SignOut()
+    {
+        _ = notifications.DisableDeviceAlerts();
+        var refresh = api.RefreshToken;
+        api.ClearTokens();
+        secrets.Remove("wickcentral.apiToken");
+        ClearOAuthStorage();
+        connected = false;
+        if (window is not null) window.Page = new NavigationPage(new ConnectPage(api, oauth, secrets, ShowHome));
+        if (refresh is not null) _ = Revoke(refresh);
+    }
+
+    private async Task RefreshNotifications()
+    {
+        try { await notifications.Sync(); }
+        catch { /* The inbox can be refreshed when the connection returns. */ }
+    }
+
+    private async Task CheckForUpdateOnLaunch()
+    {
+        try
+        {
+            await Task.Delay(2500);
+            if (Preferences.Default.Get("wickcentral.lastUpdateCheck", 0L) > DateTimeOffset.UtcNow.AddHours(-12).ToUnixTimeSeconds()) return;
+            var release = await updater.Check();
+            Preferences.Default.Set("wickcentral.lastUpdateCheck", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            if (release is null || window?.Page is null) return;
+            await MainThread.InvokeOnMainThreadAsync(async () =>
+            {
+                if (window?.Page is null) return;
+                var install = await window.Page.DisplayAlert("WickCentral update", $"Version {release.Version} is ready.\n\n{release.Notes}", "View update", "Later");
+                if (install) await window.Page.Navigation.PushModalAsync(new UpdatePage(updater, release));
+            });
+        }
+        catch { /* Manual check in Settings shows any network or feed error. */ }
+    }
+
+    private async Task Revoke(string refresh)
+    {
+        try { await OAuthFlow.Revoke(new HttpClient(), refresh); }
+        catch { /* The user can revoke the app from WickCentral Settings if offline. */ }
+    }
+}

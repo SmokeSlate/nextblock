@@ -15,6 +15,7 @@ services:
       LLAMA_CPP_MODEL: qwen3-4b-q4_k_m
     volumes:
       - wickcentral-data:/data
+      - ./native-releases:/app/public/native-releases:ro
     read_only: true
     tmpfs:
       - /tmp:uid=1000,gid=1000,mode=0700,size=64m

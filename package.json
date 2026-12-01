@@ -19,7 +19,13 @@
     "native:android:init": "tauri android init",
     "native:android": "tauri android build",
     "native:ios:init": "tauri ios init",
-    "native:ios": "tauri ios build"
+    "native:ios": "tauri ios build",
+    "native:windows:app": "dotnet build native/WickCentral.App/WickCentral.App.csproj -p:TargetFrameworksOverride=net8.0-windows10.0.19041.0",
+    "native:macos:app": "dotnet build native/WickCentral.App/WickCentral.App.csproj -p:TargetFrameworksOverride=net10.0-maccatalyst -p:RuntimeIdentifier=maccatalyst-arm64 -p:ValidateXcodeVersion=false",
+    "native:android:app": "dotnet build native/WickCentral.App/WickCentral.App.csproj -p:TargetFrameworksOverride=net8.0-android",
+    "native:ios:app": "dotnet build native/WickCentral.App/WickCentral.App.csproj -p:TargetFrameworksOverride=net10.0-ios -p:RuntimeIdentifier=iossimulator-arm64 -p:ValidateXcodeVersion=false",
+    "native:app:smoke": "dotnet run --project native/WickCentral.Core.Smoke/WickCentral.Core.Smoke.csproj",
+    "design:preview": "node scripts/design-preview.mjs"
   },
   "dependencies": {
     "web-push": "^3.6.7"

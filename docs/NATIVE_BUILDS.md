@@ -1,51 +1,40 @@
-# Native builds
+# Native clients
 
-WickCentral uses a small Tauri 2 shell for Windows, macOS, Android, and iOS. The shell loads the production app from `https://wc.smke.gg`, so it does not duplicate the web client or contain school data. It exposes no Tauri commands to page JavaScript.
+`native/WickCentral.App` is a .NET MAUI application. Windows uses WinUI, macOS uses Mac Catalyst, iOS uses UIKit controls, and Android uses native Android controls. The pages request schedule, coursework, tasks, lunch, notices, profile, and reminder preferences from `/api/v1`. They do not load the hosted web app in a WebView. `native/WickCentral.Core` owns the typed API client.
 
-The existing PWA remains the supported install path until native packages are signed and tested.
+The native Settings page offers system, light, and dark appearance plus Evergreen, Rose & Sage, and Dusk & Gold palettes. Choices are saved on each device. The sign-in screen and the five main pages use the same theme colors and card layout.
 
-## Windows
+The layout follows the available window width. Narrow screens use bottom tabs and one content column. At wider widths the app shows a persistent navigation sidebar like the web site, then adds a second content column when there is room. This covers resized Mac and Windows windows, iPad, and the wider iPhone Duo display. Evergreen's light palette matches the web site's background, cards, and green.
 
-Install Rust with the MSVC toolchain, Visual Studio C++ Build Tools, Node 22 or newer, and WebView2. Then run:
+Classes lists the account's imported Google Classroom and Canvas courses. Assign a course to a schedule block in that screen to show its name and room on Today. Custom block names and rooms set on the web app also appear on Today. If the account has no imported classes, the app links to WickCentral's school connection setup.
 
-```powershell
-npm ci
-npm run native:desktop -- --bundles nsis
-```
+## Connect an account
 
-The installer is written below `src-tauri/target/release/bundle/nsis`.
+Tap **Sign in with WickCentral** in the native app. It opens the default browser. Check that the short code matches the app, then allow access. The app picks up approval over HTTPS, so the browser does not need to redirect back to the app. The app uses S256 PKCE and stores the rotating refresh token in platform secure storage. Its access tokens last 15 minutes. Disconnect this device in native Settings to clear local credentials and request server revocation. The personal API token entry remains as a fallback for existing installs.
 
-## macOS
+The app targets the production origin `https://wc.smke.gg`. School data stays on the server. Opening an assignment or class link uses the system browser.
 
-Install Xcode command-line tools, Rust, and Node 22 or newer on a Mac. Then run:
+## Build
 
-```sh
-npm ci
-npm run native:desktop -- --bundles app,dmg
-```
+Install .NET 8 for Windows and Android, or .NET 10 for macOS and iOS, with the appropriate MAUI workload. These commands compile unsigned development builds:
 
-Public distribution requires an Apple Developer certificate and notarization. The manual GitHub workflow builds both Windows and macOS artifacts, but production releases should add signing secrets first.
+| Platform | Host and workload | Command |
+| --- | --- | --- |
+| Windows | Windows, `dotnet workload install maui-windows` | `npm run native:windows:app` |
+| macOS | Apple silicon Mac with Xcode, `dotnet workload install maui-maccatalyst --version 10.0.402.1` | `npm run native:macos:app` |
+| Android | Android SDK and `dotnet workload install maui-android` | `npm run native:android:app` |
+| iOS simulator | Apple silicon Mac with Xcode and an iOS simulator runtime, `dotnet workload install maui-ios --version 10.0.402.1` | `npm run native:ios:app` |
 
-## Android
+On a Mac, select the installed Xcode with `export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` before building. The Apple commands build for arm64 with local ad hoc signing. They disable Xcode's version check because the laptop's Xcode 27.2 is newer than the installed .NET 10 Apple workload, which supports Xcode 27.1. Both builds and launches were checked with that combination. A physical iPhone build needs an Apple development team and provisioning profile.
 
-Install Android Studio, the Android SDK, NDK, Java 17, Rust, and Node. Initialize the generated Android project once, then build it:
+Native clients have an Alerts page for upcoming assignments, current school notices, and the next lunch menus. Settings has a separate device-alert switch. With permission, the app schedules assignment reminders 24 hours before the due time and lunch reminders at 10 a.m. Eastern for menus it has already fetched. The app refreshes these schedules when a signed-in session starts, resumes, or preferences change. Opening the app again is needed to learn about changed assignments or new menus. A newly posted school notice cannot alert a closed native app until APNs, FCM, and Windows push registration are configured; web push for the site remains separate.
 
-```sh
-npm ci
-npm run native:android:init
-npm run native:android
-```
+Mac Catalyst Keychain access needs an Apple development certificate and provisioning profile with the app's Keychain access group. An ad hoc build opens, but MAUI SecureStorage reports `Error adding record: MissingEntitlement`. Once a profile for `gg.smke.wickcentral` is installed, build with `-p:CodesignKey="Apple Development: NAME (TEAMID)" -p:CodesignProvision=PROFILE_NAME`. The project then uses `Entitlements.Signed.plist`, which includes `$(AppIdentifierPrefix)gg.smke.wickcentral`. On the laptop, Xcode created an Apple Development identity and a Mac Catalyst team provisioning profile for `gg.smke.wickcentral`. That development build passed a real SecureStorage write/read probe. Xcode renewed the free team profile on November 17, 2026; it expires November 24, 2026.
 
-Do not publish the result until the package has a release keystore, notification behavior has been tested on a real device, and Google Play privacy disclosures match the web privacy notice.
+An unsigned Mac distribution uses an ad hoc signature and stores its OAuth credentials in owner-only files in the app's private container. The login survives quitting and reopening. This storage is not encrypted by Keychain, so protect the Mac account and disk accordingly. All native platforms use the same browser approval and HTTPS polling flow. See [Native app updates](NATIVE_UPDATES.md) for the unsigned package and its Gatekeeper steps.
 
-## iOS
+The iOS 27.2 simulator build launched and passed a direct Keychain write probe. A real iPhone still needs its own signing and device test.
 
-iOS initialization and builds must run on macOS with Xcode and an Apple Developer team:
+The Windows project builds unpackaged. The signed Inno Setup installer, notarized Mac package, and release-signed Android APK can use the in-app updater described in [Native app updates](NATIVE_UPDATES.md). Test sign-in, secure storage, external links, and each screen on physical devices before publishing. The native app does not yet register a native push endpoint; the reminder switches configure server preferences only. Web Push remains available in the installed PWA.
 
-```sh
-npm ci
-npm run native:ios:init
-npm run native:ios
-```
-
-Before release, configure signing, associated domains, notification entitlements, and App Store privacy details. A hosted web shell may also need more native functionality to satisfy App Review.
+Run `npm run native:app:smoke` to check the API client's request and response mapping. The older Tauri commands in `package.json` still build the hosted web wrapper and are separate from this client.

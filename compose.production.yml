@@ -9,7 +9,9 @@ services:
       HOST: 0.0.0.0
       DATABASE_PATH: /data/wickcentral.db
       DEMO_MODE: "false"
-    volumes: ["wickcentral-data:/data"]
+    volumes:
+      - wickcentral-data:/data
+      - ./native-releases:/app/public/native-releases:ro
     read_only: true
     tmpfs: ["/tmp:uid=1000,gid=1000,mode=0700"]
     cap_drop: [ALL]

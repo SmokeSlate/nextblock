@@ -6,6 +6,8 @@ import {openDatabase} from '../server/db.mjs';
 import {seedDemo} from '../server/demo.mjs';
 import {createApp} from '../server/app.mjs';
 import {hash} from '../server/security.mjs';
+import {createClub} from '../server/clubs.mjs';
+import {setCourseChatApproval} from '../server/course-chat.mjs';
 
 async function fixture(t){
  const db=openDatabase(':memory:');seedDemo(db);const env={demo:true,secure:false,key:randomBytes(32),origin:'http://localhost:0',domains:['example.invalid'],admins:['student@example.invalid'],verifiedStudents:[],canvasReady:false,canvasTokenOwner:'',canvasOrigin:'',pushPublicKey:'',pushPrivateKey:'',pushSubject:'',automation:false};
@@ -73,4 +75,22 @@ test('task notes and push preferences survive partial API updates',async t=>{
  assert.equal(changed.notes,'Check the fridge');assert.equal(changed.notify,true);
  const {data:cleared}=await(await patch({due_date:null})).json();
  assert.equal(cleared.notify,false);assert.equal(cleared.due_date,null);
+});
+
+test('API v1 supports club membership and approved class chat',async t=>{
+ const {db,call}=await fixture(t);
+ const club=createClub(db,'demo-user',{name:'Robotics',description:'Build robots',category:'STEM',meeting_schedule:'Fridays',location:'Lab',website_url:'',tags:['robots'],visibility:'published',membership_mode:'open'});
+ const token=(await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Native app'}})).json()).token;
+ assert.equal((await call('/api/v1/clubs')).status,401);
+ const list=(await(await call('/api/v1/clubs',{bearer:token})).json()).data;
+ assert.equal(list.find(item=>item.id===club.id).name,'Robotics');
+ assert.equal((await call('/api/v1/clubs/'+club.id+'/membership',{method:'POST',bearer:token,body:{}})).status,201);
+ assert.equal((await(await call('/api/v1/clubs/'+club.id,{bearer:token})).json()).data.membership.status,'active');
+ assert.equal((await call('/api/v1/clubs/'+club.id+'/membership',{method:'DELETE',bearer:token})).status,200);
+ setCourseChatApproval(db,'demo-user','demo-A',true);
+ assert.equal((await(await call('/api/v1/courses',{bearer:token})).json()).data.find(item=>item.id==='demo-A').chatEnabled,true);
+ const posted=await call('/api/v1/courses/demo-A/chat',{method:'POST',bearer:token,body:{body:'Hello class'}});
+ assert.equal(posted.status,201);
+ const thread=(await(await call('/api/v1/courses/demo-A/chat',{bearer:token})).json()).data;
+ assert.equal(thread.messages.at(-1).body,'Hello class');
 });

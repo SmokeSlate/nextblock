@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="620" viewBox="0 0 1000 620">
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#172e27"/>
+      <stop offset="1" stop-color="#0f211c"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="72%" cy="43%" r="68%">
+      <stop offset="0" stop-color="#4d8d6d" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#4d8d6d" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1000" height="620" fill="url(#background)"/>
+  <rect width="1000" height="620" fill="url(#glow)"/>
+  <path d="M0 115H1000" stroke="#9ad8ae" stroke-opacity=".17"/>
+  <text x="56" y="69" font-family="Georgia" font-size="32" font-weight="bold" fill="#f5f4ea">WickCentral</text>
+  <text x="56" y="95" font-family="Arial" font-size="13" letter-spacing="3" fill="#a9d7b9">FOR MAC</text>
+  <path d="M424 331H579" fill="none" stroke="#a9dfbd" stroke-width="8" stroke-linecap="round"/>
+  <path d="M557 310L580 331L557 352" fill="none" stroke="#a9dfbd" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="500" y="557" text-anchor="middle" font-family="Arial" font-size="22" fill="#f5f4ea">Drag WickCentral to Applications</text>
+  <text x="500" y="585" text-anchor="middle" font-family="Arial" font-size="15" fill="#a9cbb5">Then open it from Applications</text>
+</svg>

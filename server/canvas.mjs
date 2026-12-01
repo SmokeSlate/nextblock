@@ -7,7 +7,20 @@ const bounded=(value,max,fallback='')=>String(value??fallback).trim().slice(0,ma
 const tenantId=origin=>createHash('sha256').update(origin).digest('base64url').slice(0,12);
 const courseId=(origin,id)=>`canvas:${tenantId(origin)}:${String(id)}`;
 const safeDate=value=>{if(!value)return null;const date=new Date(value);return Number.isFinite(date.getTime())?date.toISOString():null;};
-function plainText(value){return bounded(String(value||'').replace(/<br\s*\/?\s*>/gi,'\n').replace(/<[^>]*>/g,' ').replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').replace(/&lt;/gi,'<').replace(/&gt;/gi,'>').replace(/&quot;/gi,'"').replace(/&#39;/gi,"'").replace(/[ \t]+/g,' ').replace(/\n\s+/g,'\n'),10000,true);}
+function decodeEntities(value){return value.replace(/&(?:nbsp|amp|lt|gt|quot|#39);/gi,entity=>({'&nbsp;':' ','&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&#39;':"'"})[entity.toLowerCase()]);}
+function plainText(value,origin){
+ const html=String(value||'').replace(/<a\b[^>]*?\s+href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))[^>]*>([\s\S]*?)<\/a\s*>/gi,(_match,double,single,unquoted,label)=>{
+  const address=decodeEntities(double??single??unquoted).trim();
+  try{
+   const url=new URL(address,origin);
+   if(!address||address.startsWith('#')||!['http:','https:'].includes(url.protocol)||url.username||url.password)return label;
+   const title=decodeEntities(label.replace(/<[^>]*>/g,'')).trim();
+   const safeHref=url.href.replaceAll('&','&amp;');
+   return !title||title===address||title===url.href?safeHref:label+' ('+safeHref+')';
+  }catch{return label;}
+ });
+ return bounded(decodeEntities(html.replace(/<br\s*\/?\s*>/gi,'\n').replace(/<[^>]*>/g,' ')).replace(/[ \t]+/g,' ').replace(/\n\s+/g,'\n'),10000,true);
+}
 function exactOrigin(value){let url;try{url=new URL(value);}catch{throw new HttpError(400,'Enter the full HTTPS address for your Canvas site');}if(url.protocol!=='https:'||url.pathname!=='/'||url.search||url.hash||url.username||url.password)throw new HttpError(400,'Canvas URL must be an exact HTTPS origin without a path');return url.origin;}
 function sameOriginUrl(value,origin,{api=false}={}){let url;try{url=new URL(value,origin);}catch{throw new HttpError(502,'Canvas returned an invalid URL');}if(url.origin!==origin||url.username||url.password||api&&!url.pathname.startsWith('/api/v1/'))throw new HttpError(502,'Canvas returned a cross-origin URL');return url;}
 function header(response,name){return response.headers?.get?.(name)||response.headers?.[name]||response.headers?.[name.toLowerCase()]||'';}
@@ -37,7 +50,7 @@ export async function connectCanvasAccessToken(db,env,userId,{accessToken},{fetc
 }
 
 function courseRecord(origin,value){const external=bounded(value?.id,200);if(!external)return null;const id=courseId(origin,external),url=sameOriginUrl(value.html_url||`/courses/${encodeURIComponent(external)}`,origin).href;return {id,externalId:external,name:bounded(value.name||value.course_code,200,'Untitled Canvas course'),section:bounded(value.course_code,200),room:'',url};}
-function assignmentRecord(origin,course,value){const external=bounded(value?.id,200);if(!external)return null;const submission=value.submission||{},types=Array.isArray(value.submission_types)?value.submission_types:[];let state='NEW';if(submission.excused)state='EXCUSED';else if(submission.workflow_state==='graded')state='RETURNED';else if(['submitted','pending_review'].includes(submission.workflow_state))state='TURNED_IN';return {courseId:course.id,id:external,title:bounded(value.name,500,'Untitled assignment'),description:plainText(value.description),dueAt:safeDate(value.due_at),url:sameOriginUrl(value.html_url||`/courses/${encodeURIComponent(course.externalId)}/assignments/${encodeURIComponent(external)}`,origin).href,state,late:!!submission.late,manualCompletionAllowed:types.length===0||types.some(type=>['none','not_graded','on_paper'].includes(type))};}
+function assignmentRecord(origin,course,value){const external=bounded(value?.id,200);if(!external)return null;const submission=value.submission||{},types=Array.isArray(value.submission_types)?value.submission_types:[];let state='NEW';if(submission.excused)state='EXCUSED';else if(submission.workflow_state==='graded')state='RETURNED';else if(['submitted','pending_review'].includes(submission.workflow_state))state='TURNED_IN';return {courseId:course.id,id:external,title:bounded(value.name,500,'Untitled assignment'),description:plainText(value.description,origin),dueAt:safeDate(value.due_at),url:sameOriginUrl(value.html_url||`/courses/${encodeURIComponent(course.externalId)}/assignments/${encodeURIComponent(external)}`,origin).href,state,late:!!submission.late,manualCompletionAllowed:types.length===0||types.some(type=>['none','not_graded','on_paper'].includes(type))};}
 
 export async function syncCanvas(db,env,userId,{fetcher=fetch,now=Date.now()}={}){
  let revision=null;try{const {row,token,origin}=credentials(db,env,userId);revision=row.connection_revision;const url=new URL('/api/v1/courses',origin);url.searchParams.set('enrollment_type','student');url.searchParams.set('enrollment_state','active');url.searchParams.set('per_page','100');

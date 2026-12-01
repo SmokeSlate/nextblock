@@ -1,0 +1,165 @@
+using System.Net;
+using System.Text;
+using System.Security.Cryptography;
+using System.Text.Json;
+using WickCentral.Core;
+
+const string instructions = "Read (https://example.com/wiki/Math_(topic)).\nThen visit www.example.org. Ignore javascript:alert(1).";
+var parts = AssignmentLinks.Parse(instructions).ToArray();
+if (string.Concat(parts.Select(part => part.Text)) != instructions ||
+    !parts.Where(part => part.Url is not null).Select(part => part.Url!.AbsoluteUri)
+        .SequenceEqual(new[] { "https://example.com/wiki/Math_(topic)", "https://www.example.org/" }))
+    throw new Exception("Assignment links did not preserve text or identify the expected HTTP addresses.");
+
+if (args is ["--verify-feed", var feedFile, var platform])
+{
+    var bytes = await File.ReadAllBytesAsync(feedFile);
+    var feedHttp = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) }));
+    var checkedFeed = await new UpdateClient(feedHttp, new Uri("https://wc.smke.gg/native-releases/stable.json"))
+        .Check(platform, "0.0", 0);
+    if (checkedFeed is null) throw new Exception($"Signed feed has no {platform} release");
+    Console.WriteLine($"Pinned key verified {checkedFeed.Version} ({checkedFeed.Build}).");
+    return;
+}
+
+var requests = new List<HttpRequestMessage>();
+var requestBodies = new List<string>();
+var api = new WickCentralApi(new HttpClient(new StubHandler(request =>
+{
+    requests.Add(request);
+    if (request.Content is not null) requestBodies.Add(request.Content.ReadAsStringAsync().GetAwaiter().GetResult());
+    var path = request.RequestUri!.PathAndQuery;
+    var json = path switch
+    {
+        "/api/v1/me" => """{"data":{"name":"Student","email":"student@example.com","bridgeState":"healthy","syncError":null}}""",
+        "/api/v1/schedule?start=2026-11-09&days=1" => """{"data":[{"date":"2026-11-09","open":true,"reason":"","rotationIndex":2,"slots":[{"label":"Math","start":"08:10","end":"09:10","type":"class","block":"A","containsLunch":true}]}]}""",
+        "/api/v1/courses?limit=500" => """{"data":[{"id":"course-1","name":"Math","section":"1","room":"B12","block":"A","url":"https://classroom.google.com/c/1","source":"classroom","visibility":"visible"}]}""",
+        "/api/v1/settings" when request.Method == HttpMethod.Patch => """{"data":{"blockNames":{},"rooms":{},"lunchOrderDays":{"2026-11-09":"eat_then_meet"}}}""",
+        "/api/v1/settings" => """{"data":{"blockNames":{},"rooms":{},"lunchOrderDays":{}}}""",
+        "/api/v1/courses/course-1" when request.Method == HttpMethod.Patch => """{"data":{"id":"course-1","name":"Math"}}""",
+        "/api/v1/tasks?limit=500" when request.Method == HttpMethod.Get => """{"data":[{"id":"task-1","title":"Read","due_date":null,"done":false}]}""",
+        "/api/v1/tasks/task-1" when request.Method == HttpMethod.Patch => """{"data":{"id":"task-1","title":"Read","due_date":null,"done":true}}""",
+        _ => throw new Exception($"Unexpected request: {request.Method} {path}")
+    };
+    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+})));
+
+api.Token = "wc_pat_test";
+if ((await api.Profile()).Name != "Student") throw new Exception("Profile mapping failed");
+var day = await api.Day(new DateOnly(2026, 11, 9));
+if (day.RotationIndex != 2 || day.Slots.Single().Block != "A" || !day.Slots.Single().ContainsLunch) throw new Exception("Schedule mapping failed");
+var courses = await api.Courses();
+var settings = await api.GetScheduleSettings();
+if (courses.Single().Source != "classroom" || courses.Single().Visibility != "visible") throw new Exception("Course mapping failed");
+var (className, room) = ScheduleDisplay.For(day.Slots.Single(), courses, settings);
+if (className != "Math" || room != "B12") throw new Exception("Schedule did not resolve the imported class");
+var custom = ScheduleDisplay.For(day.Slots.Single(), courses, new ScheduleSettings(new() { ["A"] = "Algebra" }, new() { ["A"] = "C4" }));
+if (custom != ("Algebra", "C4")) throw new Exception("Schedule did not honor custom block details");
+var duplicate = ScheduleDisplay.For(day.Slots.Single(), courses.Concat(courses).ToList(), settings);
+if (duplicate.Name != "Block A") throw new Exception("Schedule chose an ambiguous class");
+var lunchDays = new Dictionary<string, string> { ["2026-11-09"] = "eat_then_meet" };
+var lunchSettings = await api.UpdateScheduleSettings(new { lunchOrderDays = lunchDays });
+if (lunchSettings.LunchOrderDays?.GetValueOrDefault("2026-11-09") != "eat_then_meet" || !requestBodies.Last().Contains("\"eat_then_meet\"")) throw new Exception("Lunch order update failed");
+await api.SetCourseBlock("course-1", "B");
+if (!requestBodies.Last().Contains("\"block\":\"B\"")) throw new Exception("Course block update failed");
+var task = (await api.Tasks()).Single();
+if ((await api.SetTaskDone(task.Id, true)).Done != true) throw new Exception("Task mutation mapping failed");
+if (requests.Any(request => request.Headers.Authorization?.ToString() != "Bearer wc_pat_test")) throw new Exception("Missing bearer authentication");
+var today = SchoolClock.Today();
+var weekStart = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+var scheduleFetches = 0;
+var lunchFetches = 0;
+var cacheApi = new WickCentralApi(new HttpClient(new StubHandler(request =>
+{
+    var path = request.RequestUri!.PathAndQuery;
+    if (path == $"/api/v1/schedule?start={weekStart:yyyy-MM-dd}&days=21")
+    {
+        scheduleFetches++;
+        var days = Enumerable.Range(0, 21).Select(offset => new { date = weekStart.AddDays(offset).ToString("yyyy-MM-dd"), open = true, reason = "", rotationIndex = (int?)null, slots = Array.Empty<object>() });
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(new { data = days }), Encoding.UTF8, "application/json") };
+    }
+    if (path == $"/api/v1/lunch?start={weekStart:yyyy-MM-dd}&days=21&limit=100")
+    {
+        lunchFetches++;
+        var menus = new[] { new { date = today.ToString("yyyy-MM-dd"), school = "north", summary = "Soup", items = new[] { "Soup" } } };
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(new { data = menus }), Encoding.UTF8, "application/json") };
+    }
+    if (path == "/api/v1/settings" && request.Method == HttpMethod.Patch)
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"data":{"blockNames":{},"rooms":{}}}""", Encoding.UTF8, "application/json") };
+    throw new Exception($"Unexpected cached request: {request.Method} {path}");
+}))) { Token = "wc_pat_test" };
+var firstDay = cacheApi.Day(today);
+var secondDay = cacheApi.Day(today.AddDays(1));
+var currentWeek = cacheApi.Days(weekStart, 5);
+await Task.WhenAll(firstDay, secondDay, currentWeek);
+if (scheduleFetches != 1 || firstDay.Result.Date != today.ToString("yyyy-MM-dd") || currentWeek.Result.Count != 5)
+    throw new Exception("The two-week schedule cache did not reuse one fetch");
+if (!cacheApi.TryCachedDays(today.AddDays(1), 1, out var instantDay, out var expired) ||
+    expired || instantDay.Single().Date != today.AddDays(1).ToString("yyyy-MM-dd") || scheduleFetches != 1)
+    throw new Exception("Day switching did not read the cache synchronously");
+await cacheApi.UpdateScheduleSettings(new { blockNames = new Dictionary<string, string>() });
+if (cacheApi.TryCachedDays(today, 1, out _, out _)) throw new Exception("A schedule edit left stale days available");
+await cacheApi.Day(today);
+if (scheduleFetches != 2) throw new Exception("A schedule edit did not invalidate the cached days");
+cacheApi.InvalidateSchedule();
+await cacheApi.Day(today);
+if (scheduleFetches != 3) throw new Exception("Refresh did not invalidate the cached days");
+var lunchToday = cacheApi.Lunch(today, 1);
+var lunchTomorrow = cacheApi.Lunch(today.AddDays(1), 1);
+await Task.WhenAll(lunchToday, lunchTomorrow);
+if (lunchFetches != 1 || lunchToday.Result.Single().Summary != "Soup" || lunchTomorrow.Result.Count != 0 ||
+    !cacheApi.TryCachedLunch(today, 1, out var instantLunch, out var lunchExpired) || lunchExpired || instantLunch.Count != 1)
+    throw new Exception("Lunch menus were not available from one cached fetch");
+cacheApi.InvalidateLunch();
+if (cacheApi.TryCachedLunch(today, 1, out _, out _)) throw new Exception("Lunch refresh left stale menus available");
+await cacheApi.Lunch(today, 1);
+if (lunchFetches != 2) throw new Exception("Lunch refresh did not fetch fresh menus");
+var authorization = OAuthFlow.Begin(OAuthFlow.MobileRedirect);
+var authorizationQuery = authorization.Url.Query;
+var expectedChallenge = Convert.ToBase64String(SHA256.HashData(Encoding.ASCII.GetBytes(authorization.Verifier))).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+if (!authorizationQuery.Contains("code_challenge=" + expectedChallenge) || !authorizationQuery.Contains("code_challenge_method=S256")) throw new Exception("PKCE authorization request failed");
+var oauthHttp = new HttpClient(new StubHandler(request =>
+{
+    var form = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+    if (request.RequestUri!.AbsolutePath != "/oauth/token" || !form.Contains("code_verifier=" + authorization.Verifier)) throw new Exception("OAuth code exchange failed");
+    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"access_token":"wc_oat_test","refresh_token":"wc_ort_test","expires_in":900,"token_type":"Bearer"}""", Encoding.UTF8, "application/json") };
+}));
+var oauthTokens = await OAuthFlow.Exchange(oauthHttp, authorization, "wc_oc_test", authorization.State);
+if (oauthTokens.AccessToken != "wc_oat_test" || oauthTokens.RefreshToken != "wc_ort_test") throw new Exception("OAuth token mapping failed");
+try { await OAuthFlow.Exchange(oauthHttp, authorization, "wc_oc_test", "wrong-state"); throw new Exception("OAuth state validation failed"); }
+catch (InvalidOperationException error) when (error.Message == "OAuth state did not match.") { }
+using var releaseKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+var publicKey = releaseKey.ExportSubjectPublicKeyInfoPem();
+var download = Encoding.UTF8.GetBytes("verified native installer bytes");
+var updateArtifact = new UpdateArtifact("https://wc.smke.gg/native-releases/test.exe", Convert.ToHexString(SHA256.HashData(download)), download.Length);
+var updateRelease = new UpdateRelease("1.0.1", 2, "A faster schedule.", new() { ["windows"] = updateArtifact });
+var updatePayload = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(updateRelease));
+var updateSignature = releaseKey.SignData(updatePayload, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
+var envelope = JsonSerializer.Serialize(new UpdateEnvelope(Convert.ToBase64String(updatePayload), Convert.ToBase64String(updateSignature)));
+var releaseHttp = new HttpClient(new StubHandler(request => request.RequestUri!.AbsolutePath.EndsWith(".json")
+    ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(envelope, Encoding.UTF8, "application/json") }
+    : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(download) }));
+var updates = new UpdateClient(releaseHttp, new Uri("https://wc.smke.gg/native-releases/stable.json"), publicKey);
+if ((await updates.Check("windows", "1.0", 1))?.Version != "1.0.1" ||
+    await updates.Check("windows", "1.0.1", 2) is not null || await updates.Check("windows", "1.0", 2) is not null)
+    throw new Exception("Update version comparison failed");
+var updatePath = Path.Combine(Path.GetTempPath(), "wickcentral-update-smoke-" + Guid.NewGuid() + ".exe");
+try
+{
+    await updates.Download(updateArtifact, updatePath);
+    if (!File.ReadAllBytes(updatePath).SequenceEqual(download)) throw new Exception("Verified update download failed");
+    var badArtifact = updateArtifact with { Sha256 = new string('0', 64) };
+    try { await updates.Download(badArtifact, updatePath); throw new Exception("Corrupt update was accepted"); }
+    catch (InvalidDataException) { }
+}
+finally { File.Delete(updatePath); }
+var forgedEnvelope = JsonSerializer.Serialize(new UpdateEnvelope(Convert.ToBase64String(Encoding.UTF8.GetBytes("{}")), Convert.ToBase64String(updateSignature)));
+var forgedHttp = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(forgedEnvelope, Encoding.UTF8, "application/json") }));
+try { await new UpdateClient(forgedHttp, new Uri("https://wc.smke.gg/native-releases/stable.json"), publicKey).Check("windows", "1.0", 1); throw new Exception("Forged update feed was accepted"); }
+catch (InvalidDataException) { }
+Console.WriteLine("Native API client protocol checks passed.");
+
+sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(respond(request));
+}

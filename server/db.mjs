@@ -14,6 +14,14 @@ export function openDatabase(file){
  CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,csrf TEXT NOT NULL,expires_at INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS api_tokens(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,name TEXT NOT NULL,token_hash TEXT UNIQUE NOT NULL,prefix TEXT NOT NULL,created_at INTEGER NOT NULL,last_used_at INTEGER,expires_at INTEGER NOT NULL,revoked_at INTEGER);
  CREATE INDEX IF NOT EXISTS api_token_users ON api_tokens(user_id,revoked_at,expires_at);
+ CREATE TABLE IF NOT EXISTS oauth_clients(id TEXT PRIMARY KEY,owner_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,name TEXT NOT NULL,redirect_uris TEXT NOT NULL,created_at INTEGER NOT NULL,revoked_at INTEGER);
+ CREATE INDEX IF NOT EXISTS oauth_client_owners ON oauth_clients(owner_user_id,revoked_at);
+ CREATE TABLE IF NOT EXISTS oauth_codes(code_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,client_id TEXT NOT NULL,redirect_uri TEXT NOT NULL,code_challenge TEXT NOT NULL,scope TEXT NOT NULL,expires_at INTEGER NOT NULL,used_at INTEGER);
+ CREATE TABLE IF NOT EXISTS oauth_native_attempts(id TEXT PRIMARY KEY,poll_hash TEXT NOT NULL,code_challenge TEXT NOT NULL,state TEXT NOT NULL,user_id TEXT REFERENCES users(id) ON DELETE CASCADE,code TEXT,status TEXT NOT NULL CHECK(status IN ('pending','approved','denied')),expires_at INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS oauth_grants(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,client_id TEXT NOT NULL,scope TEXT NOT NULL,created_at INTEGER NOT NULL,revoked_at INTEGER);
+ CREATE INDEX IF NOT EXISTS oauth_grant_users ON oauth_grants(user_id,revoked_at);
+ CREATE TABLE IF NOT EXISTS oauth_access_tokens(token_hash TEXT PRIMARY KEY,grant_id TEXT NOT NULL REFERENCES oauth_grants(id) ON DELETE CASCADE,expires_at INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS oauth_refresh_tokens(token_hash TEXT PRIMARY KEY,grant_id TEXT NOT NULL REFERENCES oauth_grants(id) ON DELETE CASCADE,expires_at INTEGER NOT NULL,used_at INTEGER);
  CREATE TABLE IF NOT EXISTS apps_script_pairings(id TEXT PRIMARY KEY,browser_hash TEXT NOT NULL,user_id TEXT REFERENCES users(id) ON DELETE CASCADE,expires_at INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS apps_script_connections(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,email TEXT NOT NULL,last_seen INTEGER NOT NULL,last_success INTEGER,revoked_at INTEGER,paired_at INTEGER NOT NULL DEFAULT 0,health_state TEXT NOT NULL DEFAULT 'verifying',health_changed_at INTEGER NOT NULL DEFAULT 0);
  CREATE TABLE IF NOT EXISTS apps_script_nonces(id TEXT PRIMARY KEY,expires_at INTEGER NOT NULL);
@@ -97,7 +105,21 @@ export function transaction(db,fn){db.exec('BEGIN IMMEDIATE');try{const out=fn()
 export const getConfig=db=>JSON.parse(db.prepare("SELECT value FROM settings WHERE key='school'").get().value);
 export const getExceptions=db=>Object.fromEntries(db.prepare('SELECT date,value FROM exceptions').all().map(r=>[r.date,JSON.parse(r.value)]));
 export function audit(db,actor,action,detail=''){db.prepare('INSERT INTO audit VALUES(?,?,?,?,?)').run(randomUUID(),actor,action,detail.slice(0,500),Date.now());}
-export function cleanExpired(db){const now=Date.now();db.prepare('DELETE FROM sessions WHERE expires_at<?').run(now);db.prepare('DELETE FROM apps_script_pairings WHERE expires_at<?').run(now);db.prepare('DELETE FROM apps_script_nonces WHERE expires_at<?').run(now);db.prepare('DELETE FROM audit WHERE created_at<?').run(now-90*86400000);db.prepare("DELETE FROM bug_reports WHERE (status='resolved' AND resolved_at<?) OR (status='open' AND last_seen<?)").run(now-30*86400000,now-90*86400000);}
+let nextOAuthCleanup=Date.now()+24*60*60*1000;
+export function cleanExpired(db){
+ const now=Date.now();
+ db.prepare('DELETE FROM sessions WHERE expires_at<?').run(now);
+ db.prepare('DELETE FROM apps_script_pairings WHERE expires_at<?').run(now);
+ db.prepare('DELETE FROM apps_script_nonces WHERE expires_at<?').run(now);
+ db.prepare('DELETE FROM oauth_native_attempts WHERE expires_at<?').run(now);
+ db.prepare('DELETE FROM audit WHERE created_at<?').run(now-90*86400000);
+ db.prepare("DELETE FROM bug_reports WHERE (status='resolved' AND resolved_at<?) OR (status='open' AND last_seen<?)").run(now-30*86400000,now-90*86400000);
+ if(now<nextOAuthCleanup)return;
+ nextOAuthCleanup=now+24*60*60*1000;
+ db.prepare('DELETE FROM oauth_codes WHERE expires_at<?').run(now);
+ db.prepare('DELETE FROM oauth_access_tokens WHERE expires_at<?').run(now);
+ db.prepare('DELETE FROM oauth_grants WHERE (revoked_at IS NOT NULL AND revoked_at<?) OR (revoked_at IS NULL AND NOT EXISTS (SELECT 1 FROM oauth_refresh_tokens r WHERE r.grant_id=oauth_grants.id AND r.used_at IS NULL AND r.expires_at>?))').run(now-30*86400000,now);
+}
 export function publicUser(u,env){
  const inherited=env.verifiedStudents.includes(u.email)||(u.verified_at&&u.verified_at>Date.now()-86400000),verified=u.verification_override==='verified'||u.verification_override!=='unverified'&&inherited;
  const joined=Object.hasOwn(u,'bridge_health_state'),fallbackConnected=!!u.google_sub?.startsWith('apps-script:'),bridgeState=env.demo?'healthy':joined?(u.bridge_revoked_at?'revoked':u.bridge_health_state||'verifying'):fallbackConnected&&(!u.last_sync||Date.now()-u.last_sync>15*60000)?'stale':fallbackConnected?'healthy':'disconnected';

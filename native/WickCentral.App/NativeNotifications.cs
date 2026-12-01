@@ -1,0 +1,137 @@
+using System.Security.Cryptography;
+using System.Text;
+#if !ANDROID
+using Plugin.LocalNotification;
+#endif
+#if NET10_0_OR_GREATER && !ANDROID
+using Plugin.LocalNotification.Core.Models;
+#endif
+using WickCentral.Core;
+
+namespace WickCentral.App;
+
+public sealed record SchoolNotification(string Key, string Kind, string Title, string Body, DateTimeOffset When, DateTimeOffset? AlertAt);
+
+public sealed class NativeNotifications(WickCentralApi api)
+{
+    private const string EnabledKey = "wickcentral.deviceAlerts";
+    private readonly SemaphoreSlim gate = new(1, 1);
+
+    public bool DeviceAlertsEnabled => Preferences.Default.Get(EnabledKey, false);
+
+    public async Task<bool> EnableDeviceAlerts()
+    {
+#if ANDROID
+        if (!await AndroidAlerts.RequestPermission()) return false;
+#else
+        if (!await LocalNotificationCenter.Current.AreNotificationsEnabled() &&
+            !await LocalNotificationCenter.Current.RequestNotificationPermission()) return false;
+#endif
+        Preferences.Default.Set(EnabledKey, true);
+        await Sync();
+        return true;
+    }
+
+    public async Task DisableDeviceAlerts()
+    {
+        Preferences.Default.Set(EnabledKey, false);
+        await gate.WaitAsync();
+        try { await CancelPending(); }
+        finally { gate.Release(); }
+    }
+
+    public async Task<List<SchoolNotification>> Inbox()
+    {
+        var now = DateTimeOffset.Now;
+        var today = SchoolClock.Today();
+        var assignments = api.Assignments();
+        var announcements = api.Announcements(today);
+        var lunch = api.Lunch(today);
+        var settings = api.Notifications();
+        await Task.WhenAll(assignments, announcements, lunch, settings);
+        var preferences = await settings;
+        var items = new List<SchoolNotification>();
+        if (preferences.Assignments)
+        {
+            foreach (var assignment in await assignments)
+            {
+                if (!DateTimeOffset.TryParse(assignment.DueAt, out var due) || due <= now || due > now.AddDays(7)) continue;
+                var alert = due.AddDays(-1);
+                items.Add(new SchoolNotification($"assignment:{assignment.CourseId}:{assignment.Id}:{assignment.DueAt}", "Assignment",
+                    assignment.Title, $"{assignment.CourseName} · Due {due.ToLocalTime():ddd, MMM d 'at' h:mm tt}", due,
+                    alert > now ? alert : null));
+            }
+        }
+        if (preferences.Announcements)
+        {
+            foreach (var notice in await announcements)
+                items.Add(new SchoolNotification($"announcement:{notice.Title}:{notice.Body}", "School notice", notice.Title,
+                    notice.Body, now, null));
+        }
+        if (preferences.Lunch)
+        {
+            foreach (var menu in await lunch)
+            {
+                if (!DateOnly.TryParse(menu.Date, out var day)) continue;
+                var localTen = day.ToDateTime(new TimeOnly(10, 0));
+                var zone = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
+                var alert = new DateTimeOffset(localTen, zone.GetUtcOffset(localTen));
+                if (alert <= now || alert > now.AddDays(7)) continue;
+                items.Add(new SchoolNotification($"lunch:{menu.Date}:{menu.School}", "Lunch", $"Lunch at {menu.School}",
+                    menu.Summary, alert, alert));
+            }
+        }
+        return items.OrderBy(item => item.When).ToList();
+    }
+
+    public async Task Sync(IReadOnlyList<SchoolNotification>? loaded = null)
+    {
+        if (!DeviceAlertsEnabled) return;
+        var items = loaded ?? await Inbox();
+        await gate.WaitAsync();
+        try
+        {
+            if (!DeviceAlertsEnabled) return;
+            await CancelPending();
+#if ANDROID
+            if (!AndroidAlerts.AreEnabled()) return;
+#else
+            if (!await LocalNotificationCenter.Current.AreNotificationsEnabled()) return;
+#endif
+            foreach (var item in items.Where(item => item.AlertAt is not null).OrderBy(item => item.AlertAt).Take(50))
+            {
+                var hash = SHA256.HashData(Encoding.UTF8.GetBytes(item.Key));
+                var id = BitConverter.ToInt32(hash, 0) & int.MaxValue;
+#if ANDROID
+                AndroidAlerts.Schedule(id, item.Title, item.Body, item.AlertAt!.Value);
+#else
+                var request = new NotificationRequest
+                {
+                    NotificationId = id,
+                    Title = item.Title,
+                    Description = item.Body,
+                    ReturningData = item.Kind,
+#if NET10_0_OR_GREATER
+                    Schedule = new NotificationRequestSchedule { NotifyTime = item.AlertAt }
+#else
+                    Schedule = new NotificationRequestSchedule { NotifyTime = item.AlertAt?.LocalDateTime }
+#endif
+                };
+                await LocalNotificationCenter.Current.Show(request);
+#endif
+            }
+        }
+        finally { gate.Release(); }
+    }
+
+    private static async Task CancelPending()
+    {
+#if ANDROID
+        AndroidAlerts.CancelPending();
+        await Task.CompletedTask;
+#else
+        var pending = await LocalNotificationCenter.Current.GetPendingNotificationList();
+        foreach (var item in pending) LocalNotificationCenter.Current.Cancel(item.NotificationId);
+#endif
+    }
+}

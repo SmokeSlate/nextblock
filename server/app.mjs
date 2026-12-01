@@ -3,6 +3,7 @@ import {automationRoute,serveFeed,disconnectAutomation} from './automation/route
 import {reconcileLocal} from './automation/calendar.mjs';
 import {beginAppsScriptPairing,finishAppsScriptPairing,authenticateAppsScriptRequest,pairAppsScriptUser,importAppsScriptCycle,revokeAppsScriptConnection,reportAppsScriptFailure} from './apps-script.mjs';
 import {readFile,stat} from 'node:fs/promises';
+import {createReadStream} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
@@ -21,6 +22,7 @@ import {defaultDisplayName} from './profile.mjs';
 import {createNotificationService} from './notifications.mjs';
 import {lunchView} from './lunch-ai.mjs';
 import {apiV1Route,authenticateApiToken,issueApiToken,listApiTokens,openApiSpec,revokeApiToken} from './public-api.mjs';
+import {authenticateOAuthAccess,authorizationRequest,beginNativeAuthorization,consentPage,exchangeOAuthToken,finishAuthorization,finishNativeAuthorization,listOAuthClients,listOAuthGrants,nativeAuthorization,nativeConsentPage,oauthMetadata,pollNativeAuthorization,readOAuthForm,registerOAuthClient,revokeOAuthClient,revokeOAuthGrant,revokeOAuthToken} from './oauth.mjs';
 import {appsScriptRuntime} from './apps-script-runtime.mjs';
 import {clubDirectory,clubDetail,createClub,updateClub,joinClub,leaveClub,clubRoster,manageClubMember} from './clubs.mjs';
 import {studentDirectory,updateStudentPolicy} from './student-admin.mjs';
@@ -41,7 +43,7 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
  const diagnosticOps=diagnostics||createDiagnostics(db);
  const analytics=createAnalytics(db,{onError:error=>diagnosticOps.recordServerError(error,{operation:'analytics-flush'})});
  const sessionName=env.secure?'__Host-wickcentral_session':'wickcentral_session';const pairName=env.secure?'__Host-wickcentral_pair':'wickcentral_pair',pairPopupName=env.secure?'__Host-wickcentral_pair_popup':'wickcentral_pair_popup';
- const limit=rateLimiter({max:500}),apiLimit=rateLimiter({max:600}),guestLimit=rateLimiter({max:1500}),loginLimit=rateLimiter({max:600}),syncLimit=rateLimiter({max:3,window:60000});
+ const limit=rateLimiter({max:500}),apiLimit=rateLimiter({max:600}),guestLimit=rateLimiter({max:1500}),loginLimit=rateLimiter({max:600}),oauthLimit=rateLimiter({max:1500}),syncLimit=rateLimiter({max:3,window:60000});
  const json=(res,data,status=200)=>{res.statusCode=status;res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','no-store');res.end(JSON.stringify(data));};
  function newSession(res,id){const token=randomToken();db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(hash(token),id,randomToken(),Date.now()+7*86400000);res.setHeader('Set-Cookie',cookie(sessionName,token,{secure:env.secure}));}
  const selectSession=db.prepare(`SELECT s.id session_id,s.csrf session_csrf,s.expires_at session_expiry,u.*,
@@ -69,6 +71,11 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
   let url;try{url=new URL(req.url,env.origin);}catch{throw new HttpError(400,'Invalid request URL');}
   if(env.beta&&url.pathname.startsWith('/__wickcentral_beta'))url.pathname=url.pathname.slice('/__wickcentral_beta'.length)||'/';
   const pathname=url.pathname,method=req.method||'GET';requestPath=diagnosticRoute(pathname);
+  if(pathname.startsWith('/oauth/'))oauthLimit(req.socket.remoteAddress||'unknown');
+  if(pathname==='/oauth/token'||pathname==='/oauth/revoke'){
+   res.setHeader('Access-Control-Allow-Origin','*');res.setHeader('Access-Control-Allow-Headers','Content-Type');res.setHeader('Access-Control-Allow-Methods','POST, OPTIONS');
+   if(method==='OPTIONS'){res.statusCode=204;return res.end();}
+  }
   if(pathname==='/manifest.webmanifest'||pathname==='/pwa/icon-192.png'||pathname==='/pwa/icon-512.png'){
    if(!['GET','HEAD'].includes(method))throw new HttpError(405,'Method not allowed');let pwaUser=null;
    try{pwaUser=signedIn(req).user;requestUserId=pwaUser.id;}catch(error){if(!(error instanceof HttpError)||![401,403].includes(error.status))throw error;}
@@ -76,11 +83,43 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
    if(pathname==='/manifest.webmanifest'){res.setHeader('Content-Type','application/manifest+json; charset=utf-8');return method==='HEAD'?res.end():res.end(JSON.stringify(pwaManifest(db,pwaUser)));}
    const size=pathname.includes('192')?192:512,custom=pwaUser?pwaIcon(db,pwaUser.id,size):null,payload=custom||await readFile(path.join(publicDir,`icons/icon-${size}.png`));res.setHeader('Content-Type','image/png');return method==='HEAD'?res.end():res.end(payload);
   }
+  if(pathname==='/.well-known/oauth-authorization-server'&&method==='GET')return json(res,oauthMetadata(env.origin));
+  if(pathname==='/oauth/native/start'&&method==='POST')return json(res,beginNativeAuthorization(db,env.origin,await readOAuthForm(req)),201);
+  if(pathname==='/oauth/native/poll'&&method==='POST')return json(res,pollNativeAuthorization(db,await readOAuthForm(req)));
+  if(pathname==='/oauth/native/connect'&&method==='GET'){
+   const attempt=nativeAuthorization(db,url.searchParams.get('id'));let principal;
+   try{principal=signedIn(req);}catch(error){if(!(error instanceof HttpError)||error.status!==401)throw error;res.writeHead(302,{Location:'/?oauth_return='+encodeURIComponent(url.pathname+url.search),'Cache-Control':'no-store'});return res.end();}
+   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
+   return res.end(attempt.status==='pending'?nativeConsentPage(attempt,principal.session.csrf,principal.user.name):'<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WickCentral connected</title><body style="font:18px system-ui;padding:3rem;background:#15221e;color:#eaf3ed"><h1>Sign-in finished</h1><p>You can return to WickCentral.</p></body></html>');
+  }
+  if(pathname==='/oauth/native/connect'&&method==='POST'){
+   const {session,user}=signedIn(req),form=await readOAuthForm(req);
+   if(!equal(form.get('csrf'),session.csrf))throw new HttpError(403,'Refresh the consent page and try again');
+   const approved=finishNativeAuthorization(db,form.get('id'),user.id,form.get('decision'));
+   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
+   return res.end(`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WickCentral ${approved?'connected':'cancelled'}</title><body style="font:18px system-ui;padding:3rem;background:#15221e;color:#eaf3ed"><h1>${approved?'Connected':'Cancelled'}</h1><p>You can return to WickCentral.</p></body></html>`);
+  }
+  if(pathname==='/oauth/authorize'&&method==='GET'){
+   const request=authorizationRequest(db,url.searchParams);let principal;
+   try{principal=signedIn(req);}catch(error){if(!(error instanceof HttpError)||error.status!==401)throw error;res.writeHead(302,{Location:'/?oauth_return='+encodeURIComponent(url.pathname+url.search),'Cache-Control':'no-store'});return res.end();}
+   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});return res.end(consentPage(request,principal.session.csrf,principal.user.name));
+  }
+  if(pathname==='/oauth/authorize'&&method==='POST'){
+   // The session CSRF token protects consent when an authentication browser omits Origin.
+   const {session,user}=signedIn(req);const form=await readOAuthForm(req);
+   if(!equal(form.get('csrf'),session.csrf))throw new HttpError(403,'Refresh the consent page and try again');
+   const request=authorizationRequest(db,form),location=finishAuthorization(db,user.id,request,form.get('decision'));
+   res.writeHead(303,{Location:location,'Cache-Control':'no-store'});return res.end();
+  }
+  if(pathname==='/oauth/token'&&method==='POST'){
+   const result=exchangeOAuthToken(db,await readOAuthForm(req));return json(res,result,result.error?400:200);
+  }
+  if(pathname==='/oauth/revoke'&&method==='POST'){revokeOAuthToken(db,await readOAuthForm(req));res.statusCode=200;res.setHeader('Cache-Control','no-store');return res.end();}
   if(pathname==='/api/v1'||pathname.startsWith('/api/v1/')){
    res.setHeader('Access-Control-Allow-Origin','*');res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type');res.setHeader('Access-Control-Allow-Methods','GET, POST, PATCH, DELETE, OPTIONS');res.setHeader('Cross-Origin-Resource-Policy','cross-origin');
    if(method==='OPTIONS'){res.statusCode=204;return res.end();}
    if(pathname==='/api/v1/openapi.json'&&method==='GET')return json(res,openApiSpec(env.origin));
-   const principal=authenticateApiToken(db,req.headers.authorization);apiLimit('token:'+principal.tokenId);
+   const principal=typeof req.headers.authorization==='string'&&req.headers.authorization.startsWith('Bearer wc_oat_')?authenticateOAuthAccess(db,req.headers.authorization):authenticateApiToken(db,req.headers.authorization);apiLimit('token:'+principal.tokenId);
    requestUserId=principal.user.id;analyticsChannel='developer';
    return await apiV1Route({db,env,req,res,url,json,user:principal.user});
   }
@@ -132,7 +171,7 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
    if(pathname==='/api/bootstrap'&&method==='GET'){
     const learning=courseViews(db,user.id),chat=courseChatFlags(db,user.id),courses=learning.courses.map(c=>({...c,suggestedBlock:guessBlock(c),chatEnabled:chat.get(c.id)||false}));
     const canvasView=canvasOps.view(user.id);if(!profile.admin)delete canvasView.origin;
-    return json(res,{user:profile,csrf:session.csrf,settings:JSON.parse(user.settings),pwa:pwaState(db,user),config:getConfig(db),exceptions:getExceptions(db),courses,apiTokens:listApiTokens(db,user.id),
+    return json(res,{user:profile,csrf:session.csrf,settings:JSON.parse(user.settings),pwa:pwaState(db,user),config:getConfig(db),exceptions:getExceptions(db),courses,apiTokens:listApiTokens(db,user.id),oauthClients:listOAuthClients(db,user.id),oauthGrants:listOAuthGrants(db,user.id),
      assignments:assignmentViews(db,user.id),removedCourses:learning.removed,canvas:canvasView,
      tasks:listTasks(db,user.id),
      clubs:clubDirectory(db,user.id),lunch:lunchView(db),announcements:db.prepare('SELECT * FROM announcements ORDER BY start_date DESC').all(),feedStatus:db.prepare('SELECT kind,last_attempt,last_success,error FROM feed_status').all(),demo:env.demo,beta:!!env.beta,serverNow:env.demo?'2026-09-08T13:47:00.000Z':new Date().toISOString()});
@@ -151,6 +190,11 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
    if(pathname==='/api/developer/tokens'&&method==='POST'){const created=issueApiToken(db,user.id,object(await readJson(req)));audit(db,user.id,'api-token.create',created.record.name);return json(res,created,201);}
    const apiTokenMatch=pathname.match(/^\/api\/developer\/tokens\/([^/]+)$/);
    if(apiTokenMatch&&method==='DELETE'){const result=revokeApiToken(db,user.id,decodeURIComponent(apiTokenMatch[1]));audit(db,user.id,'api-token.revoke',apiTokenMatch[1]);return json(res,result);}
+   if(pathname==='/api/developer/oauth-clients'&&method==='POST'){const created=registerOAuthClient(db,user.id,await readJson(req));audit(db,user.id,'oauth-client.create',created.name);return json(res,created,201);}
+   const oauthClientMatch=pathname.match(/^\/api\/developer\/oauth-clients\/([^/]+)$/);
+   if(oauthClientMatch&&method==='DELETE'){const result=revokeOAuthClient(db,user.id,decodeURIComponent(oauthClientMatch[1]));audit(db,user.id,'oauth-client.revoke',oauthClientMatch[1]);return json(res,result);}
+   const oauthGrantMatch=pathname.match(/^\/api\/developer\/oauth-grants\/([^/]+)$/);
+   if(oauthGrantMatch&&method==='DELETE'){const result=revokeOAuthGrant(db,user.id,decodeURIComponent(oauthGrantMatch[1]));audit(db,user.id,'oauth-grant.revoke',oauthGrantMatch[1]);return json(res,result);}
    if(pathname==='/api/sync'&&method==='POST'){
     syncLimit(user.id);if(env.demo)return json(res,{courses:7,assignments:3,warnings:[],demo:true});
     return json(res,{queued:false,appsScript:true,message:'Open Apps Script to refresh Google data now.'});
@@ -269,6 +313,17 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
    throw new HttpError(404,'API route not found');
   }
   if(!['GET','HEAD'].includes(method))throw new HttpError(405,'Method not allowed');
+  if(pathname.startsWith('/native-releases/')){
+   const name=pathname.slice('/native-releases/'.length);
+   if(name!=='stable.json'&&!/^wickcentral-(windows|macos|android)-\d+\.\d+\.\d+-\d+-[a-f0-9]{12}\.(exe|pkg|apk)$/.test(name))throw new HttpError(404,'Not found');
+   const target=path.join(publicDir,'native-releases',name),info=await stat(target).catch(()=>null);
+   if(!info?.isFile())throw new HttpError(404,'Not found');
+   res.setHeader('Content-Type',name.endsWith('.json')?'application/json; charset=utf-8':'application/octet-stream');
+   res.setHeader('Cache-Control',name==='stable.json'?'no-store':'public, max-age=31536000, immutable');
+   res.setHeader('Content-Length',info.size);
+   if(method==='HEAD')return res.end();
+   createReadStream(target).on('error',()=>res.destroy()).pipe(res);return;
+  }
   const requested=pathname==='/'||pathname==='/privacy'?'index.html':decodeURIComponent(pathname.slice(1));
   const target=path.resolve(publicDir,requested);if(!target.startsWith(publicDir)||requested.split('/').some(p=>p.startsWith('.')))throw new HttpError(404,'Not found');
   let payload=staticFiles.get(target);if(!payload){const info=await stat(target).catch(()=>null);if(!info?.isFile())throw new HttpError(404,'Not found');payload=await readFile(target);staticFiles.set(target,payload);}
