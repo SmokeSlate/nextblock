@@ -2,14 +2,15 @@ import {randomUUID} from 'node:crypto';
 import {randomToken,hash,readJson} from './security.mjs';
 import {HttpError,text,date,object,settings as validateSettings} from './validation.mjs';
 import {publicUser,getConfig,getExceptions,classmates} from './db.mjs';
-import {daySchedule,addDays,schoolDate,BLOCKS} from '../public/core/schedule.js';
+import {daySchedule,addDays,schoolDate,zonedInstant,BLOCKS} from '../public/core/schedule.js';
 import {schedulePresentation} from '../public/core/schedule-presentation.js';
 import {scheduleIcal} from './ical.mjs';
-import {assignmentViews,courseViews,setAssignmentCompletion,setCourseDisposition} from './academic-store.mjs';
+import {assignmentPage,assignmentViews,courseViews,setAssignmentCompletion,setCourseDisposition} from './academic-store.mjs';
 import {lunchView} from './lunch-ai.mjs';
+import {deleteTask,listTasks,readTask,saveTask} from './tasks.mjs';
+import {COMPLETE_ASSIGNMENT_STATES} from '../public/core/assignments.js';
 
 const TOKEN_PREFIX='wc_pat_';
-const completed=new Set(['TURNED_IN','RETURNED','EXCUSED','MANUALLY_COMPLETED']);
 const listNumber=(value,{fallback,min=0,max})=>{const n=value===null||value===''?fallback:Number(value);if(!Number.isInteger(n)||n<min||n>max)throw new HttpError(400,`Use an integer from ${min} to ${max}`);return n;};
 const page=url=>({limit:listNumber(url.searchParams.get('limit'),{fallback:100,min:1,max:500}),offset:listNumber(url.searchParams.get('offset'),{fallback:0,min:0,max:10000})});
 const collection=(items,{limit,offset})=>({data:items.slice(offset,offset+limit),meta:{count:items.length,limit,offset}});
@@ -52,9 +53,19 @@ function saveSettings(db,env,user,body){
 function assignments(db,userId,url){
  const status=url.searchParams.get('status')||'upcoming';if(!['upcoming','completed','all'].includes(status))throw new HttpError(400,'status must be upcoming, completed, or all');
  const courseId=url.searchParams.get('courseId'),from=url.searchParams.get('dueFrom'),through=url.searchParams.get('dueThrough');if(from)date(from);if(through)date(through);if(from&&through&&through<from)throw new HttpError(400,'dueThrough must not precede dueFrom');
- return assignmentViews(db,userId).filter(item=>(status==='all'||(status==='completed')===completed.has(item.state))&&(!courseId||item.course_id===courseId)&&(!from||item.due_at&&schoolDate(new Date(item.due_at))>=from)&&(!through||item.due_at&&schoolDate(new Date(item.due_at))<=through)).map(item=>({...item,late:!!item.late}));
+ const pagination=page(url);
+ // The calendar helpers require a four-digit local year and a representable following day.
+ if((from&&from<'1000-01-01')||(through&&(through<'1000-01-01'||through==='9999-12-31'))){
+  const items=assignmentViews(db,userId).filter(item=>{
+   if(courseId&&item.course_id!==courseId)return false;
+   if(status!=='all'&&(status==='completed')!==COMPLETE_ASSIGNMENT_STATES.has(item.state))return false;
+   const due=item.due_at?schoolDate(new Date(item.due_at)):'';
+   return !!due&&(!from||due>=from)&&(!through||due<=through);
+  }).map(item=>({...item,late:!!item.late}));
+  return collection(items,pagination);
+ }
+ return assignmentPage(db,userId,{status,courseId,from:from?zonedInstant(from,'00:00').toISOString():null,until:through?zonedInstant(addDays(through,1),'00:00').toISOString():null,...pagination});
 }
-function taskBody(value,old={}){object(value);if(value.done!==undefined&&typeof value.done!=='boolean')throw new HttpError(400,'done must be true or false');return {title:value.title===undefined?old.title:text(value.title,300),dueDate:value.due_date===undefined?old.due_date:value.due_date?date(value.due_date):null,done:value.done===undefined?!!old.done:value.done};}
 function notificationPreferences(db,userId){return preferences(db.prepare('SELECT assignments,announcements,lunch FROM notification_preferences WHERE user_id=?').get(userId));}
 function updateNotificationPreferences(db,userId,value){object(value);const next={...notificationPreferences(db,userId)};for(const key of ['assignments','announcements','lunch'])if(value[key]!==undefined){if(typeof value[key]!=='boolean')throw new HttpError(400,`${key} must be true or false`);next[key]=value[key];}db.prepare('INSERT INTO notification_preferences(user_id,assignments,announcements,lunch,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET assignments=excluded.assignments,announcements=excluded.announcements,lunch=excluded.lunch,updated_at=excluded.updated_at').run(userId,Number(next.assignments),Number(next.announcements),Number(next.lunch),Date.now());return next;}
 
@@ -70,12 +81,17 @@ export async function apiV1Route({db,env,req,res,url,json,user}){
  if(courseMatch&&method==='PATCH'){const id=decodeURIComponent(courseMatch[1]),body=object(await readJson(req));if(body.disposition!==undefined)setCourseDisposition(db,userId,id,body.disposition);if(body.block!==undefined){if(!BLOCKS.includes(body.block)&&body.block!=='')throw new HttpError(400,'block must be A through G or empty');if(!db.prepare('SELECT 1 FROM courses WHERE user_id=? AND id=?').get(userId,id))throw new HttpError(404,'Course not found');const current=settingsFor(db,userId);saveSettings(db,env,user,{courseBlocks:{...(current.courseBlocks||{}),[id]:body.block}});}return json(res,{data:courseViews(db,userId).courses.find(course=>course.id===id)||null});}
  const memberMatch=path.match(/^\/api\/v1\/courses\/([^/]+)\/classmates$/);
  if(memberMatch&&method==='GET'){const id=decodeURIComponent(memberMatch[1]),profile=publicUser(user,env);if(!db.prepare('SELECT 1 FROM courses WHERE user_id=? AND id=?').get(userId,id))throw new HttpError(404,'Course not found');if(!profile.studentVerified)throw new HttpError(403,'Student verification expired');return json(res,{data:classmates(db,user,id,env)});}
- if(path==='/api/v1/assignments'&&method==='GET'){const p=page(url);return json(res,collection(assignments(db,userId,url),p));}
+ if(path==='/api/v1/assignments'&&method==='GET')return json(res,assignments(db,userId,url));
  const completionMatch=path.match(/^\/api\/v1\/assignments\/([^/]+)\/([^/]+)\/completion$/);if(completionMatch&&method==='PATCH'){const body=object(await readJson(req));return json(res,{data:setAssignmentCompletion(db,userId,decodeURIComponent(completionMatch[1]),decodeURIComponent(completionMatch[2]),body.done)});}
- if(path==='/api/v1/tasks'&&method==='GET'){const p=page(url),items=db.prepare('SELECT id,title,due_date,done,created_at FROM tasks WHERE user_id=? ORDER BY done,due_date IS NULL,due_date,created_at').all(userId).map(item=>({...item,done:!!item.done}));return json(res,collection(items,p));}
- if(path==='/api/v1/tasks'&&method==='POST'){if(db.prepare('SELECT COUNT(*) n FROM tasks WHERE user_id=?').get(userId).n>=1000)throw new HttpError(400,'Task limit reached');const body=taskBody(await readJson(req)),id=randomUUID(),createdAt=Date.now();db.prepare('INSERT INTO tasks VALUES(?,?,?,?,?,?)').run(id,userId,body.title,body.dueDate,Number(body.done),createdAt);return json(res,{data:{id,title:body.title,due_date:body.dueDate,done:body.done,created_at:createdAt}},201);}
+ if(path==='/api/v1/tasks'&&method==='GET')return json(res,listTasks(db,userId,page(url)));
+ if(path==='/api/v1/tasks'&&method==='POST')return json(res,{data:saveTask(db,userId,await readJson(req))},201);
  const taskMatch=path.match(/^\/api\/v1\/tasks\/([^/]+)$/);
- if(taskMatch&&['GET','PATCH','DELETE'].includes(method)){const id=decodeURIComponent(taskMatch[1]),old=db.prepare('SELECT * FROM tasks WHERE id=? AND user_id=?').get(id,userId);if(!old)throw new HttpError(404,'Task not found');if(method==='GET')return json(res,{data:{...old,user_id:undefined,done:!!old.done}});if(method==='DELETE'){db.prepare('DELETE FROM tasks WHERE id=? AND user_id=?').run(id,userId);res.statusCode=204;return res.end();}const body=taskBody(await readJson(req),old);db.prepare('UPDATE tasks SET title=?,due_date=?,done=? WHERE id=? AND user_id=?').run(body.title,body.dueDate,Number(body.done),id,userId);return json(res,{data:{id,title:body.title,due_date:body.dueDate,done:body.done,created_at:old.created_at}});}
+ if(taskMatch&&['GET','PATCH','DELETE'].includes(method)){
+  const id=decodeURIComponent(taskMatch[1]);
+  if(method==='GET')return json(res,{data:readTask(db,userId,id)});
+  if(method==='PATCH')return json(res,{data:saveTask(db,userId,await readJson(req),id)});
+  deleteTask(db,userId,id);res.statusCode=204;return res.end();
+ }
  if(path==='/api/v1/lunch'&&method==='GET'){const p=page(url),start=date(url.searchParams.get('start')||schoolDate()),days=listNumber(url.searchParams.get('days'),{fallback:7,min:1,max:90}),end=addDays(start,days-1),school=url.searchParams.get('school');if(school&&!['north','south'].includes(school))throw new HttpError(400,'school must be north or south');const items=lunchView(db).filter(item=>item.date>=start&&item.date<=end&&(!school||item.school===school));return json(res,collection(items,p));}
  if(path==='/api/v1/announcements'&&method==='GET'){const p=page(url),on=url.searchParams.get('date');if(on)date(on);const items=db.prepare('SELECT id,title,body,start_date,end_date,severity FROM announcements ORDER BY start_date DESC,id').all().filter(item=>!on||item.start_date<=on&&item.end_date>=on);return json(res,collection(items,p));}
  if(path==='/api/v1/notifications'&&method==='GET')return json(res,{data:notificationPreferences(db,userId)});

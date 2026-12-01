@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {openDatabase} from '../server/db.mjs';
 import {seedDemo} from '../server/demo.mjs';
 import {createNotificationService} from '../server/notifications.mjs';
+import {saveTask} from '../server/tasks.mjs';
 import {environment} from '../server/config.mjs';
 import {randomBytes} from 'node:crypto';
 import webpush from 'web-push';
@@ -67,6 +68,23 @@ test('one morning lunch notification summarizes both published menus',async t=>{
  assert.match(sent[0].body,/North:/);
  assert.match(sent[0].body,/South Campus:/);
  assert.ok(sent[0].body.length<=180);
+});
+
+test('due-day personal reminders go once per enabled device without including notes',async t=>{
+ const sent=[],{db,service}=fixture(t,{send:async(_subscription,payload)=>sent.push(payload)});
+ const due_date='2026-09-08';
+ saveTask(db,'demo-user',{title:'Pack shoes',due_date,notes:'Private note',notify:true});
+ saveTask(db,'demo-user',{title:'Already done',due_date,notify:true,done:true});
+ saveTask(db,'demo-user',{title:'Tomorrow',due_date:'2026-09-09',notify:true});
+ saveTask(db,'demo-jamie',{title:'Different account',due_date,notify:true});
+ await service.subscribe('demo-user',subscription());
+ service.updatePreferences('demo-user',{assignments:false,announcements:false,lunch:false});
+ assert.equal(await service.tick(),1);
+ assert.equal(await service.tick(),0);
+ assert.equal(sent[0].kind,'task');
+ assert.equal(sent[0].title,'Pack shoes');
+ assert.equal(sent[0].url,'/#reminders');
+ assert.doesNotMatch(JSON.stringify(sent[0]),/Private note/);
 });
 
 test('test notification reaches every current device without creating a delivery record',async t=>{

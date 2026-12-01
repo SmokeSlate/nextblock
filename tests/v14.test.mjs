@@ -33,7 +33,7 @@ test('admin-provided clubs and chats control their navigation entries',()=>{
  const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(source,/const availableNav=.*navigationAccess/);
  assert.match(source,/const items=availableNav\(\)/);
- assert.match(source,/mobile-nav.*items\.map/);
+ assert.match(source,/mobile-nav.*items\.filter\(item=>item\.mobile\)\.map/);
  assert.match(source,/if\(!availableNav\(\)\.some.*tab='today'/);
 });
 

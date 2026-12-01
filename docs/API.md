@@ -37,7 +37,7 @@ Use `limit` from 1 to 500 and `offset` from 0 to 10000. API responses are not ca
 | `GET`, `PATCH` | `/api/v1/settings` | Read or update profile and schedule settings |
 | `GET` | `/api/v1/calendar.ics` | Download an authenticated calendar snapshot |
 
-Assignment filters are `status=upcoming|completed|all`, `courseId`, `dueFrom`, and `dueThrough`. Lunch accepts `school=north|south`.
+Assignment filters are `status=upcoming|completed|all`, `courseId`, `dueFrom`, and `dueThrough`. Due dates are inclusive Eastern calendar dates. Lunch accepts `school=north|south`.
 
 Create a task:
 
@@ -45,10 +45,12 @@ Create a task:
 curl https://wc.smke.gg/api/v1/tasks \
   -H "Authorization: Bearer wc_pat_YOUR_TOKEN" \
   -H "Content-Type: application/json" \
-  --data '{"title":"Finish lab","due_date":"2026-09-20"}'
+  --data '{"title":"Finish lab","due_date":"2026-09-20","notes":"Bring the notebook","notify":true}'
 ```
 
 The machine-readable OpenAPI 3.1 document is available at [https://wc.smke.gg/api/v1/openapi.json](https://wc.smke.gg/api/v1/openapi.json).
+
+Tasks accept optional `notes` of up to 2,000 characters and a boolean `notify`, which defaults to false. Notifications require a due date and a registered push device. An incomplete task is eligible for one push per device starting at 8 a.m. Eastern on its due date. PATCH leaves omitted fields as saved. Clearing a due date also clears its notification.
 
 ## Security
 

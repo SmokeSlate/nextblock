@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import webpush from 'web-push';
-import {schoolDate,ZONE} from '../public/core/schedule.js';
+import {schoolDate,schoolMinutes,ZONE} from '../public/core/schedule.js';
 import {HttpError} from './validation.mjs';
 import {lunchSummary,lunchView} from './lunch-ai.mjs';
 
@@ -25,7 +25,6 @@ function preferenceRow(db,userId){
  return row?{assignments:!!row.assignments,announcements:!!row.announcements,lunch:!!row.lunch}:defaultPreferences();
 }
 
-function minutesInSchoolZone(now){const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:ZONE,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(now)).filter(part=>part.type!=='literal').map(part=>[part.type,Number(part.value)]));return parts.hour*60+parts.minute;}
 function lunchPayload(db,date){
  const names={north:'North',south:'South Campus'},menus=lunchView(db).filter(menu=>menu.date===date&&menu.items.length);
  if(!menus.length)return null;
@@ -50,8 +49,13 @@ function eventsFor(db,userId,preferences,now){
   const date=schoolDate(new Date(now));
   for(const row of db.prepare('SELECT id,title,body,start_date,end_date,severity FROM announcements WHERE start_date<=? AND end_date>=? ORDER BY start_date,id').all(date,date))events.push({key:`announcement:${row.id}:${row.start_date}:${row.end_date}`,payload:{kind:'announcement',title:clip(row.title,110),body:clip(row.body,180),url:'/#today',tag:`announcement-${row.id}`,urgent:row.severity==='urgent'}});
  }
- const schoolMinutes=minutesInSchoolZone(now);
- if(preferences.lunch&&schoolMinutes>=600&&schoolMinutes<720){const date=schoolDate(new Date(now)),payload=lunchPayload(db,date);if(payload)events.push({key:`lunch:${date}`,payload});}
+ const minutes=schoolMinutes(new Date(now));
+ if(minutes>=480){
+  const date=schoolDate(new Date(now));
+  const reminders=db.prepare('SELECT t.id,t.title FROM tasks t JOIN task_details d ON d.task_id=t.id WHERE t.user_id=? AND t.done=0 AND t.due_date=? AND d.notify=1').all(userId,date);
+  for(const task of reminders)events.push({key:`task:${task.id}:${date}`,payload:{kind:'task',title:clip(task.title,110),body:'Personal reminder due today',url:'/#reminders',tag:`task-${task.id}`}});
+ }
+ if(preferences.lunch&&minutes>=600&&minutes<720){const date=schoolDate(new Date(now)),payload=lunchPayload(db,date);if(payload)events.push({key:`lunch:${date}`,payload});}
  return events;
 }
 

@@ -41,3 +41,36 @@ test('API v1 reads core resources and applies owner-scoped writes',async t=>{
  response=await call('/api/v1/courses/demo-A',{method:'PATCH',bearer,body:{block:'G'}});assert.equal(response.status,200);assert.equal((await(await call('/api/v1/courses',{bearer})).json()).data.find(course=>course.id==='demo-A').block,'G');
  assert.equal((await call('/api/v1/tasks/'+task.id,{method:'DELETE',bearer})).status,204);assert.equal((await call('/api/v1/tasks/'+task.id,{bearer})).status,404);
 });
+
+test('assignment pages count filtered rows and use Eastern date boundaries on DST days',async t=>{
+ const {db,call}=await fixture(t);
+ const {token:bearer}=await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Pagination'}})).json();
+ const insert=db.prepare('INSERT INTO assignments VALUES(?,?,?,?,?,?,?,?,?)');
+ for(const [id,due,state] of [['before','2026-11-01T03:59:59.999Z','NEW'],['first','2026-11-01T04:00:00.000Z','NEW'],['done','2026-11-01T15:00:00Z','RETURNED'],['last','2026-11-02T04:59:59.999Z','NEW'],['after','2026-11-02T05:00:00Z','NEW']]){
+  insert.run('demo-user','demo-A',id,id,'Instructions',due,'https://classroom.google.com/',state,0);
+ }
+ const path='/api/v1/assignments?dueFrom=2026-11-01&dueThrough=2026-11-01&courseId=demo-A';
+ const result=await(await call(path+'&limit=1&offset=1',{bearer})).json();
+ assert.deepEqual(result.meta,{count:2,limit:1,offset:1});
+ assert.equal(result.data[0].id,'last');
+ const completed=await(await call(path+'&status=completed',{bearer})).json();
+ assert.deepEqual(completed.data.map(a=>a.id),['done']);
+ const empty=await(await call(path+'&offset=3',{bearer})).json();
+ assert.equal(empty.meta.count,2);assert.deepEqual(empty.data,[]);
+ const wide=await call('/api/v1/assignments?status=all&dueFrom=0001-01-01&dueThrough=9999-12-31',{bearer});
+ assert.equal(wide.status,200);
+ assert.ok((await wide.json()).data.some(a=>a.id==='first'));
+});
+
+test('task notes and push preferences survive partial API updates',async t=>{
+ const {call}=await fixture(t);
+ const {token:bearer}=await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Reminders'}})).json();
+ const create=body=>call('/api/v1/tasks',{method:'POST',bearer,body});
+ assert.equal((await create({title:'Invalid',notify:true})).status,400);
+ const {data:task}=await(await create({title:'Bring lunch',notes:'Check the fridge',due_date:'2026-09-10',notify:true})).json();
+ const patch=body=>call('/api/v1/tasks/'+task.id,{method:'PATCH',bearer,body});
+ const {data:changed}=await(await patch({done:true})).json();
+ assert.equal(changed.notes,'Check the fridge');assert.equal(changed.notify,true);
+ const {data:cleared}=await(await patch({due_date:null})).json();
+ assert.equal(cleared.notify,false);assert.equal(cleared.due_date,null);
+});

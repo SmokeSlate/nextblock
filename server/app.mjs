@@ -29,6 +29,8 @@ import {adminConfigurationView} from './admin-configuration.mjs';
 import {runAccountDiagnostic} from './account-diagnostics.mjs';
 import {appsScriptHealthSummary} from './apps-script-health.mjs';
 import {pwaState,pwaManifest,pwaIcon,savePwaCustomization,removePwaIcon} from './pwa.mjs';
+import {createAnalytics} from './analytics.mjs';
+import {deleteTask,listTasks,saveTask} from './tasks.mjs';
 const publicDir=fileURLToPath(new URL('../public/',import.meta.url));
 const MIME={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webmanifest':'application/manifest+json','.json':'application/json'};
 const staticFiles=new Map();
@@ -37,17 +39,32 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
  const canvasOps=canvas||{connect:(userId,input)=>connectCanvasAccessToken(db,env,userId,input),syncNow:userId=>syncCanvas(db,env,userId),disconnect:userId=>disconnectCanvas(db,env,userId),view:userId=>canvasConnectionView(db,env,userId)};
  const notificationOps=notifications||createNotificationService(db,env);
  const diagnosticOps=diagnostics||createDiagnostics(db);
+ const analytics=createAnalytics(db,{onError:error=>diagnosticOps.recordServerError(error,{operation:'analytics-flush'})});
  const sessionName=env.secure?'__Host-wickcentral_session':'wickcentral_session';const pairName=env.secure?'__Host-wickcentral_pair':'wickcentral_pair',pairPopupName=env.secure?'__Host-wickcentral_pair_popup':'wickcentral_pair_popup';
  const limit=rateLimiter({max:500}),apiLimit=rateLimiter({max:600}),guestLimit=rateLimiter({max:1500}),loginLimit=rateLimiter({max:600}),syncLimit=rateLimiter({max:3,window:60000});
  const json=(res,data,status=200)=>{res.statusCode=status;res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','no-store');res.end(JSON.stringify(data));};
  function newSession(res,id){const token=randomToken();db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(hash(token),id,randomToken(),Date.now()+7*86400000);res.setHeader('Set-Cookie',cookie(sessionName,token,{secure:env.secure}));}
- function signedIn(req){const token=cookies(req)[sessionName];if(!token)throw new HttpError(401,'Sign in to continue');const s=db.prepare('SELECT * FROM sessions WHERE id=? AND expires_at>?').get(hash(token),Date.now());if(!s)throw new HttpError(401,'Your session expired. Sign in again.');const u=db.prepare('SELECT u.*,c.health_state bridge_health_state,c.last_success bridge_last_success,c.last_seen bridge_last_seen,c.revoked_at bridge_revoked_at FROM users u LEFT JOIN apps_script_connections c ON c.user_id=u.id WHERE u.id=?').get(s.user_id);if(!u)throw new HttpError(401,'Account not found');if(u.account_status==='suspended')throw new HttpError(403,'This WickCentral account is suspended. Contact an administrator.');return {session:s,user:u};}
+ const selectSession=db.prepare(`SELECT s.id session_id,s.csrf session_csrf,s.expires_at session_expiry,u.*,
+  c.health_state bridge_health_state,c.last_success bridge_last_success,c.last_seen bridge_last_seen,c.revoked_at bridge_revoked_at
+  FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN apps_script_connections c ON c.user_id=u.id
+  WHERE s.id=? AND s.expires_at>?`);
+ function signedIn(req){
+  const token=cookies(req)[sessionName];if(!token)throw new HttpError(401,'Sign in to continue');
+  const row=selectSession.get(hash(token),Date.now());if(!row)throw new HttpError(401,'Your session expired. Sign in again.');
+  const {session_id,session_csrf,session_expiry,...user}=row;
+  if(user.account_status==='suspended')throw new HttpError(403,'This WickCentral account is suspended. Contact an administrator.');
+  return {session:{id:session_id,user_id:user.id,csrf:session_csrf,expires_at:session_expiry},user};
+ }
  function sameOrigin(req){if(req.headers.origin!==env.origin)throw new HttpError(403,'Request origin is not allowed');}
  function csrf(req,s){sameOrigin(req);if(!equal(req.headers['x-csrf-token'],s.csrf))throw new HttpError(403,'Refresh the app before trying again');}
  const server=http.createServer(async(req,res)=>{
  securityHeaders(res,env.secure);
- const requestId=randomUUID(),started=Date.now();let requestPath='unknown',requestUserId='';res.setHeader('X-Request-ID',requestId);
- res.once('finish',()=>diagnosticOps.log(res.statusCode>=500?'error':res.statusCode>=400?'warn':'info',{event:'http_request',requestId,method:req.method||'GET',route:requestPath,status:res.statusCode,durationMs:Date.now()-started}));
+ const requestId=randomUUID(),started=Date.now();let requestPath='unknown',requestUserId='',analyticsChannel='';res.setHeader('X-Request-ID',requestId);
+ res.once('finish',()=>{
+  const status=res.statusCode,durationMs=Date.now()-started;
+  if(analyticsChannel)analytics.record(requestUserId,analyticsChannel,status,durationMs);
+  diagnosticOps.log(status>=500?'error':status>=400?'warn':'info',{event:'http_request',requestId,method:req.method||'GET',route:requestPath,status,durationMs});
+ });
  try{
   let url;try{url=new URL(req.url,env.origin);}catch{throw new HttpError(400,'Invalid request URL');}
   if(env.beta&&url.pathname.startsWith('/__wickcentral_beta'))url.pathname=url.pathname.slice('/__wickcentral_beta'.length)||'/';
@@ -64,6 +81,7 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
    if(method==='OPTIONS'){res.statusCode=204;return res.end();}
    if(pathname==='/api/v1/openapi.json'&&method==='GET')return json(res,openApiSpec(env.origin));
    const principal=authenticateApiToken(db,req.headers.authorization);apiLimit('token:'+principal.tokenId);
+   requestUserId=principal.user.id;analyticsChannel='developer';
    return await apiV1Route({db,env,req,res,url,json,user:principal.user});
   }
   if(serveFeed(db,env,url,req,res))return;
@@ -96,8 +114,9 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
   }
   if(pathname.startsWith('/api/')){
    const {session,user}=signedIn(req);requestUserId=user.id;limit('user:'+user.id);const profile=publicUser(user,env);
+   analyticsChannel='web';
    if(!['GET','HEAD'].includes(method))csrf(req,session);
-   if(await automationRoute({db,env,req,res,url,user,session,json,worker}))return;
+   if(pathname.startsWith('/api/automation')&&await automationRoute({db,env,req,res,url,user,session,json,worker}))return;
    if(pathname==='/api/notifications'&&method==='GET')return json(res,notificationOps.view(user.id));
    if(pathname==='/api/notifications/subscriptions'&&method==='POST')return json(res,await notificationOps.subscribe(user.id,object(await readJson(req))),201);
    if(pathname==='/api/notifications/subscriptions'&&method==='DELETE'){const body=object(await readJson(req));return json(res,notificationOps.unsubscribe(user.id,text(body.endpoint,2048)));}
@@ -115,11 +134,11 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
     const canvasView=canvasOps.view(user.id);if(!profile.admin)delete canvasView.origin;
     return json(res,{user:profile,csrf:session.csrf,settings:JSON.parse(user.settings),pwa:pwaState(db,user),config:getConfig(db),exceptions:getExceptions(db),courses,apiTokens:listApiTokens(db,user.id),
      assignments:assignmentViews(db,user.id),removedCourses:learning.removed,canvas:canvasView,
-     tasks:db.prepare('SELECT id,title,due_date,done FROM tasks WHERE user_id=? ORDER BY done,due_date IS NULL,due_date,created_at').all(user.id),
+     tasks:listTasks(db,user.id),
      clubs:clubDirectory(db,user.id),lunch:lunchView(db),announcements:db.prepare('SELECT * FROM announcements ORDER BY start_date DESC').all(),feedStatus:db.prepare('SELECT kind,last_attempt,last_success,error FROM feed_status').all(),demo:env.demo,beta:!!env.beta,serverNow:env.demo?'2026-09-08T13:47:00.000Z':new Date().toISOString()});
    }
    if(pathname==='/api/settings'&&method==='PATCH'){
-    const body=validateSettings(await readJson(req));const before=JSON.parse(user.settings);
+    const body=validateSettings(await readJson(req));const before=JSON.parse(db.prepare('SELECT settings FROM users WHERE id=?').get(user.id).settings);
     if(body.courseBlocks){const own=new Set(db.prepare('SELECT id FROM courses WHERE user_id=?').all(user.id).map(x=>x.id));if(Object.keys(body.courseBlocks).some(x=>!own.has(x)))throw new HttpError(403,'Only your imported courses can be mapped');}
     const {displayName,...rest}=body;const next={...before,...rest};
     if(next.discoverable&&!profile.studentVerified)throw new HttpError(403,'Verify your student enrollment before enabling classmate matching');
@@ -163,14 +182,13 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
    const clubMemberMatch=pathname.match(/^\/api\/clubs\/([^/]+)\/members\/([^/]+)$/);
    if(clubMemberMatch&&method==='PATCH'){const body=object(await readJson(req)),result=manageClubMember(db,user.id,decodeURIComponent(clubMemberMatch[1]),decodeURIComponent(clubMemberMatch[2]),body,{admin:profile.admin});audit(db,user.id,'club.member',`${clubMemberMatch[1]}: ${clubMemberMatch[2]}`);return json(res,result);}
    if(pathname==='/api/tasks'&&method==='POST'){
-    const b=object(await readJson(req));const count=db.prepare('SELECT COUNT(*) as n FROM tasks WHERE user_id=?').get(user.id).n;if(count>=1000)throw new HttpError(400,'Task limit reached');
-    const id=randomUUID();db.prepare('INSERT INTO tasks VALUES(?,?,?,?,?,?)').run(id,user.id,text(b.title,300),b.due_date?date(b.due_date):null,0,Date.now());return json(res,{id},201);
+    const task=saveTask(db,user.id,await readJson(req));return json(res,{id:task.id,task},201);
    }
    const taskMatch=pathname.match(/^\/api\/tasks\/([^/]+)$/);
    if(taskMatch&&['PATCH','DELETE'].includes(method)){
-    const id=taskMatch[1];const old=db.prepare('SELECT * FROM tasks WHERE id=? AND user_id=?').get(id,user.id);if(!old)throw new HttpError(404,'Task not found');
-    if(method==='DELETE')db.prepare('DELETE FROM tasks WHERE id=? AND user_id=?').run(id,user.id);
-    else{const b=object(await readJson(req));if(b.done!==undefined&&typeof b.done!=='boolean')throw new HttpError(400,'Invalid completion state');db.prepare('UPDATE tasks SET title=?,due_date=?,done=? WHERE id=? AND user_id=?').run(b.title===undefined?old.title:text(b.title,300),b.due_date===undefined?old.due_date:b.due_date?date(b.due_date):null,b.done===undefined?old.done:Number(b.done),id,user.id);}
+    const id=taskMatch[1];
+    if(method==='PATCH')return json(res,{ok:true,task:saveTask(db,user.id,await readJson(req),id)});
+    deleteTask(db,user.id,id);
     return json(res,{ok:true});
    }
    if(pathname==='/api/schedule'&&method==='GET'){
@@ -184,7 +202,7 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
     res.writeHead(200,{'Content-Type':'text/calendar; charset=utf-8','Content-Disposition':'attachment; filename="wickcentral-schedule.ics"','Cache-Control':'no-store'});return res.end(output);
    }
    if(pathname==='/api/account/export'&&method==='GET'){
-    const info={user:{name:user.name,email:user.email},settings:JSON.parse(user.settings),courses:db.prepare('SELECT id,name,section,room,url,source FROM courses WHERE user_id=?').all(user.id),assignments:db.prepare('SELECT course_id,id,title,description,due_at,url,state,late FROM assignments WHERE user_id=?').all(user.id),removedCourses:courseViews(db,user.id).removed,tasks:db.prepare('SELECT id,title,due_date,done FROM tasks WHERE user_id=?').all(user.id),clubMemberships:db.prepare('SELECT c.name,m.role,m.status,m.joined_at FROM club_memberships m JOIN clubs c ON c.id=m.club_id WHERE m.user_id=?').all(user.id)};
+    const info={user:{name:user.name,email:user.email},settings:JSON.parse(user.settings),courses:db.prepare('SELECT id,name,section,room,url,source FROM courses WHERE user_id=?').all(user.id),assignments:db.prepare('SELECT course_id,id,title,description,due_at,url,state,late FROM assignments WHERE user_id=?').all(user.id),removedCourses:courseViews(db,user.id).removed,tasks:listTasks(db,user.id),clubMemberships:db.prepare('SELECT c.name,m.role,m.status,m.joined_at FROM club_memberships m JOIN clubs c ON c.id=m.club_id WHERE m.user_id=?').all(user.id)};
     res.setHeader('Content-Disposition','attachment; filename="wickcentral-personal-data.json"');return json(res,info);
    }
    if(pathname==='/api/logout'&&method==='POST'){
@@ -201,6 +219,7 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
     db.prepare('DELETE FROM users WHERE id=?').run(user.id);res.setHeader('Set-Cookie',cookie(sessionName,'',{secure:env.secure,maxAge:0}));
     return json(res,{ok:true,revoked:true});
    }
+   if(pathname==='/api/admin/analytics'&&method==='GET')return json(res,analytics.view());
    if(pathname==='/api/admin/state'&&method==='GET')return json(res,{config:getConfig(db),exceptions:getExceptions(db),configuration:adminConfigurationView(env),bridgeHealth:appsScriptHealthSummary(db),chatCourses:adminChatCourses(db),clubs:clubDirectory(db,user.id,{admin:true}),students:studentDirectory(db,env),bugReports:diagnosticOps.list(),lunchAi:db.prepare('SELECT school,month,updated_at,error,failure_count,next_attempt_at,formatted IS NOT NULL formatted FROM lunch_ai_months ORDER BY school,month').all(),candidates:db.prepare("SELECT * FROM feed_candidates WHERE status='pending' ORDER BY start_date").all(),announcements:db.prepare('SELECT * FROM announcements ORDER BY start_date DESC').all(),audit:db.prepare('SELECT action,detail,created_at FROM audit ORDER BY created_at DESC LIMIT 50').all(),feedStatus:db.prepare('SELECT * FROM feed_status').all()});
    const bugReportMatch=pathname.match(/^\/api\/admin\/bug-reports\/([^/]+)$/);
    if(bugReportMatch&&method==='PATCH'){const body=object(await readJson(req));if(body.status!=='resolved')throw new HttpError(400,'Bug report status must be resolved');const result=diagnosticOps.resolve(decodeURIComponent(bugReportMatch[1]),user.id);if(!result.resolved)throw new HttpError(404,'Open bug report not found');audit(db,user.id,'bug-report.resolve',bugReportMatch[1]);return json(res,result);}
@@ -259,5 +278,6 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
   if(status===500)diagnosticOps.recordServerError(e,{requestId,route:requestPath,method:req.method||'GET'},requestUserId);json(res,{error:status===500?'An unexpected server error occurred. Please retry.':e.message,...(status===500?{requestId}:{})},status);
  }
  });
+ server.once('close',()=>analytics.close());
  server.requestTimeout=30000;server.headersTimeout=15000;server.keepAliveTimeout=5000;return server;
 }

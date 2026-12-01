@@ -1,5 +1,7 @@
 /** Date-only arithmetic is UTC-based; the school clock is explicitly New York. */
 export const ZONE = 'America/New_York';
+const schoolDateFormat = new Intl.DateTimeFormat('en-US', {timeZone:ZONE,year:'numeric',month:'2-digit',day:'2-digit'});
+const schoolClockFormat = new Intl.DateTimeFormat('en-US', {timeZone:ZONE,hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 export const BLOCKS = ['A','B','C','D','E','F','G'];
 export const LUNCH_ORDERS = {meet_then_eat:'variant1',eat_then_meet:'variant2'};
 export const ROTATION = [ ['A','B','C','D','E'], ['F','G','A','B','C'], ['D','E','F','G','A'], ['B','C','D','E','F'], ['G','A','B','C','D'], ['E','F','G','A','B'], ['C','D','E','F','G'] ];
@@ -13,11 +15,11 @@ export function addDays(s,n) {
 export function weekday(s) { return new Date(s+'T12:00:00Z').getUTCDay(); }
 export function startOfWeek(s) { return addDays(s,-weekday(s)); }
 export function schoolDate(now=new Date()) {
-  const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:ZONE,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now).map(x=>[x.type,x.value]));
+  const p=Object.fromEntries(schoolDateFormat.formatToParts(now).map(x=>[x.type,x.value]));
   return `${p.year}-${p.month}-${p.day}`;
 }
 export function schoolMinutes(now=new Date()) {
-  const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:ZONE,hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(now).map(x=>[x.type,x.value]));
+  const p=Object.fromEntries(schoolClockFormat.formatToParts(now).map(x=>[x.type,x.value]));
   return Number(p.hour)*60+Number(p.minute)+Number(p.second)/60;
 }
 export function minutes(t) {
@@ -42,17 +44,28 @@ export function isInstructional(date,config,exceptions={}) {
   return true;
 }
 function advances(date,c,e) { return isInstructional(date,c,e) && e[date]?.countsForRotation!==false; }
+function rotationSteps(start,end,c,e) {
+  const first=start<c.startDate?c.startDate:start;
+  const stop=end>c.endDate?addDays(c.endDate,1):end;
+  if(first>=stop)return 0;
+  const days=(Date.parse(stop)-Date.parse(first))/86400000, firstWeekday=weekday(first);
+  let steps=Math.floor(days/7)*5;
+  for(let i=0;i<days%7;i++){const day=(firstWeekday+i)%7;if(day>=1&&day<=5)steps++;}
+  for(const date of Object.keys(e)){
+    if(date<first||date>=stop)continue;
+    const day=weekday(date);
+    steps+=Number(advances(date,c,e))-Number(day>=1&&day<=5);
+  }
+  return steps;
+}
 const mod = n => ((n%7)+7)%7;
 export function rotationIndex(date,c,e={}) {
   if (!validDate(date)) throw new Error('Invalid date');
   // An explicit rotation index is a reset anchor for subsequent days, not just a label.
   const reset=Object.keys(e).filter(d=>d<=date && d>=c.anchorDate && Number.isInteger(e[d].rotationIndex)).sort().at(-1);
-  let at=reset||c.anchorDate; let idx=reset?e[reset].rotationIndex:c.anchorIndex;
-  if (date>=at) {
-    for (let i=0;at<date;i++,at=addDays(at,1)) { if(i>800) throw new Error('Date outside supported school-year window'); if(advances(at,c,e)) idx++; }
-  } else {
-    for (let d=date,i=0;d<at;d=addDays(d,1),i++) {if(i>800) throw new Error('Date outside supported school-year window'); if(advances(d,c,e)) idx--;}
-  }
+  const at=reset||c.anchorDate, base=reset?e[reset].rotationIndex:c.anchorIndex;
+  if(Math.abs(Date.parse(date)-Date.parse(at))>801*86400000)throw new Error('Date outside supported school-year window');
+  const idx=base+(date>=at?rotationSteps(at,date,c,e):-rotationSteps(date,at,c,e));
   return Number.isInteger(e[date]?.rotationIndex)?e[date].rotationIndex:mod(idx);
 }
 function baseline(day,variant,blocks) {
