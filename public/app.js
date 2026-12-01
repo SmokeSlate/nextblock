@@ -1,12 +1,12 @@
-import {icon} from './icons.js?v=45';
-import {BLOCKS,ROTATION,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,weekday,ZONE} from './core/schedule.js?v=45';
-import {schedulePresentation} from './core/schedule-presentation.js?v=45';
-import {scheduleShareText,outstandingWorkCount,navigationAccess} from './core/student-tools.js?v=45';
-import {assignmentGroups,assignmentCounts,COMPLETE_ASSIGNMENT_STATES} from './core/assignments.js?v=45';
-import {createOfflineSnapshot,restoreOfflineSnapshot} from './core/offline-data.js?v=45';
-import {APP_VERSION,RELEASES} from './core/release-notes.js?v=45';
-import {onboardingPhase,ONBOARDING_PHASES} from './core/onboarding.js?v=45';
-import {adminOverview} from './core/admin-overview.js?v=45';
+import {icon} from './icons.js?v=46';
+import {BLOCKS,ROTATION,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,weekday,ZONE} from './core/schedule.js?v=46';
+import {schedulePresentation} from './core/schedule-presentation.js?v=46';
+import {scheduleShareText,outstandingWorkCount,navigationAccess} from './core/student-tools.js?v=46';
+import {assignmentGroups,assignmentCounts,COMPLETE_ASSIGNMENT_STATES} from './core/assignments.js?v=46';
+import {createOfflineSnapshot,restoreOfflineSnapshot} from './core/offline-data.js?v=46';
+import {APP_VERSION,RELEASES} from './core/release-notes.js?v=46';
+import {onboardingPhase,ONBOARDING_PHASES} from './core/onboarding.js?v=46';
+import {adminOverview} from './core/admin-overview.js?v=46';
 const root=document.querySelector('#app'),modal=document.querySelector('#modal');
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials=s=>String(s||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase();
@@ -129,7 +129,7 @@ async function updateAppBadge(){
 }
 async function start(){
  if(location.pathname==='/privacy'){renderPrivacy();return;}
- if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('controllerchange',()=>{if(data&&!offline)void persistSnapshot();});serviceWorkerRegistration=await navigator.serviceWorker.register('/sw.js?v=45').catch(()=>null);}
+ if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('controllerchange',()=>{if(data&&!offline)void persistSnapshot();});serviceWorkerRegistration=await navigator.serviceWorker.register('/sw.js?v=46').catch(()=>null);}
  try{publicConfig=await api('/api/public/config');}catch{}
  try{if(!await honorPendingLogout()){await refresh({quiet:true});selected=today();render();}}
  catch(e){if(!navigator.onLine&&await readSnapshot()){applyTheme();applyPwaBranding();render();}else renderLogin(e.message);}
@@ -185,7 +185,7 @@ function renderToday(){
  const actions=`<button class="btn" data-action="new-task" ${disabled()}>${icon('plus')} Add task</button><button class="btn" data-action="share-day">${icon('share')} Share day</button><button class="btn" data-action="jump-today">Today</button><button class="icon-btn border" data-action="date-picker" aria-label="Choose a date">${icon('calendar')}</button>`;
  const hero=day.open?`<section class="hero"><div class="hero-top"><span class="eyebrow">${focus?.block?'Block '+h(focus.block)+' · ':''}${current.current?'Happening now':live?'Up next':'Your day ahead'}</span><span class="live-pill"><span class="live-dot"></span>${current.current?'LIVE':day.exception?'SPECIAL DAY':'DAY '+(day.rotationIndex+1)}</span></div><h2>${focus?h(slotName(focus)):day.slots.length?'That’s your day.':'Schedule details pending'}</h2><p>${focus?`<span>${icon('clock')} ${timeLabel(focus.start)} – ${timeLabel(focus.end)}</span>${focus.block&&roomFor(focus.block)?`<span>${h(roomFor(focus.block))}</span>`:''}`:day.slots.length?'Take a breath. Your classes are finished.':'Check current school instructions for this special day.'}</p><div class="progress" role="progressbar" aria-label="Current period progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="hero-progress" style="width:0%"></div></div><div class="hero-footer"><span id="hero-countdown">${focus?'Your schedule is ready':'All done for today'}</span><span>${current.current&&current.next?`Next: <strong>${h(slotName(current.next))}</strong>`:h(day.blocks.join(' · '))}</span></div></section>`:empty(day.reason||'A day to recharge.',day.exception?'This date is marked as a non-instructional day. The rotation pauses.':'No regular classes are scheduled for this date.','sun',`<button class="btn" data-action="next-school">Find next school day ${icon('arrow')}</button>`);
  const timeline=day.slots.map(s=>{const past=live&&minutes(s.end)<=schoolMinutes(now()),isNow=live&&s===current.current,lunch=s.type==='lunch'||s.containsLunch;
-  const content=`<div class="period-time"><span>${timeLabel(s.start)}</span><span>${timeLabel(s.end)}</span></div><div class="block" ${s.block?`data-block="${s.block}"`:''}>${s.block||icon(lunch?'food':s.type==='assembly'?'users':s.type==='advisory'?'sun':'clock')}</div><div class="period-info"><h3>${h(slotName(s))}</h3><p>${s.block?h(roomFor(s.block)||'Add a room in Settings'):h(lunch?(lunchOrderOpen?'Choose your lunch order below':'Tap to choose your lunch order'):s.type==='advisory'?'Check in and get ready':'All together')}</p></div><div class="period-end">${lunch?`${isNow?'<span class="chip">NOW</span>':''}${icon('chevron',`lunch-chevron ${lunchOrderOpen?'open':''}`)}`:isNow?'<span class="chip">NOW</span>':past?icon('check'):s.block?`<button class="icon-btn" data-action="block-details" data-block="${s.block}" aria-label="Details for ${h(slotName(s))}">${icon('chevron')}</button>`:''}</div>`;
+  const content=`<div class="period-time"><span>${timeLabel(s.start)}</span>${s.transition?`<span class="period-transition" title="Scheduled changeover"><span class="visually-hidden">Changeover at </span>${timeLabel(s.transition)}</span>`:''}<span>${timeLabel(s.end)}</span></div><div class="block" ${s.block?`data-block="${s.block}"`:''}>${s.block||icon(lunch?'food':s.type==='assembly'?'users':s.type==='advisory'?'sun':'clock')}</div><div class="period-info"><h3>${h(slotName(s))}</h3><p>${s.block?h(roomFor(s.block)||'Add a room in Settings'):h(lunch?(lunchOrderOpen?'Choose your lunch order below':'Tap to choose your lunch order'):s.type==='advisory'?'Check in and get ready':'All together')}</p></div><div class="period-end">${lunch?`${isNow?'<span class="chip">NOW</span>':''}${icon('chevron',`lunch-chevron ${lunchOrderOpen?'open':''}`)}`:isNow?'<span class="chip">NOW</span>':past?icon('check'):s.block?`<button class="icon-btn" data-action="block-details" data-block="${s.block}" aria-label="Details for ${h(slotName(s))}">${icon('chevron')}</button>`:''}</div>`;
   if(!lunch)return `<article class="period ${past?'past':''} ${isNow?'now':''}" data-start="${s.start}" data-end="${s.end}">${content}</article>`;
   return `<div class="lunch-period-group"><button type="button" class="period lunch-period ${past?'past':''} ${isNow?'now':''}" data-start="${s.start}" data-end="${s.end}" data-action="toggle-lunch-order" aria-expanded="${lunchOrderOpen}" aria-controls="lunch-order-panel">${content}</button>${lunchOrderOpen?lunchOrderPicker(day):''}</div>`;
  }).join('');

@@ -1,8 +1,8 @@
 /* Public app shell only. Never intercept or cache authentication or API data. */
-const CACHE='wickcentral-shell-v45';
+const CACHE='wickcentral-shell-v46';
 const PRIVATE_CACHE='wickcentral-private-v1';
 const PRIVATE_SNAPSHOT='/__wickcentral_private_snapshot__';
-const ASSETS=['/','/index.html','/app.js?v=45','/style.css?v=45','/pairing.js?v=12','/icons.js?v=45','/core/schedule.js?v=45','/core/schedule-presentation.js?v=45','/core/student-tools.js?v=45','/core/assignments.js?v=45','/core/offline-data.js?v=45','/core/release-notes.js?v=45','/core/onboarding.js?v=45','/core/admin-overview.js?v=45','/icons/icon.svg','/icons/icon-192.png','/icons/icon-512.png','/icons/maskable-512.png'];
+const ASSETS=['/','/index.html','/app.js?v=46','/style.css?v=46','/pairing.js?v=12','/icons.js?v=46','/core/schedule.js?v=46','/core/schedule-presentation.js?v=46','/core/student-tools.js?v=46','/core/assignments.js?v=46','/core/offline-data.js?v=46','/core/release-notes.js?v=46','/core/onboarding.js?v=46','/core/admin-overview.js?v=46','/icons/icon.svg','/icons/icon-192.png','/icons/icon-512.png','/icons/maskable-512.png'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith('wickcentral-shell-')&&key!==CACHE)await caches.delete(key);await self.clients.claim();})()));
 self.addEventListener('fetch',event=>{

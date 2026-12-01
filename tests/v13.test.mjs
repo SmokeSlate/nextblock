@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {openDatabase,defaultSettings} from '../server/db.mjs';
 import {defaultConfig,daySchedule} from '../public/core/schedule.js';
 import {schedulePresentation} from '../public/core/schedule-presentation.js';
+import {plannerConfig,plannerExceptions} from '../server/planner-2026-27.mjs';
+import {exception as validateException} from '../server/validation.mjs';
 import {detectCourseBlock,detectedCourseMappings} from '../public/core/course-mapping.js';
 import {assignmentViews,replaceAcademicSnapshot,setAssignmentCompletion} from '../server/academic-store.mjs';
 import {defaultDisplayName,syncIdentityName} from '../server/profile.mjs';
@@ -11,7 +13,23 @@ import {listCourseChat,postCourseChat,setCourseChatApproval} from '../server/cou
 test('named lunch-order days override the normal grade choice',()=>{const config=defaultConfig(2026),date='2026-09-14';const meet=daySchedule(date,config,{[date]:{date,kind:'special',label:'Meet then eat',lunchOrder:'meet_then_eat'}},{lunchVariant:'variant2'}),eat=daySchedule(date,config,{[date]:{date,kind:'special',label:'Eat then meet',lunchOrder:'eat_then_meet'}},{lunchVariant:'variant1'});assert.ok(meet.slots.findIndex(slot=>slot.type==='lunch')>meet.slots.findIndex(slot=>slot.block===meet.blocks[3]));assert.ok(eat.slots.findIndex(slot=>slot.type==='lunch')<eat.slots.findIndex(slot=>slot.block===eat.blocks[3]));});
 
 test('eat then meet does not merge the Study Hall before lunch',()=>{const date='2026-11-04',config=defaultConfig(2026),day=daySchedule(date,config,{}, {lunchOrderDays:{[date]:'eat_then_meet'}}),beforeLunch=day.slots[day.slots.findIndex(slot=>slot.type==='lunch')-1],meetingBlock=day.blocks[3],shown=schedulePresentation({blockNames:{[beforeLunch.block]:'Study Hall',[meetingBlock]:'Geometry'}},[]).displaySlots(day.slots);assert.equal(shown.find(slot=>slot.block===beforeLunch.block)?.label,beforeLunch.label);assert.equal(shown.some(slot=>slot.type==='free'),false);assert.equal(shown.find(slot=>slot.type==='lunch')?.label,'Lunch');});
-test('eat then meet merges lunch with a Study Hall in the meeting block',()=>{const date='2026-11-04',config=defaultConfig(2026),day=daySchedule(date,config,{}, {lunchOrderDays:{[date]:'eat_then_meet'}}),lunch=day.slots.find(slot=>slot.type==='lunch'),meeting=day.slots.find(slot=>slot.block===day.blocks[3]),shown=schedulePresentation({blockNames:{[meeting.block]:'Study Hall'}},[]).displaySlots(day.slots),free=shown.find(slot=>slot.type==='free');assert.deepEqual(free,{label:'Free',type:'free',start:lunch.start,end:meeting.end,containsLunch:true});assert.equal(shown.some(slot=>slot.type==='lunch'),false);assert.equal(shown.some(slot=>slot.block===meeting.block),false);});
+test('eat then meet merges lunch with a Study Hall in the meeting block',()=>{const date='2026-11-04',config=defaultConfig(2026),day=daySchedule(date,config,{}, {lunchOrderDays:{[date]:'eat_then_meet'}}),lunch=day.slots.find(slot=>slot.type==='lunch'),meeting=day.slots.find(slot=>slot.block===day.blocks[3]),shown=schedulePresentation({blockNames:{[meeting.block]:'Study Hall'}},[]).displaySlots(day.slots),free=shown.find(slot=>slot.type==='free');assert.deepEqual(free,{label:'Free',type:'free',start:lunch.start,transition:meeting.start,end:meeting.end,containsLunch:true});assert.equal(shown.some(slot=>slot.type==='lunch'),false);assert.equal(shown.some(slot=>slot.block===meeting.block),false);});
+
+test('saved assembly schedules combine the paired Study Hall and Lunch in either order',()=>{
+ const date='2026-12-03';
+ const saved=validateException(plannerExceptions.find(item=>item.date===date));
+ const presentation=schedulePresentation({blockNames:{C:'Study Hall'}});
+ for(const [lunchVariant,start,transition,end] of [['variant1','12:05','13:05','13:30'],['variant2','11:55','12:30','13:30']]){
+  const day=daySchedule(date,plannerConfig,{[date]:saved},{lunchVariant});
+  const shown=presentation.displaySlots(day.slots);
+  assert.equal(shown.length,day.slots.length-1);
+  assert.deepEqual(shown.find(slot=>slot.type==='free'),{label:'Free',type:'free',start,transition,end,containsLunch:true});
+  assert.ok(!shown.some(slot=>slot.type==='lunch'||slot.block==='C'));
+ }
+ const earlier=daySchedule(date,plannerConfig,{[date]:saved},{lunchVariant:'variant2'});
+ const otherStudyHall=schedulePresentation({blockNames:{B:'Study Hall'}}).displaySlots(earlier.slots);
+ assert.deepEqual(otherStudyHall,earlier.slots);
+});
 
 test('class detection accepts strong labels and declines collisions',()=>{assert.equal(detectCourseBlock({name:'Chemistry',section:'Block C'}),'C');assert.equal(detectCourseBlock({name:'English',section:'A'}),'A');assert.equal(detectCourseBlock({name:'A History of Art',section:''}),null);assert.deepEqual(detectedCourseMappings([{id:'one',name:'Math Block B'},{id:'two',name:'Biology Block B'},{id:'three',name:'French',section:'D'}],{}),{three:'D'});});
 

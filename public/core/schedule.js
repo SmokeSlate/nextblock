@@ -97,6 +97,16 @@ function baseline(day,variant,blocks) {
   }
   return out;
 }
+function lunchMeetingBlock(variants) {
+  function adjacentClass(slots,offset) {
+    const lunch=slots?.findIndex(slot=>slot.type==='lunch')??-1;
+    const meeting=lunch<0?null:slots[lunch+offset];
+    return meeting?.type==='class'?meeting.block:null;
+  }
+  // On an adjusted schedule, the paired class switches sides of lunch.
+  const before=adjacentClass(variants.variant1,-1),after=adjacentClass(variants.variant2,1);
+  return before===after?before:null;
+}
 export function daySchedule(date,c,exceptions={},settings={}) {
   if(!validDate(date)) throw new Error('Invalid date');
   const ex=exceptions[date];
@@ -107,7 +117,9 @@ export function daySchedule(date,c,exceptions={},settings={}) {
   const scheduledBlocks=ex?.blocks||ROTATION[index];
   const personalOrder=settings.lunchOrderDays?.[date];
   const variant=LUNCH_ORDERS[personalOrder||ex?.lunchOrder]||settings.lunchVariant||c.gradeLunchMap?.[settings.grade]||'variant1';
-  let slots=(ex?.variants?.[variant]||ex?.slots||baseline(ex?.templateWeekday??weekday(date),variant,scheduledBlocks)).map(x=>({...x}));
+  const variantSlots=ex?.variants?.[variant],pairedBlock=variantSlots?lunchMeetingBlock(ex.variants):null;
+  let slots=(variantSlots||ex?.slots||baseline(ex?.templateWeekday??weekday(date),variant,scheduledBlocks))
+    .map(slot=>pairedBlock&&slot.type==='lunch'&&!slot.pairedBlock?{...slot,pairedBlock}:{...slot});
   if(ex?.omittedBlocks?.length){const omitted=new Set(ex.omittedBlocks);slots=slots.filter(slot=>!slot.block||!omitted.has(slot.block));}
   if(ex?.notBefore) {const floor=minutes(ex.notBefore); slots=slots.filter(x=>minutes(x.end)>floor).map(x=>({...x,start:hhmm(Math.max(floor,minutes(x.start)))}));}
   if(ex?.dismissal) {const ceil=minutes(ex.dismissal); slots=slots.filter(x=>minutes(x.start)<ceil).map(x=>({...x,end:hhmm(Math.min(ceil,minutes(x.end)))}));}

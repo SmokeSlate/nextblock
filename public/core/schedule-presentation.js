@@ -1,4 +1,4 @@
-import {BLOCKS} from './schedule.js?v=45';
+import {BLOCKS} from './schedule.js?v=46';
 
 const FREE_NAME=/^(?:study hall|free|free period|open period)$/i;
 
@@ -9,7 +9,7 @@ export function combineLunchAndFree(slots=[],nameForBlock=block=>`Block ${block}
  if(meetingIndex<0||Math.abs(meetingIndex-lunchIndex)!==1||!FREE_NAME.test(nameForBlock(lunch.pairedBlock).trim()))return slots.map(slot=>({...slot}));
  const firstIndex=Math.min(lunchIndex,meetingIndex),lastIndex=Math.max(lunchIndex,meetingIndex);
  return slots.flatMap((slot,index)=>{
-  if(index===firstIndex)return [{label:'Free',start:slots[firstIndex].start,end:slots[lastIndex].end,type:'free',containsLunch:true}];
+  if(index===firstIndex)return [{label:'Free',start:slot.start,transition:slots[lastIndex].start,end:slots[lastIndex].end,type:'free',containsLunch:true}];
   return index===lastIndex?[]:[{...slot}];
  });
 }
