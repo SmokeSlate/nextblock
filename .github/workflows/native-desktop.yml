@@ -6,7 +6,7 @@ on:
       platforms:
         description: Platforms to build
         type: choice
-        options: [all, apple]
+        options: [all, apple, macos, ios]
         default: all
       version:
         description: Display version
@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [macos, ios]
+        target: ${{ fromJSON(inputs.platforms == 'macos' && '["macos"]' || inputs.platforms == 'ios' && '["ios"]' || '["macos","ios"]') }}
     steps:
       - uses: actions/checkout@v4
       - name: Install isolated .NET 10 SDK
@@ -51,7 +51,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/dmg-tools"
-          "$RUNNER_TEMP/dmg-tools/bin/pip" install dmgbuild==1.5.2
+          "$RUNNER_TEMP/dmg-tools/bin/pip" install setuptools==80.9.0 dmgbuild==1.5.2
           DOTNET="$(command -v dotnet)" DEVELOPER_DIR="$(xcode-select -p)" WICKCENTRAL_DMGBUILD="$RUNNER_TEMP/dmg-tools/bin/dmgbuild" \
             native/release/build-unsigned-mac.sh "$VERSION" "$BUILD" "$RUNNER_TEMP/release"
           for extension in dmg pkg zip; do
