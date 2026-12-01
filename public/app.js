@@ -1,12 +1,12 @@
-import {icon} from './icons.js?v=47';
-import {BLOCKS,ROTATION,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,weekday,ZONE} from './core/schedule.js?v=47';
-import {schedulePresentation} from './core/schedule-presentation.js?v=47';
-import {scheduleShareText,outstandingWorkCount,navigationAccess} from './core/student-tools.js?v=47';
-import {assignmentGroups,assignmentCounts,COMPLETE_ASSIGNMENT_STATES} from './core/assignments.js?v=47';
-import {createOfflineSnapshot,restoreOfflineSnapshot} from './core/offline-data.js?v=47';
-import {APP_VERSION,RELEASES} from './core/release-notes.js?v=47';
-import {onboardingPhase,ONBOARDING_PHASES} from './core/onboarding.js?v=47';
-import {adminOverview} from './core/admin-overview.js?v=47';
+import {icon} from './icons.js?v=48';
+import {BLOCKS,ROTATION,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,weekday,ZONE} from './core/schedule.js?v=48';
+import {schedulePresentation} from './core/schedule-presentation.js?v=48';
+import {scheduleShareText,outstandingWorkCount,navigationAccess} from './core/student-tools.js?v=48';
+import {assignmentGroups,assignmentCounts,COMPLETE_ASSIGNMENT_STATES} from './core/assignments.js?v=48';
+import {createOfflineSnapshot,restoreOfflineSnapshot} from './core/offline-data.js?v=48';
+import {APP_VERSION,RELEASES} from './core/release-notes.js?v=48';
+import {onboardingPhase,ONBOARDING_PHASES} from './core/onboarding.js?v=48';
+import {adminOverview} from './core/admin-overview.js?v=48';
 const root=document.querySelector('#app'),modal=document.querySelector('#modal');
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials=s=>String(s||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase();
@@ -133,7 +133,7 @@ async function updateAppBadge(){
 }
 async function start(){
  if(location.pathname==='/privacy'){renderPrivacy();return;}
- if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('controllerchange',()=>{if(data&&!offline)void persistSnapshot();});serviceWorkerRegistration=await navigator.serviceWorker.register('/sw.js?v=47').catch(()=>null);}
+ if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('controllerchange',()=>{if(data&&!offline)void persistSnapshot();});serviceWorkerRegistration=await navigator.serviceWorker.register('/sw.js?v=48').catch(()=>null);}
  try{publicConfig=await api('/api/public/config');}catch{}
  try{if(!await honorPendingLogout()){await refresh({quiet:true});selected=today();render();}}
  catch(e){if(!navigator.onLine&&await readSnapshot()){applyTheme();applyPwaBranding();render();}else renderLogin(e.message);}
@@ -206,9 +206,10 @@ function tick(){if(!data||tab!=='today')return;const day=selectedDay();const cur
 }
 function assignmentDescription(text,fallback){
  if(!text?.trim())return h(fallback);
- const links=/(?<![\w@])(?:https?:\/\/|www\.)[^\s<>"']+/gi;
+ const links=/(?:https?:\/\/|www\.)[^\s<>"']+/gi;
  let output='',cursor=0;
  for(const match of text.matchAll(links)){
+  if(/[\w@]/.test(text[match.index-1]||''))continue;
   const raw=match[0];
   let link=raw.replace(/[.,!?;:]+$/,'');
   while(link.endsWith(')')&&(link.match(/\)/g)||[]).length>(link.match(/\(/g)||[]).length)link=link.slice(0,-1);
