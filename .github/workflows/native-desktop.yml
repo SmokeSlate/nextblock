@@ -33,9 +33,14 @@ jobs:
         target: [macos, ios]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
+      - name: Install isolated .NET 10 SDK
+        run: |
+          set -euo pipefail
+          sdk="$RUNNER_TEMP/dotnet10"
+          curl --fail --silent --show-error --location https://dot.net/v1/dotnet-install.sh --output "$RUNNER_TEMP/dotnet-install.sh"
+          bash "$RUNNER_TEMP/dotnet-install.sh" --channel 10.0 --install-dir "$sdk" --no-path
+          echo "$sdk" >> "$GITHUB_PATH"
+          echo "DOTNET_ROOT=$sdk" >> "$GITHUB_ENV"
       - run: |
           set -euo pipefail
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$BUILD" =~ ^[0-9]+$ ]]
