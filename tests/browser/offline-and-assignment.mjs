@@ -8,6 +8,17 @@ const browser=await chromium.launch({headless:true,executablePath,args:['--no-sa
 page.on('pageerror',error=>errors.push(error.message));
 try{
  await page.goto(origin);const status=await page.evaluate(()=>fetch('/api/demo',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(response=>response.status));if(status!==200)throw new Error(`Demo sign-in failed with ${status}`);
+ await page.setViewportSize({width:1440,height:980});
+ await page.reload();await page.locator('.date-strip').waitFor();
+ await page.locator('[data-action="date-picker"]').click();
+ await page.locator('#chosen-date').fill('2026-12-03');
+ await page.locator('#date-form [type="submit"]').click();
+ const selectedDate='Thursday, December 3';
+ if(await page.locator('.topbar-date').innerText()!==selectedDate)throw new Error('The schedule header did not follow the selected date.');
+ await page.locator('[data-tab="lunch"]:visible').first().click();
+ if(await page.locator('.topbar-date').innerText()!==selectedDate)throw new Error('The lunch header did not follow the selected date.');
+ await page.locator('[data-action="jump-today"]').click();
+ if(await page.locator('.topbar-date').innerText()!=='Tuesday, September 8')throw new Error('The header did not return to the current school date.');
  await page.goto(origin+'/#planner');await page.reload();await page.locator('.assignment-row').first().waitFor();await mkdir(out,{recursive:true});
  await page.locator('[data-action="assignment"]').first().click();
  await page.locator('#modal[open]').waitFor();
