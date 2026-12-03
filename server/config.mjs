@@ -38,5 +38,9 @@ export function environment(overrides={}) {
    aiTimeout:Math.max(30,Number(env.AI_TIMEOUT_SECONDS)||180),
    background:env.BACKGROUND_SYNC!=='false'&&!demo,
    aiBackground:env.AI_BACKGROUND_SYNC!=='false'&&!localDemo,
-   pushPublicKey,pushPrivateKey,pushSubject};
+   pushPublicKey,pushPrivateKey,pushSubject,nativePush:env.NATIVE_PUSH_ENABLED==='true'&&!demo?{
+     apns:{teamId:env.APNS_TEAM_ID,keyId:env.APNS_KEY_ID,privateKey:env.APNS_PRIVATE_KEY?.replace(/\\n/g,'\n')},
+     fcm:{projectId:env.FCM_PROJECT_ID,clientEmail:env.FCM_CLIENT_EMAIL,privateKey:env.FCM_PRIVATE_KEY?.replace(/\\n/g,'\n')},
+     wns:{tenantId:env.WNS_TENANT_ID,clientId:env.WNS_CLIENT_ID,clientSecret:env.WNS_CLIENT_SECRET}
+    }:{} };
 }

@@ -91,9 +91,10 @@ public sealed class App : Application
         _ = RefreshNotifications();
     }
 
-    private void SignOut()
+    private async void SignOut()
     {
-        _ = notifications.DisableDeviceAlerts();
+        connected = false;
+        await notifications.DisableDeviceAlerts();
         var refresh = api.RefreshToken;
         api.ClearTokens();
         secrets.Remove("wickcentral.apiToken");

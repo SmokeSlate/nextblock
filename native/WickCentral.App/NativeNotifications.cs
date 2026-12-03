@@ -36,7 +36,7 @@ public sealed class NativeNotifications(WickCentralApi api)
     {
         Preferences.Default.Set(EnabledKey, false);
         await gate.WaitAsync();
-        try { await CancelPending(); }
+        try { await CancelPending(); await NativePushRegistration.Sync(api, false); }
         finally { gate.Release(); }
     }
 
@@ -86,7 +86,7 @@ public sealed class NativeNotifications(WickCentralApi api)
 
     public async Task Sync(IReadOnlyList<SchoolNotification>? loaded = null)
     {
-        if (!DeviceAlertsEnabled) return;
+        if (!DeviceAlertsEnabled) { await NativePushRegistration.Sync(api, false); return; }
         var items = loaded ?? await Inbox();
         await gate.WaitAsync();
         try
@@ -94,10 +94,11 @@ public sealed class NativeNotifications(WickCentralApi api)
             if (!DeviceAlertsEnabled) return;
             await CancelPending();
 #if ANDROID
-            if (!AndroidAlerts.AreEnabled()) return;
+            if (!AndroidAlerts.AreEnabled()) { await NativePushRegistration.Sync(api, false); return; }
 #else
-            if (!await LocalNotificationCenter.Current.AreNotificationsEnabled()) return;
+            if (!await LocalNotificationCenter.Current.AreNotificationsEnabled()) { await NativePushRegistration.Sync(api, false); return; }
 #endif
+            await NativePushRegistration.Sync(api, true);
             foreach (var item in items.Where(item => item.AlertAt is not null).OrderBy(item => item.AlertAt).Take(50))
             {
                 var hash = SHA256.HashData(Encoding.UTF8.GetBytes(item.Key));

@@ -238,6 +238,10 @@ public sealed class WickCentralApi(HttpClient http)
         (await Send<Envelope<List<LunchMenu>>>(HttpMethod.Get, $"api/v1/lunch?start={date:yyyy-MM-dd}&days={Math.Clamp(days, 1, 90)}&limit=100", cancellationToken: ct)).Data;
     public async Task<List<Announcement>> Announcements(DateOnly date, CancellationToken ct = default) =>
         (await Send<Envelope<List<Announcement>>>(HttpMethod.Get, $"api/v1/announcements?date={date:yyyy-MM-dd}", cancellationToken: ct)).Data;
+    public Task<System.Text.Json.JsonElement> RegisterNativePush(string installationId, string provider, string token, CancellationToken ct = default) =>
+        Send<System.Text.Json.JsonElement>(HttpMethod.Post, "api/v1/notifications/native/register", new { installationId, provider, token }, ct);
+    public Task<System.Text.Json.JsonElement> UnregisterNativePush(string installationId, CancellationToken ct = default) =>
+        Send<System.Text.Json.JsonElement>(HttpMethod.Post, "api/v1/notifications/native/unregister", new { installationId }, ct);
     public async Task<NotificationPreferences> Notifications(CancellationToken ct = default) =>
         (await Send<Envelope<NotificationPreferences>>(HttpMethod.Get, "api/v1/notifications", cancellationToken: ct)).Data;
     public async Task<NotificationPreferences> SetNotifications(NotificationPreferences value, CancellationToken ct = default) =>

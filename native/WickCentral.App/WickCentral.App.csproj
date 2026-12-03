@@ -19,6 +19,13 @@
     <SupportedOSPlatformVersion Condition="$(TargetFramework.Contains('-windows'))">10.0.19041.0</SupportedOSPlatformVersion>
     <CodeSignEntitlements Condition="$(TargetFramework.Contains('-maccatalyst'))">Platforms/MacCatalyst/Entitlements.plist</CodeSignEntitlements>
     <CodeSignEntitlements Condition="$(TargetFramework.Contains('-maccatalyst')) and '$(CodesignKey)' != ''">Platforms/MacCatalyst/Entitlements.Signed.plist</CodeSignEntitlements>
+    <WickCentralApnsEnvironment Condition="'$(WickCentralApnsEnvironment)' == ''">development</WickCentralApnsEnvironment>
+    <DefineConstants Condition="'$(WickCentralApplePush)' == 'true' and ($(TargetFramework.Contains('-ios')) or $(TargetFramework.Contains('-maccatalyst')))">$(DefineConstants);WICKCENTRAL_APNS</DefineConstants>
+    <DefineConstants Condition="'$(WickCentralApplePush)' == 'true' and '$(WickCentralApnsEnvironment)' == 'development'">$(DefineConstants);WICKCENTRAL_APNS_SANDBOX</DefineConstants>
+    <CodeSignEntitlements Condition="'$(WickCentralApplePush)' == 'true' and $(TargetFramework.Contains('-ios'))">Platforms/iOS/Entitlements.Push.plist</CodeSignEntitlements>
+    <CodeSignEntitlements Condition="'$(WickCentralApplePush)' == 'true' and $(TargetFramework.Contains('-maccatalyst'))">Platforms/MacCatalyst/Entitlements.Push.plist</CodeSignEntitlements>
+    <DefineConstants Condition="'$(WickCentralAndroidPush)' == 'true' and $(TargetFramework.Contains('-android'))">$(DefineConstants);WICKCENTRAL_FCM</DefineConstants>
+    <DefineConstants Condition="'$(WickCentralWindowsPush)' == 'true' and $(TargetFramework.Contains('-windows'))">$(DefineConstants);WICKCENTRAL_WNS</DefineConstants>
     <WindowsPackageType Condition="$(TargetFramework.Contains('-windows'))">None</WindowsPackageType>
     <AndroidSdkDirectory Condition="$(TargetFramework.Contains('-android')) and '$(AndroidSdkDirectory)' == '' and '$(ANDROID_HOME)' != ''">$(ANDROID_HOME)</AndroidSdkDirectory>
   </PropertyGroup>
@@ -27,6 +34,8 @@
     <PackageReference Include="Microsoft.Maui.Controls" Version="8.0.100" Condition="!$(TargetFramework.Contains('net10.0-'))" />
     <PackageReference Include="Plugin.LocalNotification" Version="14.1.2" Condition="$(TargetFramework.Contains('net10.0-'))" />
     <PackageReference Include="Plugin.LocalNotification" Version="11.1.4" Condition="$(TargetFramework.Contains('-windows'))" />
+    <PackageReference Include="Xamarin.Firebase.Messaging" Version="$(WickCentralFirebaseMessagingVersion)" Condition="'$(WickCentralAndroidPush)' == 'true' and $(TargetFramework.Contains('-android'))" />
+    <GoogleServicesJson Include="Platforms/Android/google-services.json" Condition="'$(WickCentralAndroidPush)' == 'true' and $(TargetFramework.Contains('-android'))" />
     <ProjectReference Include="..\WickCentral.Core\WickCentral.Core.csproj" />
     <MauiIcon Include="Resources\AppIcon\icon.png" />
     <MauiSplashScreen Include="Resources\AppIcon\icon.png" Color="#254B42" BaseSize="128,128" />

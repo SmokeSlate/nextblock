@@ -20,6 +20,7 @@ import {assignmentViews,courseViews,setAssignmentCompletion,setCourseDisposition
 import {adminChatCourses,courseChatFlags,deleteCourseChatMessage,listCourseChat,postCourseChat,setCourseChatApproval} from './course-chat.mjs';
 import {defaultDisplayName} from './profile.mjs';
 import {createNotificationService} from './notifications.mjs';
+import {createNativePush} from './native-push.mjs';
 import {lunchView} from './lunch-ai.mjs';
 import {apiV1Route,authenticateApiToken,issueApiToken,listApiTokens,openApiSpec,revokeApiToken} from './public-api.mjs';
 import {authenticateOAuthAccess,authorizationRequest,beginNativeAuthorization,consentPage,exchangeOAuthToken,finishAuthorization,finishNativeAuthorization,listOAuthClients,listOAuthGrants,nativeAuthorization,nativeConsentPage,oauthMetadata,pollNativeAuthorization,readOAuthForm,registerOAuthClient,revokeOAuthClient,revokeOAuthGrant,revokeOAuthToken} from './oauth.mjs';
@@ -37,9 +38,10 @@ const publicDir=fileURLToPath(new URL('../public/',import.meta.url));
 const MIME={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webmanifest':'application/manifest+json','.json':'application/json'};
 const staticFiles=new Map();
 const htmlEscape=value=>String(value).replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
-export function createApp(db,env,{worker=null,canvas=null,notifications=null,diagnostics=null}={}){
+export function createApp(db,env,{worker=null,canvas=null,notifications=null,nativePush=null,diagnostics=null}={}){
  const canvasOps=canvas||{connect:(userId,input)=>connectCanvasAccessToken(db,env,userId,input),syncNow:userId=>syncCanvas(db,env,userId),disconnect:userId=>disconnectCanvas(db,env,userId),view:userId=>canvasConnectionView(db,env,userId)};
  const notificationOps=notifications||createNotificationService(db,env);
+ const nativePushOps=nativePush||createNativePush(db,env);
  const diagnosticOps=diagnostics||createDiagnostics(db);
  const analytics=createAnalytics(db,{onError:error=>diagnosticOps.recordServerError(error,{operation:'analytics-flush'})});
  const sessionName=env.secure?'__Host-wickcentral_session':'wickcentral_session';const pairName=env.secure?'__Host-wickcentral_pair':'wickcentral_pair',pairPopupName=env.secure?'__Host-wickcentral_pair_popup':'wickcentral_pair_popup';
@@ -121,6 +123,8 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
    if(pathname==='/api/v1/openapi.json'&&method==='GET')return json(res,openApiSpec(env.origin));
    const principal=typeof req.headers.authorization==='string'&&req.headers.authorization.startsWith('Bearer wc_oat_')?authenticateOAuthAccess(db,req.headers.authorization):authenticateApiToken(db,req.headers.authorization);apiLimit('token:'+principal.tokenId);
    requestUserId=principal.user.id;analyticsChannel='developer';
+   if(pathname==='/api/v1/notifications/native/register'&&method==='POST')return json(res,{data:nativePushOps.register(principal.user.id,principal.tokenId,await readJson(req))});
+   if(pathname==='/api/v1/notifications/native/unregister'&&method==='POST')return json(res,{data:nativePushOps.unregister(principal.user.id,principal.tokenId,await readJson(req))});
    return await apiV1Route({db,env,req,res,url,json,user:principal.user});
   }
   if(serveFeed(db,env,url,req,res))return;
