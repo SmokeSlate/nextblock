@@ -11,6 +11,9 @@ public static class MauiProgram
     {
         var builder = MauiApp.CreateBuilder();
         builder.UseMauiApp<App>();
+#if IOS || MACCATALYST
+        builder.ConfigureMauiHandlers(ApplePlatformUi.Configure);
+#endif
 #if !ANDROID
         builder.UseLocalNotification();
 #endif

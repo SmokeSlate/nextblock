@@ -10,6 +10,7 @@ internal static class Theme
 
     public static ColorTheme Palette { get; private set; } = ReadColor();
     public static Appearance Mode { get; private set; } = ReadAppearance();
+    public static event Action? Changed;
 
     public static void Initialize(Application app)
     {
@@ -87,6 +88,7 @@ internal static class Theme
         var iconVariant = $"{Palette.ToString().ToLowerInvariant()}_{(dark ? "dark" : "light")}";
         foreach (var kind in new[] { "advisory", "assembly", "free", "other", "lunch" })
             r[$"PeriodIcon_{kind}"] = ImageSource.FromFile($"period_{kind}_{iconVariant}.png");
+        Changed?.Invoke();
     }
 
     private sealed record PaletteColors(string Page, string Surface, string SurfaceAlt, string Text,
