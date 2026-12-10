@@ -572,8 +572,15 @@ internal static class Ui
 
     public static Border BrandMark()
     {
-        var mark = new Label { Text = "W", FontFamily = "Georgia", FontSize = 27, FontAttributes = FontAttributes.Bold, HorizontalTextAlignment = TextAlignment.Center, VerticalTextAlignment = TextAlignment.Center };
-        mark.SetDynamicResource(Microsoft.Maui.Controls.Label.TextColorProperty, "OnHero");
+        var mark = new Image
+        {
+            Source = "logo_mark.png",
+            WidthRequest = 30,
+            HeightRequest = 32,
+            HorizontalOptions = LayoutOptions.Center,
+            VerticalOptions = LayoutOptions.Center,
+            Aspect = Aspect.AspectFit
+        };
         var border = new Border { WidthRequest = 44, HeightRequest = 46, StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(13) }, Content = mark };
         border.SetDynamicResource(Border.BackgroundColorProperty, "Hero");
         return border;
@@ -1352,6 +1359,35 @@ internal static class Ui
         row.SetDynamicResource(Border.BackgroundColorProperty, "Surface");
         row.SetDynamicResource(Border.StrokeProperty, current ? "AccentBrush" : "OutlineBrush");
         return row;
+    }
+}
+
+public sealed class SplashPage : ContentPage
+{
+    public SplashPage()
+    {
+        BackgroundColor = Color.FromArgb("#254B42");
+#if IOS
+        SafeAreaEdges = Microsoft.Maui.SafeAreaEdges.None;
+#endif
+        var logo = new Image
+        {
+            Source = "logo_mark.png",
+            WidthRequest = 164,
+            HeightRequest = 180,
+            Aspect = Aspect.AspectFit,
+            HorizontalOptions = LayoutOptions.Center,
+            VerticalOptions = LayoutOptions.Center
+        };
+        var root = new Grid
+        {
+            BackgroundColor = Color.FromArgb("#254B42"),
+            Children = { logo }
+#if IOS
+            , SafeAreaEdges = Microsoft.Maui.SafeAreaEdges.None
+#endif
+        };
+        Content = root;
     }
 }
 

@@ -28,8 +28,9 @@
     <PackageReference Include="Plugin.LocalNotification" Version="14.1.2" Condition="$(TargetFramework.Contains('net10.0-'))" />
     <PackageReference Include="Plugin.LocalNotification" Version="11.1.4" Condition="$(TargetFramework.Contains('-windows'))" />
     <ProjectReference Include="..\WickCentral.Core\WickCentral.Core.csproj" />
-    <MauiIcon Include="Resources\AppIcon\icon.png" />
-    <MauiSplashScreen Include="Resources\AppIcon\icon.png" Color="#254B42" BaseSize="128,128" />
-    <MauiImage Include="Resources\Images\*.svg" BaseSize="24,24" />
+    <MauiIcon Include="Resources\AppIcon\icon.png" Color="#254B42" />
+    <MauiSplashScreen Include="Resources\Splash\splash_logo.svg" Color="#254B42" BaseSize="164,180" />
+    <MauiImage Include="Resources\Images\*.svg" Exclude="Resources\Images\logo_mark.svg" BaseSize="24,24" />
+    <MauiImage Include="Resources\Images\logo_mark.svg" BaseSize="164,180" />
   </ItemGroup>
 </Project>

@@ -11,6 +11,7 @@ public sealed class App : Application
     private readonly CredentialStore secrets;
     private Window? window;
     private bool connected;
+    private bool sessionResolved;
 
     public App(WickCentralApi api, NativeOAuth oauth, NativeNotifications notifications, NativeUpdater updater, CredentialStore secrets)
     {
@@ -26,7 +27,12 @@ public sealed class App : Application
 
     protected override Window CreateWindow(IActivationState? activationState)
     {
-        window = new Window(connected ? new HomeShell(api, notifications, updater, secrets, SignOut) : new NavigationPage(new ConnectPage(api, oauth, secrets, ShowHome)));
+        Page initial = connected
+            ? new HomeShell(api, notifications, updater, secrets, SignOut)
+            : sessionResolved
+                ? new NavigationPage(new ConnectPage(api, oauth, secrets, ShowHome))
+                : new SplashPage();
+        window = new Window(initial);
         window.Resumed += (_, _) => _ = RefreshNotifications();
         _ = CheckForUpdateOnLaunch();
         return window;
@@ -44,6 +50,8 @@ public sealed class App : Application
                 var seconds = long.TryParse(expiry, out var unix) ? (int)Math.Clamp(unix - DateTimeOffset.UtcNow.ToUnixTimeSeconds(), 0, 900) : 0;
                 api.SetOAuthTokens(new OAuthTokens(access, refresh, seconds, "Bearer"));
                 api.HydrateDiskCache();
+                connected = true;
+                sessionResolved = true;
                 MainThread.BeginInvokeOnMainThread(ShowHome);
                 try { await api.Profile(); api.PrefetchAll(); return; }
                 catch (HttpRequestException) { return; }
@@ -53,29 +61,28 @@ public sealed class App : Application
                 {
                     ClearOAuthStorage();
                     api.ClearTokens();
-                    MainThread.BeginInvokeOnMainThread(() =>
-                    {
-                        connected = false;
-                        if (window is not null) window.Page = new NavigationPage(new ConnectPage(api, oauth, secrets, ShowHome));
-                    });
+                    MainThread.BeginInvokeOnMainThread(ShowConnect);
                     return;
                 }
             }
             var token = await secrets.GetAsync("wickcentral.apiToken");
-            if (string.IsNullOrWhiteSpace(token)) return;
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                sessionResolved = true;
+                MainThread.BeginInvokeOnMainThread(ShowConnect);
+                return;
+            }
             api.Token = token;
             api.HydrateDiskCache();
+            connected = true;
+            sessionResolved = true;
             MainThread.BeginInvokeOnMainThread(ShowHome);
             try { await api.Profile(); api.PrefetchAll(); }
             catch (WickCentralApiException error) when (error.StatusCode == 401)
             {
                 api.ClearTokens();
                 secrets.Remove("wickcentral.apiToken");
-                MainThread.BeginInvokeOnMainThread(() =>
-                {
-                    connected = false;
-                    if (window is not null) window.Page = new NavigationPage(new ConnectPage(api, oauth, secrets, ShowHome));
-                });
+                MainThread.BeginInvokeOnMainThread(ShowConnect);
             }
             catch (HttpRequestException) { }
             catch (TaskCanceledException) { }
@@ -83,7 +90,17 @@ public sealed class App : Application
         catch
         {
             api.ClearTokens();
+            sessionResolved = true;
+            MainThread.BeginInvokeOnMainThread(ShowConnect);
         }
+    }
+
+    private void ShowConnect()
+    {
+        connected = false;
+        sessionResolved = true;
+        if (window is not null && window.Page is not NavigationPage)
+            window.Page = new NavigationPage(new ConnectPage(api, oauth, secrets, ShowHome));
     }
 
     private async Task SaveOAuthTokens(OAuthTokens tokens)
@@ -104,8 +121,9 @@ public sealed class App : Application
     public void ShowHome()
     {
         connected = true;
+        sessionResolved = true;
         if (api.RefreshToken is null) ClearOAuthStorage();
-        if (window is not null) window.Page = new HomeShell(api, notifications, updater, secrets, SignOut);
+        if (window is not null && window.Page is not HomeShell) window.Page = new HomeShell(api, notifications, updater, secrets, SignOut);
         _ = RefreshNotifications();
     }
 
