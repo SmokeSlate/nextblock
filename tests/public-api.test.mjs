@@ -94,3 +94,23 @@ test('API v1 supports club membership and approved class chat',async t=>{
  const thread=(await(await call('/api/v1/courses/demo-A/chat',{bearer:token})).json()).data;
  assert.equal(thread.messages.at(-1).body,'Hello class');
 });
+
+test('API v1 lunch endpoint reads past menus by start, end, and school ranges',async t=>{
+ const {call}=await fixture(t);
+ const {token:bearer}=await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Lunch history'}})).json();
+ const range=await(await call('/api/v1/lunch?start=2026-09-03&end=2026-09-04&school=north',{bearer})).json();
+ assert.deepEqual(range.data.map(menu=>menu.date),['2026-09-03','2026-09-04']);
+ assert.equal(range.meta.count,2);
+ const backward=await(await call('/api/v1/lunch?end=2026-09-04&days=2&school=south',{bearer})).json();
+ assert.deepEqual(backward.data.map(menu=>menu.date),['2026-09-03','2026-09-04']);
+ assert.equal((await call('/api/v1/lunch?start=2026-09-10&end=2026-09-03',{bearer})).status,400);
+ assert.equal((await call('/api/v1/lunch?start=2026-09-03&end=2026-09-04&days=2',{bearer})).status,400);
+ assert.equal((await call('/api/v1/lunch?start=2025-01-01&end=2026-09-04',{bearer})).status,400);
+ assert.equal((await call('/api/v1/lunch?end=0001-01-01&days=7',{bearer})).status,400);
+ assert.equal((await call('/api/v1/lunch?start=0000-12-31&days=1',{bearer})).status,400);
+ assert.equal((await call('/api/v1/lunch?end=0000-12-31&days=1',{bearer})).status,400);
+ assert.equal((await call('/api/v1/lunch?start=9999-12-31&days=7',{bearer})).status,400);
+ assert.equal((await call('/api/v1/lunch?start=9999-12-31&days=1',{bearer})).status,200);
+ const spec=await(await call('/api/v1/openapi.json')).json();
+ assert.deepEqual(spec.paths['/api/v1/lunch'].get.parameters.map(param=>param.name),['start','end','days','school','limit','offset']);
+});

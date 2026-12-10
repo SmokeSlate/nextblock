@@ -294,7 +294,7 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
    }
    if(pathname==='/api/admin/sync-feeds'&&method==='POST'){
     if(env.demo)return json(res,{demo:true,message:'The fictional demo does not request live school feeds.'});
-    syncLimit('feeds');const result=await syncFeeds(db,env,{force:true});audit(db,user.id,'calendar.sync');return json(res,result);
+    syncLimit('feeds');const body=(req.headers['content-type']||'').startsWith('application/json')?object(await readJson(req)):{};const backfill=!!body.backfill;const result=await syncFeeds(db,env,{force:true,backfill});audit(db,user.id,backfill?'calendar.backfill-lunch':'calendar.sync');return json(res,result);
    }
    const candidateMatch=pathname.match(/^\/api\/admin\/candidates\/([a-f0-9]{64})$/);
    if(candidateMatch&&method==='POST'){

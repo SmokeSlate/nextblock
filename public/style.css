@@ -134,6 +134,21 @@
 .lunch-day>span:first-child strong{font-size:11px;color:var(--ink)}
 .lunch-day>span:nth-child(2){font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lunch-day>.icon{width:15px;height:15px}
+.lunch-history{margin-top:20px}
+.lunch-history .section-head{align-items:flex-start;margin-bottom:14px}
+.lunch-history .section-head .small-note{margin-top:4px}
+.lunch-history-toolbar{margin:0 0 12px;gap:12px}
+.lunch-history-list{display:grid}
+.lunch-history-day{display:grid;grid-template-columns:112px minmax(0,1fr) 20px;align-items:center;gap:14px;width:100%;padding:13px 6px;border-top:1px solid var(--line);text-align:left}
+.lunch-history-day:hover,.lunch-history-day.selected{color:var(--green);background:var(--green-soft)}
+.lunch-history-date,.lunch-history-date strong{display:block}
+.lunch-history-date{font-size:9px;color:var(--muted)}
+.lunch-history-date strong{font-size:12px;color:var(--ink)}
+.lunch-history-menus{display:grid;gap:4px;min-width:0}
+.lunch-history-menus>span{display:block;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lunch-history-menus strong{color:var(--ink);font-weight:650;margin-right:5px}
+.lunch-history-day>.icon{width:15px;height:15px}
+.lunch-history-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
 .allergen-note{margin:18px 2px 0;font-size:10px}
 
 @media(max-width:980px){.dining-grid,.lunch-weeks{grid-template-columns:1fr}.calendar-day{min-height:132px}}
@@ -148,6 +163,8 @@
  .dining-list li.featured{grid-column:auto}
  .dining-source{align-items:flex-start;flex-direction:column}
  .lunch-day{grid-template-columns:78px minmax(0,1fr) 18px}
+ .lunch-history-day{grid-template-columns:84px minmax(0,1fr) 18px;gap:10px}
+ .lunch-history-foot{align-items:flex-start;flex-direction:column}
  .course-menu-popover{position:fixed;left:16px;right:16px;top:auto;bottom:calc(82px + env(safe-area-inset-bottom));width:auto}
 }
 @media print{.sidebar{display:none!important}.app-header,.demo-banner,.main-wrap{margin-left:0}.calendar-scroll{overflow:visible}.calendar-weekdays,.calendar-grid{min-width:0}.calendar-day{min-height:110px}}

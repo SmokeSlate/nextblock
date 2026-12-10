@@ -57,7 +57,7 @@ Use `limit` from 1 to 500 and `offset` from 0 to 10000. API responses are not ca
 | `GET`, `PATCH` | `/api/v1/settings` | Read or update profile and schedule settings |
 | `GET` | `/api/v1/calendar.ics` | Download an authenticated calendar snapshot |
 
-Assignment filters are `status=upcoming|completed|all`, `courseId`, `dueFrom`, and `dueThrough`. Due dates are inclusive Eastern calendar dates. Lunch accepts `school=north|south`.
+Assignment filters are `status=upcoming|completed|all`, `courseId`, `dueFrom`, and `dueThrough`. Due dates are inclusive Eastern calendar dates. Lunch accepts `school=north|south`, `start`, `days` (1–90), and `end` (with `start` for up to 367 days, or alone with `days` to read backward from that date). Past menus are retained on the server as they are synced.
 
 Create a task:
 

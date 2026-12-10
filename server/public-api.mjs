@@ -107,7 +107,30 @@ export async function apiV1Route({db,env,req,res,url,json,user}){
   if(method==='PATCH')return json(res,{data:saveTask(db,userId,await readJson(req),id)});
   deleteTask(db,userId,id);res.statusCode=204;return res.end();
  }
- if(path==='/api/v1/lunch'&&method==='GET'){const p=page(url),start=date(url.searchParams.get('start')||schoolDate()),days=listNumber(url.searchParams.get('days'),{fallback:7,min:1,max:90}),end=addDays(start,days-1),school=url.searchParams.get('school');if(school&&!['north','south'].includes(school))throw new HttpError(400,'school must be north or south');const items=lunchView(db).filter(item=>item.date>=start&&item.date<=end&&(!school||item.school===school));return json(res,collection(items,p));}
+ if(path==='/api/v1/lunch'&&method==='GET'){
+  const p=page(url),startParam=url.searchParams.get('start'),endParam=url.searchParams.get('end'),daysParam=url.searchParams.get('days'),school=url.searchParams.get('school');
+  if(school&&!['north','south'].includes(school))throw new HttpError(400,'school must be north or south');
+  if(startParam&&endParam&&daysParam)throw new HttpError(400,'Use either days or end with start, not both');
+  let start,end;
+  if(endParam){
+   end=date(endParam);
+   if(startParam){
+    start=date(startParam);
+    if(end<start)throw new HttpError(400,'end must not precede start');
+    if(Math.round((Date.parse(end)-Date.parse(start))/86400000)>366)throw new HttpError(400,'Request at most 367 days');
+   }else{
+    const days=listNumber(daysParam,{fallback:7,min:1,max:90});
+    start=date(addDays(end,-(days-1)));
+   }
+  }else{
+   start=date(startParam||schoolDate());
+   const days=listNumber(daysParam,{fallback:7,min:1,max:90});
+   end=date(addDays(start,days-1));
+  }
+  if(start<'0001-01-01'||end<'0001-01-01')throw new HttpError(400,'Use a valid YYYY-MM-DD date');
+  const items=lunchView(db,{start,end,school});
+  return json(res,collection(items,p));
+ }
  if(path==='/api/v1/announcements'&&method==='GET'){const p=page(url),on=url.searchParams.get('date');if(on)date(on);const items=db.prepare('SELECT id,title,body,start_date,end_date,severity FROM announcements ORDER BY start_date DESC,id').all().filter(item=>!on||item.start_date<=on&&item.end_date>=on);return json(res,collection(items,p));}
  if(path==='/api/v1/notifications'&&method==='GET')return json(res,{data:notificationPreferences(db,userId)});
  if(path==='/api/v1/notifications'&&method==='PATCH')return json(res,{data:updateNotificationPreferences(db,userId,await readJson(req))});
@@ -115,7 +138,15 @@ export async function apiV1Route({db,env,req,res,url,json,user}){
  throw new HttpError(404,'API v1 route not found');
 }
 
-export function openApiSpec(origin){
+ export function openApiSpec(origin){
  const paths={};for(const [path,methods] of Object.entries({'/api/v1':{get:'Discover resources'},'/api/v1/me':{get:'Read profile'},'/api/v1/schedule':{get:'Read schedules'},'/api/v1/courses':{get:'List courses'},'/api/v1/courses/{courseId}':{patch:'Set course block or visibility'},'/api/v1/courses/{courseId}/classmates':{get:'List opted-in classmates'},'/api/v1/courses/{courseId}/chat':{get:'Read class chat',post:'Send a class message'},'/api/v1/clubs':{get:'List clubs'},'/api/v1/clubs/{clubId}':{get:'Read club details'},'/api/v1/clubs/{clubId}/membership':{post:'Join or request a club',delete:'Leave a club'},'/api/v1/clubs/{clubId}/members':{get:'Read club roster as a leader'},'/api/v1/clubs/{clubId}/members/{userId}':{patch:'Manage club membership as a leader'},'/api/v1/assignments':{get:'List assignments'},'/api/v1/tasks':{get:'List tasks',post:'Create a task'},'/api/v1/tasks/{taskId}':{get:'Read a task',patch:'Update a task',delete:'Delete a task'},'/api/v1/lunch':{get:'List lunch menus'},'/api/v1/announcements':{get:'List notices'},'/api/v1/notifications':{get:'Read notification preferences',patch:'Update notification preferences'},'/api/v1/settings':{get:'Read settings',patch:'Update settings'},'/api/v1/calendar.ics':{get:'Download a calendar snapshot'}}))paths[path]=Object.fromEntries(Object.entries(methods).map(([method,summary])=>[method,{summary,security:[{bearerAuth:[]},{oauth2:['api']}],responses:{200:{description:'Success'},400:{description:'Invalid request'},401:{description:'Invalid token'},404:{description:'Not found'}}}]));
+ paths['/api/v1/lunch'].get.parameters=[
+  {name:'start',in:'query',schema:{type:'string',format:'date'},description:'Inclusive start date (YYYY-MM-DD, Eastern calendar date)'},
+  {name:'end',in:'query',schema:{type:'string',format:'date'},description:'Inclusive end date (YYYY-MM-DD); combine with start for up to 367 days or with days to read backward'},
+  {name:'days',in:'query',schema:{type:'integer',minimum:1,maximum:90,default:7},description:'Number of days to read from start or backward from end'},
+  {name:'school',in:'query',schema:{type:'string',enum:['north','south']},description:'Filter by school'},
+  {name:'limit',in:'query',schema:{type:'integer',minimum:1,maximum:500,default:100}},
+  {name:'offset',in:'query',schema:{type:'integer',minimum:0,maximum:10000,default:0}}
+ ];
  return {openapi:'3.1.0',info:{title:'WickCentral API',version:'1.0.0',description:'User-owned schedules, coursework, tasks, lunch menus, notices, and preferences. Native and browser apps use OAuth 2.0 authorization code with S256 PKCE.'},servers:[{url:origin}],components:{securitySchemes:{bearerAuth:{type:'http',scheme:'bearer',description:'Personal API token'},oauth2:{type:'oauth2',description:'Public clients use authorization code with S256 PKCE and no client secret.',flows:{authorizationCode:{authorizationUrl:origin+'/oauth/authorize',tokenUrl:origin+'/oauth/token',refreshUrl:origin+'/oauth/token',scopes:{api:'Read school data and manage personal data'}}}}}},paths};
 }

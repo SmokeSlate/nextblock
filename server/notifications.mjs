@@ -26,7 +26,7 @@ function preferenceRow(db,userId){
 }
 
 function lunchPayload(db,date){
- const names={north:'North',south:'South Campus'},menus=lunchView(db).filter(menu=>menu.date===date&&menu.items.length);
+ const names={north:'North',south:'South Campus'},menus=lunchView(db,{start:date,end:date}).filter(menu=>menu.items.length);
  if(!menus.length)return null;
  const body=menus.map(menu=>`${names[menu.school]||menu.school}: ${lunchSummary(menu.items,{maxItems:2,maxLength:68})}`).join(' · ');
  return{kind:'lunch',title:'Lunch today',body:clip(body,180),url:'/#lunch',tag:`lunch-${date}`};

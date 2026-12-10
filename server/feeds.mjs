@@ -4,9 +4,9 @@ import net from 'node:net';
 import {parseIcal} from './ical.mjs';
 import {hash} from './security.mjs';
 import {getConfig,transaction} from './db.mjs';
-import {addDays} from '../public/core/schedule.js';
+import {addDays,schoolDate} from '../public/core/schedule.js';
 import {HttpError} from './validation.mjs';
-import {syncSouthLunch} from './lunch.mjs';
+import {backfillSouthLunch,syncSouthLunch,upsertLunchRange} from './lunch.mjs';
 export function publicAddress(ip){
  if(net.isIP(ip)===4){const [a,b]=ip.split('.').map(Number);return !(a===0||a===10||a===127||a>=224||(a===169&&b===254)||(a===172&&b>=16&&b<=31)||(a===192&&(b===168||b===0))||(a===100&&b>=64&&b<=127)||(a===198&&(b===18||b===19)));}
  if(net.isIP(ip)===6){const s=ip.toLowerCase();return /^[23]/.test(s)&&!s.startsWith('2001:db8:');}
@@ -40,18 +40,25 @@ export function importFeed(db,kind,raw,source='upload',options={}){
  const config=getConfig(db);const {events,warnings}=parseIcal(raw,{startDate:config.startDate,endDate:config.endDate});
  if(!events.length)throw new HttpError(422,'No supported events overlap this school year. Existing data was kept.'+(warnings.length?' '+warnings.slice(0,2).join(' '):''));
  if(kind==='lunch'&&warnings.length)throw new HttpError(422,'The lunch feed contains unsupported or malformed entries. The last complete menu was kept. '+warnings.slice(0,2).join(' '));
- const now=Date.now();let count=0;
+ const now=Date.now(),clock=options.now?new Date(options.now):new Date();let count=0;
+ let lunchRows=null;
+ if(kind==='lunch'){
+  const days=new Map();
+  for(const e of events)for(let d=e.start;d<e.end;d=addDays(d,1)){
+   if(d<config.startDate||d>config.endDate)continue;
+   const items=(e.description||e.title).split('\n').map(x=>x.trim()).filter(x=>x&&!/^lunch$/i.test(x));
+   if(items.length)days.set(d,[...new Set([...(days.get(d)||[]),...items])]);
+  }
+  if(!days.size)throw new HttpError(422,'No lunch menu items were found in this feed. Existing data was kept.');
+  lunchRows=[...days].map(([date,items])=>({date,items})).sort((a,b)=>a.date.localeCompare(b.date));
+ }
  transaction(db,()=>{
   if(kind==='lunch'){
-   const days=new Map();
-   for(const e of events)for(let d=e.start;d<e.end;d=addDays(d,1)){
-    if(d<config.startDate||d>config.endDate)continue;
-    const items=(e.description||e.title).split('\n').map(x=>x.trim()).filter(x=>x&&!/^lunch$/i.test(x));
-    days.set(d,[...new Set([...(days.get(d)||[]),...items])]);
-   }
-   // Replace this successful window only. Failed/empty imports never erase the last good menu.
-   db.prepare("DELETE FROM lunch WHERE school='north' AND date>=? AND date<=?").run(config.startDate,config.endDate);
-   for(const [date,items] of days){db.prepare('INSERT INTO lunch(school,date,items,updated_at) VALUES(?,?,?,?)').run('north',date,JSON.stringify(items),now);count++;}
+   // Preserve today and past menus so historical lunches remain viewable after rolling off the live feed.
+   // Manual uploads only govern their own date span so historical backfills do not wipe upcoming menus.
+   const rangeStart=source==='upload'?lunchRows[0].date:config.startDate;
+   const rangeEnd=source==='upload'?lunchRows[lunchRows.length-1].date:config.endDate;
+   count=upsertLunchRange(db,'north',lunchRows,rangeStart,rangeEnd,now,{preserveThrough:schoolDate(clock)});
   }else{
    for(const e of events){
     if(options.significantOnly&&!schoolCalendarSignal(e))continue;
@@ -65,7 +72,7 @@ export function importFeed(db,kind,raw,source='upload',options={}){
  });
  return {count,warnings,reviewRequired:kind==='school'};
 }
-export async function syncFeeds(db,env,{force=false}={}){
+export async function syncFeeds(db,env,{force=false,backfill=false}={}){
  const result={};for(const [kind,url] of [['school',env.schoolFeed],['lunch',env.lunchFeed]]){
   if(!url){result[kind]={skipped:true};continue;}
   try{result[kind]=importFeed(db,kind,await fetchFeed(url),url,{significantOnly:kind==='school'});}
@@ -74,5 +81,9 @@ export async function syncFeeds(db,env,{force=false}={}){
  if(!env.southLunchUrl){result['lunch-south']={skipped:true};return result;}
  try{result['lunch-south']=await syncSouthLunch(db,{force,baseUrl:env.southLunchUrl});}
  catch(e){result['lunch-south']={error:e.message};}
+ if(backfill){
+  try{result['lunch-south-backfill']=await backfillSouthLunch(db,{force:true,baseUrl:env.southLunchUrl});}
+  catch(e){result['lunch-south-backfill']={error:e.message};}
+ }
  return result;
 }
