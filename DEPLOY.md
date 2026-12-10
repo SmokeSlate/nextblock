@@ -2,8 +2,6 @@
 
 This deployment runs the Node server and SQLite in Docker. Qwen3-4B runs outside Docker through a native llama.cpp system service. Google access stays in the centrally managed Apps Script project.
 
-`wc.smke.gg` is published by the small streaming proxy in `cloudflare/wc-domain`. Cloudflare owns its DNS record and certificate as a Worker Custom Domain, while the existing named tunnel remains the upstream connection to port 3010. Deploy that alias with `wrangler deploy --config cloudflare/wc-domain/wrangler.jsonc`.
-
 ## 1. Prepare the host
 
 Install Docker Engine with the Compose plugin, `curl`, and systemd on an x86-64 Linux host. The stack is CPU-compatible and does not require an NVIDIA GPU. Keep at least 4 GB free for llama.cpp and `Qwen3-4B-Q4_K_M.gguf`, plus room for Docker images, SQLite, and backups.
