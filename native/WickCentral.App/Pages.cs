@@ -94,18 +94,7 @@ internal sealed class SegmentedSwitch : Border
 
         if (onTodayTap is not null)
         {
-            todayTargetWidth = compact ? 52 : 62;
-            var divider = new Border
-            {
-                WidthRequest = 1,
-                HeightRequest = compact ? 14 : 16,
-                StrokeThickness = 0,
-                Opacity = 0.65,
-                VerticalOptions = LayoutOptions.Center,
-                Margin = new Thickness(4, 0, 2, 0)
-            };
-            divider.SetDynamicResource(BackgroundColorProperty, "Outline");
-
+            todayTargetWidth = compact ? 54 : 64;
             var todayLabel = new Label
             {
                 Text = "Today",
@@ -116,13 +105,13 @@ internal sealed class SegmentedSwitch : Border
                 LineBreakMode = LineBreakMode.NoWrap,
                 MaxLines = 1
             };
-            todayLabel.SetDynamicResource(Label.TextColorProperty, "Accent");
+            todayLabel.SetDynamicResource(Label.TextColorProperty, "Text");
 
             var todayHit = new Border
             {
                 BackgroundColor = Colors.Transparent,
                 StrokeThickness = 0,
-                Padding = new Thickness(4, 0, 6, 0),
+                Padding = new Thickness(6, 0, 4, 0),
                 Content = todayLabel,
                 AutomationId = "Today"
             };
@@ -131,27 +120,39 @@ internal sealed class SegmentedSwitch : Border
             {
                 Command = new Command(async () =>
                 {
+                    Ui.HapticClick();
                     _ = Ui.AnimateTap(todayHit);
                     await onTodayTap();
                 })
             });
 
+            var divider = new Border
+            {
+                WidthRequest = 1,
+                HeightRequest = compact ? 14 : 16,
+                StrokeThickness = 0,
+                Opacity = 0.65,
+                VerticalOptions = LayoutOptions.Center,
+                Margin = new Thickness(2, 0, 4, 0)
+            };
+            divider.SetDynamicResource(BackgroundColorProperty, "Outline");
+
             todaySection = new Grid
             {
-                ColumnDefinitions = new ColumnDefinitionCollection { new(GridLength.Auto), new(GridLength.Star) },
+                ColumnDefinitions = new ColumnDefinitionCollection { new(GridLength.Star), new(GridLength.Auto) },
                 WidthRequest = 0,
                 Opacity = 0,
                 IsClippedToBounds = true,
                 IsVisible = false
             };
-            todaySection.Children.Add(divider);
-            Grid.SetColumn(todayHit, 1);
             todaySection.Children.Add(todayHit);
+            Grid.SetColumn(divider, 1);
+            todaySection.Children.Add(divider);
 
             var shell = new HorizontalStackLayout
             {
                 Spacing = 0,
-                Children = { track, todaySection }
+                Children = { todaySection, track }
             };
             Content = shell;
         }
@@ -180,11 +181,13 @@ internal sealed class SegmentedSwitch : Border
         if (todaySection is null || todayVisible == show) return;
         todayVisible = show;
         todaySection.AbortAnimation("TodayExpand");
+        var inner = todaySection.Children.FirstOrDefault() as VisualElement;
         if (!animate)
         {
             todaySection.IsVisible = show;
             todaySection.WidthRequest = show ? todayTargetWidth : 0;
             todaySection.Opacity = show ? 1 : 0;
+            if (inner is not null) inner.TranslationX = 0;
             return;
         }
         if (show) todaySection.IsVisible = true;
@@ -192,14 +195,22 @@ internal sealed class SegmentedSwitch : Border
         var endW = show ? todayTargetWidth : 0;
         var startO = todaySection.Opacity;
         var endO = show ? 1.0 : 0.0;
+        var startX = inner?.TranslationX ?? (show ? -10.0 : 0.0);
+        var endX = show ? 0.0 : -10.0;
         var anim = new Animation(v =>
         {
             todaySection.WidthRequest = startW + (endW - startW) * v;
             todaySection.Opacity = startO + (endO - startO) * v;
+            if (inner is not null) inner.TranslationX = startX + (endX - startX) * v;
         });
-        anim.Commit(todaySection, "TodayExpand", 16, 220, Easing.CubicOut, (_, _) =>
+        anim.Commit(todaySection, "TodayExpand", 8, 280, Easing.CubicInOut, (_, _) =>
         {
-            if (!todayVisible) todaySection.IsVisible = false;
+            if (!todayVisible)
+            {
+                todaySection.IsVisible = false;
+                todaySection.WidthRequest = 0;
+            }
+            if (inner is not null) inner.TranslationX = 0;
         });
     }
 
@@ -442,15 +453,60 @@ internal static class Ui
         catch { }
     }
 
+    public static void HapticClick()
+    {
+        try { HapticFeedback.Default.Perform(HapticFeedbackType.Click); }
+        catch { }
+    }
+
     public static void AnimateSwap(View view, int direction)
     {
         Microsoft.Maui.Controls.ViewExtensions.CancelAnimations(view);
-        view.Opacity = 0.25;
-        view.TranslationX = direction > 0 ? 18 : direction < 0 ? -18 : 0;
-        view.TranslationY = direction == 0 ? 8 : 0;
+        view.Opacity = 0.2;
+        view.TranslationX = direction > 0 ? 48 : direction < 0 ? -48 : 0;
+        view.TranslationY = direction == 0 ? 10 : 0;
         _ = Task.WhenAll(
-            Fade(view, 1, 190, Easing.CubicOut),
-            Translate(view, 0, 0, 210, Easing.CubicOut));
+            Fade(view, 1, 220, Easing.CubicOut),
+            Translate(view, 0, 0, 260, Easing.CubicOut));
+    }
+
+    public static void AnimateCrossSlide(View? outgoing, View incoming, int direction, Action? onOutgoingDone = null)
+    {
+        var sign = direction > 0 ? 1 : direction < 0 ? -1 : 0;
+        if (outgoing is not null && outgoing != incoming && sign != 0)
+        {
+            Microsoft.Maui.Controls.ViewExtensions.CancelAnimations(outgoing);
+            outgoing.InputTransparent = true;
+            _ = Task.WhenAll(
+                Fade(outgoing, 0, 190, Easing.CubicOut),
+                Translate(outgoing, -sign * 46, 0, 210, Easing.CubicOut))
+                .ContinueWith(_ => MainThread.BeginInvokeOnMainThread(() =>
+                {
+                    if (outgoing.InputTransparent)
+                    {
+                        outgoing.IsVisible = false;
+                        outgoing.Opacity = 1;
+                        outgoing.TranslationX = 0;
+                        outgoing.InputTransparent = false;
+                        onOutgoingDone?.Invoke();
+                    }
+                }));
+        }
+        else if (outgoing is not null && outgoing != incoming)
+        {
+            outgoing.IsVisible = false;
+            onOutgoingDone?.Invoke();
+        }
+
+        Microsoft.Maui.Controls.ViewExtensions.CancelAnimations(incoming);
+        incoming.InputTransparent = false;
+        incoming.IsVisible = true;
+        incoming.Opacity = sign == 0 ? 0.25 : 0.12;
+        incoming.TranslationX = sign * 58;
+        incoming.TranslationY = sign == 0 ? 10 : 0;
+        _ = Task.WhenAll(
+            Fade(incoming, 1, 230, Easing.CubicOut),
+            Translate(incoming, 0, 0, 270, Easing.CubicOut));
     }
 
     public static void AnimateFade(View view)
@@ -1620,10 +1676,10 @@ public abstract class DataPage : ContentPage
     {
         foreach (var target in new View[] { BodyScroll, PinnedHeader })
         {
-            var swipeLeft = new SwipeGestureRecognizer { Direction = SwipeDirection.Left, Threshold = 42 };
-            swipeLeft.Swiped += async (_, _) => await onStep(1);
-            var swipeRight = new SwipeGestureRecognizer { Direction = SwipeDirection.Right, Threshold = 42 };
-            swipeRight.Swiped += async (_, _) => await onStep(-1);
+            var swipeLeft = new SwipeGestureRecognizer { Direction = SwipeDirection.Left, Threshold = 26 };
+            swipeLeft.Swiped += async (_, _) => { Ui.HapticClick(); await onStep(1); };
+            var swipeRight = new SwipeGestureRecognizer { Direction = SwipeDirection.Right, Threshold = 26 };
+            swipeRight.Swiped += async (_, _) => { Ui.HapticClick(); await onStep(-1); };
             target.GestureRecognizers.Add(swipeLeft);
             target.GestureRecognizers.Add(swipeRight);
         }
@@ -1943,7 +1999,7 @@ internal sealed class SchedulePinnedBar
         }
     }
 
-    public void SetHero(View? hero)
+    public void SetHero(View? hero, int direction = 0)
     {
         if (hero is null)
         {
@@ -1954,7 +2010,16 @@ internal sealed class SchedulePinnedBar
         HeroHost.Children.Clear();
         HeroHost.Children.Add(hero);
         HeroHost.IsVisible = true;
-        Ui.AnimateFade(hero);
+        if (direction != 0)
+        {
+            Microsoft.Maui.Controls.ViewExtensions.CancelAnimations(hero);
+            hero.Opacity = 0.35;
+            hero.TranslationX = direction > 0 ? 18 : -18;
+            _ = Task.WhenAll(
+                Ui.Fade(hero, 1, 200, Easing.CubicOut),
+                Ui.Translate(hero, 0, 0, 230, Easing.CubicOut));
+        }
+        else Ui.AnimateFade(hero);
     }
 }
 
@@ -2259,23 +2324,36 @@ public sealed class TodayPage : DataPage
     private void ActivateDayScene(DayScene scene, int? animateDirection)
     {
         var returningToDay = activeDayScene is null;
+        var previousScene = activeDayScene;
         if (!Body.Children.Contains(dayScenesHost))
         {
             Body.Children.Clear();
             Body.Children.Add(dayScenesHost);
         }
         if (!dayScenesHost.Children.Contains(scene.View)) dayScenesHost.Children.Add(scene.View);
-        if (activeDayScene is not null && activeDayScene != scene) activeDayScene.View.IsVisible = false;
-        scene.View.IsVisible = true;
         activeDayScene = scene;
         pinnedBar.Update(date, view);
-        pinnedBar.SetHero(scene.Hero);
-        if (animateDirection is { } dir) Ui.AnimateSwap(scene.View, dir);
+        if (animateDirection is { } dir && previousScene is not null && previousScene != scene)
+        {
+            pinnedBar.SetHero(scene.Hero, dir);
+            Ui.AnimateCrossSlide(previousScene.View, scene.View, dir);
+        }
+        else
+        {
+            if (previousScene is not null && previousScene != scene) previousScene.View.IsVisible = false;
+            scene.View.IsVisible = true;
+            scene.View.Opacity = 1;
+            scene.View.TranslationX = 0;
+            scene.View.TranslationY = 0;
+            scene.View.InputTransparent = false;
+            pinnedBar.SetHero(scene.Hero, 0);
+            if (animateDirection is { } d) Ui.AnimateSwap(scene.View, d);
+        }
         RestoreCountdown(scene);
         lastTransitionBoundary = null;
         lastShownDate = date;
         var selectedDate = date;
-        Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(80), () => KeepNearbyScenes(selectedDate));
+        Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(260), () => KeepNearbyScenes(selectedDate));
         if (returningToDay)
         {
             var start = Ui.WeekMonday(SchoolClock.Today());
@@ -2432,20 +2510,20 @@ public sealed class TodayPage : DataPage
                 else timeline.Children.Add(row);
             }
         }
-        var upcoming = new VerticalStackLayout { Spacing = 8 };
+        var upcoming = new VerticalStackLayout { Spacing = 7 };
         upcoming.Children.Add(Ui.Heading("Coming up"));
         if (assignments.Count == 0) upcoming.Children.Add(Ui.Empty("All caught up", "Upcoming assignments will appear here."));
         else
         {
-            var list = new VerticalStackLayout { Spacing = 13 };
             foreach (var assignment in assignments.Take(4))
             {
-                var title = Ui.Label(assignment.Title);
-                title.FontSize = 13;
-                title.FontAttributes = FontAttributes.Bold;
-                list.Children.Add(new VerticalStackLayout { Spacing = 3, Children = { title, Ui.Detail($"{assignment.CourseName} · {Ui.DateTimeLabel(assignment.DueAt)}") } });
+                upcoming.Children.Add(AssignmentUi.Card(
+                    assignment,
+                    Api,
+                    Navigation,
+                    async () => await Reload(showLoading: false),
+                    ShowError));
             }
-            upcoming.Children.Add(Ui.Card(list));
         }
         upcoming.Children.Add(Ui.Heading("Lunch & notices"));
         var campusPreview = new VerticalStackLayout { Spacing = 11 };
@@ -2638,14 +2716,331 @@ public sealed class TodayPage : DataPage
     }
 }
 
+internal static class AssignmentUi
+{
+    public static readonly string[] Buckets = ["missing", "today", "tomorrow", "week", "later", "completed"];
+    public static readonly HashSet<string> Completed = ["TURNED_IN", "RETURNED", "EXCUSED", "MANUALLY_COMPLETED"];
+
+    public static string Bucket(Assignment item)
+    {
+        if (Completed.Contains(item.State ?? "")) return "completed";
+        if (item.Late) return "missing";
+        if (!DateTimeOffset.TryParse(item.DueAt, out var due)) return "later";
+        var date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(due, TimeZoneInfo.FindSystemTimeZoneById("America/New_York")).DateTime);
+        var today = SchoolClock.Today();
+        if (date < today) return "missing";
+        if (date == today) return "today";
+        if (date == today.AddDays(1)) return "tomorrow";
+        return date <= today.AddDays(7) ? "week" : "later";
+    }
+
+    public static Border Card(Assignment item, WickCentralApi api, INavigation navigation, Func<Task> onChanged, Func<string, string, Task> onError)
+    {
+        var bucket = Bucket(item);
+        var phone = DeviceInfo.Current.Idiom == DeviceIdiom.Phone;
+        var isDone = Completed.Contains(item.State ?? "");
+
+        var stripe = new Border
+        {
+            WidthRequest = 3,
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(2) },
+            Margin = new Thickness(0, 2)
+        };
+        stripe.SetDynamicResource(Border.BackgroundColorProperty, bucket == "missing" ? "Danger" : bucket == "completed" ? "Muted" : "Accent");
+
+        var title = Ui.Label(item.Title);
+        title.FontSize = phone ? 14.5 : 15.5;
+        title.FontAttributes = FontAttributes.Bold;
+        title.MaxLines = 2;
+        title.LineBreakMode = LineBreakMode.TailTruncation;
+        if (isDone)
+        {
+            title.Opacity = 0.6;
+            title.TextDecorations = TextDecorations.Strikethrough;
+        }
+
+        var provider = item.Source == "canvas" ? "Canvas" : "Classroom";
+        var meta = Ui.Detail($"{item.CourseName} · {provider}");
+        meta.FontSize = 12.5;
+        meta.MaxLines = 1;
+        meta.LineBreakMode = LineBreakMode.TailTruncation;
+
+        var dueText = bucket == "missing" ? "Missing" : bucket == "completed" ? "Completed" : Ui.DateTimeLabel(item.DueAt);
+        var dueLabel = new Label
+        {
+            Text = dueText,
+            FontSize = 12,
+            FontAttributes = FontAttributes.Bold,
+            MaxLines = 1,
+            LineBreakMode = LineBreakMode.TailTruncation
+        };
+        dueLabel.SetDynamicResource(Label.TextColorProperty, bucket == "missing" ? "Danger" : bucket == "completed" ? "Muted" : "Accent");
+
+        var text = new VerticalStackLayout { Spacing = 2, VerticalOptions = LayoutOptions.Center, Children = { title, meta, dueLabel } };
+
+        var trailing = new HorizontalStackLayout { Spacing = 6, VerticalOptions = LayoutOptions.Center, HorizontalOptions = LayoutOptions.End };
+
+        var hasCompletionUrl = Uri.TryCreate(item.CompletionUrl, UriKind.Absolute, out var completionUrl) && completionUrl.Scheme == Uri.UriSchemeHttps;
+        if (item.ManualCompletionAllowed || hasCompletionUrl)
+        {
+            var doneIcon = Ui.Symbol(isDone ? "checkmark.circle.fill" : "circle", "check", 19, isDone ? "Accent" : "Muted", bold: false);
+            var doneBtn = new Border
+            {
+                WidthRequest = 36,
+                HeightRequest = 36,
+                StrokeThickness = 1,
+                StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(18) },
+                Content = doneIcon,
+                VerticalOptions = LayoutOptions.Center,
+                AutomationId = isDone ? "Mark incomplete" : "Mark as done"
+            };
+            SemanticProperties.SetDescription(doneBtn, isDone ? "Mark incomplete" : "Mark as done");
+            doneBtn.SetDynamicResource(Border.BackgroundColorProperty, isDone ? "AccentSoft" : "SurfaceAlt");
+            doneBtn.SetDynamicResource(Border.StrokeProperty, isDone ? "AccentBrush" : "OutlineBrush");
+
+            var busy = false;
+            doneBtn.GestureRecognizers.Add(new TapGestureRecognizer
+            {
+                Command = new Command(async () =>
+                {
+                    if (busy) return;
+                    Ui.HapticClick();
+                    _ = Ui.AnimateTap(doneBtn);
+                    if (item.ManualCompletionAllowed)
+                    {
+                        busy = true;
+                        var nextDone = !isDone;
+                        isDone = nextDone;
+                        doneBtn.Content = Ui.Symbol(nextDone ? "checkmark.circle.fill" : "circle", "check", 19, nextDone ? "Accent" : "Muted", bold: false);
+                        doneBtn.SetDynamicResource(Border.BackgroundColorProperty, nextDone ? "AccentSoft" : "SurfaceAlt");
+                        doneBtn.SetDynamicResource(Border.StrokeProperty, nextDone ? "AccentBrush" : "OutlineBrush");
+                        title.Opacity = nextDone ? 0.6 : 1;
+                        title.TextDecorations = nextDone ? TextDecorations.Strikethrough : TextDecorations.None;
+                        try
+                        {
+                            await api.SetAssignmentDone(item, nextDone);
+                            await onChanged();
+                        }
+                        catch (Exception error)
+                        {
+                            isDone = !nextDone;
+                            await onError("Assignment", error.Message);
+                            await onChanged();
+                        }
+                        finally { busy = false; }
+                    }
+                    else if (completionUrl is not null)
+                    {
+                        await Browser.Default.OpenAsync(completionUrl, BrowserLaunchMode.SystemPreferred);
+                    }
+                })
+            });
+            trailing.Children.Add(doneBtn);
+        }
+
+        if (Uri.TryCreate(item.Url, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps)
+        {
+            var openBtn = Ui.IconCircleButton(
+                "arrow.up.right",
+                "external",
+                () => Browser.Default.OpenAsync(url, BrowserLaunchMode.SystemPreferred),
+                "Open assignment",
+                size: 32,
+                tintKey: "Accent");
+            trailing.Children.Add(openBtn);
+        }
+
+#if IOS || MACCATALYST
+        trailing.Children.Add(Ui.Symbol("chevron.right", "info", 12, "Muted", bold: true));
+#else
+        var chev = Ui.Detail("›");
+        chev.FontSize = 20;
+        chev.VerticalTextAlignment = TextAlignment.Center;
+        trailing.Children.Add(chev);
+#endif
+
+        var grid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitionCollection { new(3), new(GridLength.Star), new(GridLength.Auto) },
+            ColumnSpacing = 10
+        };
+        grid.Children.Add(stripe);
+        Grid.SetColumn(text, 1);
+        grid.Children.Add(text);
+        Grid.SetColumn(trailing, 2);
+        grid.Children.Add(trailing);
+
+        var card = new Border
+        {
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(15) },
+            Padding = phone ? new Thickness(12, 10) : new Thickness(15, 13),
+            Content = grid
+        };
+        card.SetDynamicResource(Border.BackgroundColorProperty, "Surface");
+        card.SetDynamicResource(Border.StrokeProperty, "OutlineBrush");
+        card.GestureRecognizers.Add(new TapGestureRecognizer
+        {
+            Command = new Command(async () =>
+            {
+                _ = Ui.AnimateTap(card);
+                await OpenDetails(item, api, navigation, onChanged, onError);
+            })
+        });
+        return card;
+    }
+
+    public static async Task OpenDetails(Assignment item, WickCentralApi api, INavigation navigation, Func<Task> onChanged, Func<string, string, Task> onError)
+    {
+        var phone = DeviceInfo.Current.Idiom == DeviceIdiom.Phone;
+        var bucket = Bucket(item);
+        var complete = Completed.Contains(item.State ?? "");
+        var provider = item.Source == "canvas" ? "Canvas" : "Google Classroom";
+
+        var page = new ContentPage { Title = "Assignment" };
+        page.SetDynamicResource(ContentPage.BackgroundColorProperty, "Page");
+#if IOS
+        page.SafeAreaEdges = Microsoft.Maui.SafeAreaEdges.All;
+#endif
+
+        var closeBtn = Ui.IconCircleButton("xmark", "info", () => navigation.PopModalAsync(), "Close", size: 36, tintKey: "Text");
+
+        var topHeader = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitionCollection { new(GridLength.Star), new(GridLength.Auto) },
+            ColumnSpacing = 12,
+            Padding = phone ? new Thickness(18, 14, 18, 12) : new Thickness(28, 20, 28, 14)
+        };
+        var courseSub = Ui.Eyebrow(provider);
+        var courseName = Ui.Label(item.CourseName);
+        courseName.FontSize = phone ? 15 : 17;
+        courseName.FontAttributes = FontAttributes.Bold;
+        courseName.LineBreakMode = LineBreakMode.TailTruncation;
+        courseName.MaxLines = 1;
+        topHeader.Children.Add(new VerticalStackLayout { Spacing = 2, VerticalOptions = LayoutOptions.Center, Children = { courseSub, courseName } });
+        Grid.SetColumn(closeBtn, 1);
+        topHeader.Children.Add(closeBtn);
+
+        var topRule = new Border { HeightRequest = 1, StrokeThickness = 0, Opacity = 0.5 };
+        topRule.SetDynamicResource(Border.BackgroundColorProperty, "Outline");
+
+        var titleLabel = new Label
+        {
+            Text = item.Title,
+            FontFamily = "Georgia",
+            FontSize = phone ? 27 : 33,
+            FontAttributes = FontAttributes.Bold,
+            LineBreakMode = LineBreakMode.WordWrap
+        };
+        titleLabel.SetDynamicResource(Label.TextColorProperty, "Text");
+
+        var statusText = bucket == "missing" ? "Missing" : complete ? "Completed" : (item.State ?? "Assigned").Replace('_', ' ');
+        var statusChipLabel = new Label
+        {
+            Text = statusText.ToUpperInvariant(),
+            FontSize = 11.5,
+            FontAttributes = FontAttributes.Bold,
+            CharacterSpacing = 1.0,
+            VerticalTextAlignment = TextAlignment.Center
+        };
+        statusChipLabel.SetDynamicResource(Label.TextColorProperty, bucket == "missing" ? "Danger" : complete ? "Muted" : "Accent");
+        var statusChip = new Border
+        {
+            HeightRequest = 28,
+            Padding = new Thickness(11, 0),
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(14) },
+            HorizontalOptions = LayoutOptions.Start,
+            Content = statusChipLabel
+        };
+        statusChip.SetDynamicResource(Border.BackgroundColorProperty, "AccentSoft");
+
+        var dueLabel = Ui.Label($"Due {Ui.DateTimeLabel(item.DueAt)}");
+        dueLabel.FontSize = phone ? 16 : 18;
+        dueLabel.FontAttributes = FontAttributes.Bold;
+
+        var metaCard = Ui.Card(statusChip, dueLabel);
+        metaCard.Padding = new Thickness(18, 16);
+
+        var instructionsText = Ui.AssignmentInstructions(string.IsNullOrWhiteSpace(item.Description)
+            ? "No instructions were provided for this assignment."
+            : item.Description);
+        instructionsText.FontSize = phone ? 16.5 : 17.5;
+        instructionsText.LineHeight = 1.38;
+
+        var instructionsCard = Ui.Card(Ui.Eyebrow("Instructions"), instructionsText);
+        instructionsCard.Padding = new Thickness(18, 18);
+
+        var actions = new VerticalStackLayout { Spacing = 10 };
+        if (item.ManualCompletionAllowed)
+        {
+            var toggleBtn = Ui.Action(complete ? "Mark incomplete" : "Mark as done", async (_, _) =>
+            {
+                Ui.HapticClick();
+                try
+                {
+                    await api.SetAssignmentDone(item, !complete);
+                    await navigation.PopModalAsync();
+                    await onChanged();
+                }
+                catch (Exception error) { await onError("Assignment", error.Message); }
+            });
+            toggleBtn.HeightRequest = 52;
+            toggleBtn.FontSize = 16;
+            actions.Children.Add(toggleBtn);
+        }
+        else if (Uri.TryCreate(item.CompletionUrl, UriKind.Absolute, out var completionUrl) && completionUrl.Scheme == Uri.UriSchemeHttps)
+        {
+            var doneWeb = Ui.Action("Mark done in Classroom", async (_, _) => await Browser.Default.OpenAsync(completionUrl, BrowserLaunchMode.SystemPreferred));
+            doneWeb.HeightRequest = 52;
+            doneWeb.FontSize = 16;
+            actions.Children.Add(doneWeb);
+        }
+
+        if (Uri.TryCreate(item.Url, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps)
+        {
+            var openBtn = Ui.QuietAction($"Open in {provider}", async (_, _) => await Browser.Default.OpenAsync(url, BrowserLaunchMode.SystemPreferred));
+            openBtn.HeightRequest = 50;
+            openBtn.FontSize = 15.5;
+            openBtn.FontAttributes = FontAttributes.Bold;
+            actions.Children.Add(openBtn);
+        }
+
+        var note = Ui.Detail("Submissions and teacher feedback stay in your learning system.");
+        note.FontSize = 13;
+        note.Margin = new Thickness(2, 2, 2, 0);
+
+        var scrollBody = new VerticalStackLayout
+        {
+            Spacing = 14,
+            Padding = phone ? new Thickness(18, 14, 18, 36) : new Thickness(28, 18, 28, 42),
+            Children = { titleLabel, metaCard, instructionsCard, actions, note }
+        };
+
+        var root = new Grid
+        {
+            RowDefinitions = new RowDefinitionCollection { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star) },
+            RowSpacing = 0
+        };
+        root.Children.Add(topHeader);
+        Grid.SetRow(topRule, 1);
+        root.Children.Add(topRule);
+        var scroller = new ScrollView { Content = scrollBody };
+        Grid.SetRow(scroller, 2);
+        root.Children.Add(scroller);
+
+        page.Content = root;
+        await navigation.PushModalAsync(page);
+    }
+}
+
 public sealed class WorkPage : DataPage
 {
     private string filter = "upcoming";
     private List<Assignment>? savedAssignments;
     private List<PersonalTask>? savedTasks;
     private readonly SegmentedSwitch filterSwitch;
-    private static readonly string[] Buckets = ["missing", "today", "tomorrow", "week", "later", "completed"];
-    private static readonly HashSet<string> Completed = ["TURNED_IN", "RETURNED", "EXCUSED", "MANUALLY_COMPLETED"];
 
     public WorkPage(WickCentralApi api) : base("Work", api, inlineRefresh: true)
     {
@@ -2671,28 +3066,11 @@ public sealed class WorkPage : DataPage
             filterSwitch.HorizontalOptions = LayoutOptions.Fill;
         }
 
-        var addBtn = Ui.IconCircleButton(
-            "plus",
-            "add",
-            () => OpenTaskEditor(null),
-            "Add task",
-            size: phone ? 32 : 36,
-            tintKey: "Accent");
+        var addBtn = Ui.ActionPill("Add", "plus", "add", () => OpenTaskEditor(null), compact: false);
+        addBtn.HeightRequest = phone ? 36 : 38;
+        addBtn.StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(18) };
 
         SetPinnedHeader("Work", "Your work", trailing: addBtn, showRefresh: true, extraRows: filterSwitch);
-    }
-
-    private static string Bucket(Assignment item)
-    {
-        if (Completed.Contains(item.State ?? "")) return "completed";
-        if (item.Late) return "missing";
-        if (!DateTimeOffset.TryParse(item.DueAt, out var due)) return "later";
-        var date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(due, TimeZoneInfo.FindSystemTimeZoneById("America/New_York")).DateTime);
-        var today = SchoolClock.Today();
-        if (date < today) return "missing";
-        if (date == today) return "today";
-        if (date == today.AddDays(1)) return "tomorrow";
-        return date <= today.AddDays(7) ? "week" : "later";
     }
 
     protected override bool RenderFromCache()
@@ -2723,7 +3101,7 @@ public sealed class WorkPage : DataPage
 
     private void DrawWork(List<Assignment> assignments, List<PersonalTask> tasks, bool animate)
     {
-        var groups = Buckets.ToDictionary(bucket => bucket, bucket => assignments.Where(item => Bucket(item) == bucket).ToList());
+        var groups = AssignmentUi.Buckets.ToDictionary(bucket => bucket, bucket => assignments.Where(item => AssignmentUi.Bucket(item) == bucket).ToList());
         var phone = DeviceInfo.Current.Idiom == DeviceIdiom.Phone;
         Body.Children.Clear();
 
@@ -2787,7 +3165,7 @@ public sealed class WorkPage : DataPage
         var assignmentsColumn = new VerticalStackLayout { Spacing = 7 };
 
         var shown = 0;
-        foreach (var bucket in Buckets)
+        foreach (var bucket in AssignmentUi.Buckets)
         {
             if (filter == "done" && bucket != "completed" || filter == "week" && bucket is "later" or "completed" || filter == "upcoming" && bucket == "completed") continue;
             var items = groups[bucket];
@@ -2801,34 +3179,38 @@ public sealed class WorkPage : DataPage
                 Children = { Ui.Eyebrow(label), Ui.Detail($"· {items.Count}") }
             };
             assignmentsColumn.Children.Add(sectionRow);
-            foreach (var item in items) assignmentsColumn.Children.Add(AssignmentCard(item, bucket));
+            foreach (var item in items)
+                assignmentsColumn.Children.Add(AssignmentUi.Card(item, Api, Navigation, () => Reload(showLoading: false), ShowError));
         }
         if (shown == 0) assignmentsColumn.Children.Add(Ui.Empty("Nothing in this view", "Your assignments will show here once synced."));
 
         var taskHeading = new Grid
         {
             ColumnDefinitions = new ColumnDefinitionCollection { new(GridLength.Star), new(GridLength.Auto) },
-            Margin = new Thickness(2, 10, 0, 2)
+            Margin = new Thickness(2, 12, 0, 4)
         };
         var remindersTitle = Ui.Eyebrow("Reminders");
         remindersTitle.VerticalTextAlignment = TextAlignment.Center;
         taskHeading.Children.Add(remindersTitle);
 
-        var addPillText = new Label { Text = "New", FontSize = 11.5, FontAttributes = FontAttributes.Bold, VerticalTextAlignment = TextAlignment.Center };
+        var addPillText = new Label { Text = "Add reminder", FontSize = 13.5, FontAttributes = FontAttributes.Bold, VerticalTextAlignment = TextAlignment.Center };
         addPillText.SetDynamicResource(Label.TextColorProperty, "Accent");
         var addPill = new Border
         {
-            HeightRequest = 28,
-            Padding = new Thickness(10, 0),
-            StrokeThickness = 0,
-            StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(14) },
-            Content = new HorizontalStackLayout { Spacing = 4, VerticalOptions = LayoutOptions.Center, Children = { Ui.Symbol("plus", "add", 11, "Accent", bold: true), addPillText } }
+            HeightRequest = 40,
+            Padding = new Thickness(14, 0),
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(20) },
+            AutomationId = "Add reminder",
+            Content = new HorizontalStackLayout { Spacing = 6, VerticalOptions = LayoutOptions.Center, Children = { Ui.Symbol("plus", "add", 14, "Accent", bold: true), addPillText } }
         };
         addPill.SetDynamicResource(Border.BackgroundColorProperty, "AccentSoft");
+        addPill.SetDynamicResource(Border.StrokeProperty, "OutlineBrush");
         addPill.GestureRecognizers.Add(new TapGestureRecognizer
         {
             Command = new Command(async () =>
             {
+                Ui.HapticClick();
                 _ = Ui.AnimateTap(addPill);
                 await OpenTaskEditor(null);
             })
@@ -2841,17 +3223,17 @@ public sealed class WorkPage : DataPage
         foreach (var task in shownTasks)
         {
             var isDone = task.Done;
-            var checkIcon = Ui.Symbol(isDone ? "checkmark.circle.fill" : "circle", "check", 20, isDone ? "Accent" : "Muted", bold: false);
+            var checkIcon = Ui.Symbol(isDone ? "checkmark.circle.fill" : "circle", "check", 22, isDone ? "Accent" : "Muted", bold: false);
             var checkHit = new Border
             {
-                WidthRequest = 32,
-                HeightRequest = 32,
+                WidthRequest = 40,
+                HeightRequest = 40,
                 StrokeThickness = 0,
                 BackgroundColor = Colors.Transparent,
                 Content = checkIcon
             };
             var titleLbl = Ui.Label(task.Title);
-            titleLbl.FontSize = 14;
+            titleLbl.FontSize = 14.5;
             titleLbl.FontAttributes = FontAttributes.Bold;
             titleLbl.Opacity = isDone ? 0.55 : 1;
             if (isDone) titleLbl.TextDecorations = TextDecorations.Strikethrough;
@@ -2860,6 +3242,7 @@ public sealed class WorkPage : DataPage
             {
                 Command = new Command(async () =>
                 {
+                    Ui.HapticClick();
                     _ = Ui.AnimateTap(checkHit);
                     var nextDone = !isDone;
                     try
@@ -2879,17 +3262,17 @@ public sealed class WorkPage : DataPage
                 taskText.Children.Add(dueLbl);
             }
 
-            var editBtn = Ui.IconCircleButton("pencil", "edit", () => OpenTaskEditor(task), "Edit task", size: 28, tintKey: "Muted");
+            var editBtn = Ui.IconCircleButton("pencil", "edit", () => OpenTaskEditor(task), "Edit task", size: 34, tintKey: "Muted");
             var deleteBtn = Ui.IconCircleButton("trash", "trash", async () =>
             {
                 if (!await ConfirmDelete(task.Title)) return;
                 try { await Api.DeleteTask(task.Id); await Reload(showLoading: false); }
                 catch (Exception error) { await ShowError("Task", error.Message); }
-            }, "Delete task", size: 28, tintKey: "Danger");
+            }, "Delete task", size: 34, tintKey: "Danger");
 
             var row = new Grid
             {
-                ColumnDefinitions = new ColumnDefinitionCollection { new(32), new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) },
+                ColumnDefinitions = new ColumnDefinitionCollection { new(40), new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) },
                 ColumnSpacing = 8
             };
             row.Children.Add(checkHit);
@@ -2904,130 +3287,16 @@ public sealed class WorkPage : DataPage
             {
                 StrokeThickness = 1,
                 StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(14) },
-                Padding = new Thickness(10, 9),
+                Padding = new Thickness(10, 8),
                 Content = row
             };
             taskCard.SetDynamicResource(Border.BackgroundColorProperty, "Surface");
             taskCard.SetDynamicResource(Border.StrokeProperty, "OutlineBrush");
             tasksColumn.Children.Add(taskCard);
         }
-        if (shownTasks.Count == 0) tasksColumn.Children.Add(Ui.Empty("Nothing on your list", "Tap + to add a quick reminder."));
+        if (shownTasks.Count == 0) tasksColumn.Children.Add(Ui.Empty("Nothing on your list", "Tap Add reminder whenever something comes up."));
         Body.Children.Add(Ui.Columns(assignmentsColumn, tasksColumn));
         if (animate) Ui.AnimateSwap(Body, 0);
-    }
-
-    private Border AssignmentCard(Assignment item, string bucket)
-    {
-        var phone = DeviceInfo.Current.Idiom == DeviceIdiom.Phone;
-        var stripe = new Border
-        {
-            WidthRequest = 3,
-            StrokeThickness = 0,
-            StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(2) },
-            Margin = new Thickness(0, 2)
-        };
-        stripe.SetDynamicResource(Border.BackgroundColorProperty, bucket == "missing" ? "Danger" : bucket == "completed" ? "Muted" : "Accent");
-
-        var title = Ui.Label(item.Title);
-        title.FontSize = phone ? 14 : 15;
-        title.FontAttributes = FontAttributes.Bold;
-        title.MaxLines = 2;
-        title.LineBreakMode = LineBreakMode.TailTruncation;
-
-        var provider = item.Source == "canvas" ? "Canvas" : "Classroom";
-        var meta = Ui.Detail($"{item.CourseName} · {provider}");
-        meta.FontSize = 12;
-        meta.MaxLines = 1;
-        meta.LineBreakMode = LineBreakMode.TailTruncation;
-
-        var dueText = bucket == "missing" ? "Missing" : bucket == "completed" ? "Completed" : Ui.DateTimeLabel(item.DueAt);
-        var dueLabel = new Label
-        {
-            Text = dueText,
-            FontSize = 11.5,
-            FontAttributes = FontAttributes.Bold,
-            MaxLines = 1,
-            LineBreakMode = LineBreakMode.TailTruncation
-        };
-        dueLabel.SetDynamicResource(Label.TextColorProperty, bucket == "missing" ? "Danger" : bucket == "completed" ? "Muted" : "Accent");
-
-        var text = new VerticalStackLayout { Spacing = 2, VerticalOptions = LayoutOptions.Center, Children = { title, meta, dueLabel } };
-
-        var trailing = new HorizontalStackLayout { Spacing = 6, VerticalOptions = LayoutOptions.Center, HorizontalOptions = LayoutOptions.End };
-        if (Uri.TryCreate(item.Url, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps)
-        {
-            var openBtn = Ui.IconCircleButton(
-                "arrow.up.right",
-                "external",
-                () => Browser.Default.OpenAsync(url, BrowserLaunchMode.SystemPreferred),
-                "Open assignment",
-                size: 30,
-                tintKey: "Accent");
-            trailing.Children.Add(openBtn);
-        }
-#if IOS || MACCATALYST
-        trailing.Children.Add(Ui.Symbol("chevron.right", "info", 12, "Muted", bold: true));
-#else
-        var chev = Ui.Detail("›");
-        chev.FontSize = 20;
-        chev.VerticalTextAlignment = TextAlignment.Center;
-        trailing.Children.Add(chev);
-#endif
-
-        var grid = new Grid
-        {
-            ColumnDefinitions = new ColumnDefinitionCollection { new(3), new(GridLength.Star), new(GridLength.Auto) },
-            ColumnSpacing = 10
-        };
-        grid.Children.Add(stripe);
-        Grid.SetColumn(text, 1);
-        grid.Children.Add(text);
-        Grid.SetColumn(trailing, 2);
-        grid.Children.Add(trailing);
-
-        var card = new Border
-        {
-            StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(15) },
-            Padding = phone ? new Thickness(12, 10) : new Thickness(15, 13),
-            Content = grid
-        };
-        card.SetDynamicResource(Border.BackgroundColorProperty, "Surface");
-        card.SetDynamicResource(Border.StrokeProperty, "OutlineBrush");
-        card.GestureRecognizers.Add(new TapGestureRecognizer
-        {
-            Command = new Command(async () =>
-            {
-                _ = Ui.AnimateTap(card);
-                await OpenAssignment(item);
-            })
-        });
-        return card;
-    }
-
-    private async Task OpenAssignment(Assignment item)
-    {
-        var page = new ContentPage { Title = "Assignment", Padding = new Thickness(22, 28), Content = new ScrollView() };
-        page.SetDynamicResource(BackgroundColorProperty, "Page");
-        var content = new VerticalStackLayout { Spacing = 12 };
-        ((ScrollView)page.Content).Content = content;
-        content.Children.Add(Ui.PageHeader(item.Title, $"{item.CourseName} · {Ui.DateTimeLabel(item.DueAt)}"));
-        content.Children.Add(Ui.Card(Ui.Eyebrow("Instructions"), Ui.AssignmentInstructions(string.IsNullOrWhiteSpace(item.Description) ? "No instructions were provided for this assignment." : item.Description)));
-        content.Children.Add(Ui.Card(Ui.Eyebrow("Your work"), Ui.Label((item.State ?? "Assigned").Replace('_', ' ')), Ui.Detail($"Due: {Ui.DateTimeLabel(item.DueAt)}")));
-        if (Uri.TryCreate(item.Url, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps)
-            content.Children.Add(Ui.Action("Open in learning system", async (_, _) => await Browser.Default.OpenAsync(url, BrowserLaunchMode.SystemPreferred)));
-        var complete = Completed.Contains(item.State ?? "");
-        if (item.ManualCompletionAllowed)
-            content.Children.Add(Ui.QuietAction(complete ? "Mark incomplete" : "Mark complete", async (_, _) =>
-            {
-                try { await Api.SetAssignmentDone(item, !complete); await Navigation.PopModalAsync(); await Reload(); }
-                catch (Exception error) { await ShowError("Assignment", error.Message); }
-            }));
-        else if (Uri.TryCreate(item.CompletionUrl, UriKind.Absolute, out var completionUrl) && completionUrl.Scheme == Uri.UriSchemeHttps)
-            content.Children.Add(Ui.QuietAction("Mark done in Classroom", async (_, _) => await Browser.Default.OpenAsync(completionUrl, BrowserLaunchMode.SystemPreferred)));
-        content.Children.Add(Ui.Detail("Submissions and teacher feedback stay in your learning system."));
-        content.Children.Add(Ui.QuietAction("Close", async (_, _) => await Navigation.PopModalAsync()));
-        await Navigation.PushModalAsync(page);
     }
 
     private async Task OpenTaskEditor(PersonalTask? task)
@@ -3451,6 +3720,8 @@ public sealed class LunchPage : DataPage
     private readonly Dictionary<DateOnly, List<Announcement>> noticesByDate = new();
     private VerticalStackLayout? noticesContent;
     private readonly SchedulePinnedBar pinnedBar;
+    private readonly Grid menuHost = new();
+    private View? activeMenuView;
 
     public LunchPage(WickCentralApi api) : base("Lunch", api, inlineRefresh: true)
     {
@@ -3746,7 +4017,7 @@ public sealed class LunchPage : DataPage
     private void DrawMenus(IReadOnlyList<LunchMenu> lunch, IReadOnlyList<Announcement> notices, IReadOnlyList<DateOnly> visibleDates, DateOnly start, int? animateDirection)
     {
         pinnedBar.Update(date, view);
-        Body.Children.Clear();
+        var container = new VerticalStackLayout { Spacing = Body.Spacing };
 
         if (view != "day")
         {
@@ -3797,7 +4068,7 @@ public sealed class LunchPage : DataPage
                 card.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () => { date = on; if (view == "week") view = "day"; await ShowSelection(); }) });
                 cards.Add(card);
             }
-            Body.Children.Add(view == "week" ? Ui.WeekBoard(cards) : Ui.CalendarWithDetail(Ui.MonthBoard(cards), MonthMenuDetail(lunch)));
+            container.Children.Add(view == "week" ? Ui.WeekBoard(cards) : Ui.CalendarWithDetail(Ui.MonthBoard(cards), MonthMenuDetail(lunch)));
         }
         else
         {
@@ -3806,20 +4077,36 @@ public sealed class LunchPage : DataPage
                 DiningHallCard("North", lunch.FirstOrDefault(item => item.Date == date.ToString("yyyy-MM-dd") && item.School == "north")),
                 DiningHallCard("South Campus", lunch.FirstOrDefault(item => item.Date == date.ToString("yyyy-MM-dd") && item.School == "south"))
             };
-            Body.Children.Add(Ui.CardGrid(dailyCards));
+            container.Children.Add(Ui.CardGrid(dailyCards));
         }
 
         noticesContent = new VerticalStackLayout { Spacing = 7 };
         FillNotices(noticesContent, notices);
-        Body.Children.Add(noticesContent);
+        container.Children.Add(noticesContent);
 
         var disclaimer = Ui.Detail("Menus can change. Confirm allergens directly with each dining team.");
         disclaimer.FontSize = 11;
         disclaimer.Opacity = 0.7;
         disclaimer.Margin = new Thickness(4, 2, 4, 0);
-        Body.Children.Add(disclaimer);
+        container.Children.Add(disclaimer);
 
-        if (animateDirection is { } dir) Ui.AnimateSwap(Body, dir);
+        if (!Body.Children.Contains(menuHost))
+        {
+            Body.Children.Clear();
+            Body.Children.Add(menuHost);
+        }
+        var previous = activeMenuView;
+        activeMenuView = container;
+        menuHost.Children.Add(container);
+        if (animateDirection is { } dir && previous is not null)
+        {
+            Ui.AnimateCrossSlide(previous, container, dir, () => menuHost.Children.Remove(previous));
+        }
+        else
+        {
+            if (previous is not null) menuHost.Children.Remove(previous);
+            if (animateDirection is { } d) Ui.AnimateSwap(container, d);
+        }
     }
 
     private static void FillNotices(VerticalStackLayout content, IReadOnlyList<Announcement> notices)
@@ -3932,30 +4219,103 @@ public sealed class SettingsPage(WickCentralApi api, NativeNotifications notific
             Ui.Detail("A little personality for your school day."),
             Choices(new[] { (ColorTheme.Evergreen, "Evergreen"), (ColorTheme.RoseSage, "Rose & Sage"), (ColorTheme.DuskGold, "Dusk & Gold") }, () => Theme.Palette, Theme.SetColor)));
 
-        appearanceColumn.Children.Add(Ui.Heading("Schedule labels"));
-        appearanceColumn.Children.Add(Ui.Detail("Name each block and add a room. Your choices appear across the schedule."));
-        foreach (var letter in "ABCDEFG")
+        var scheduleHead = new Grid
         {
-            var block = letter.ToString();
-            var name = Ui.Input($"Block {block} name");
-            name.Text = schedule.BlockNames?.GetValueOrDefault(block);
-            var room = Ui.Input("Room");
-            room.Text = schedule.Rooms?.GetValueOrDefault(block);
-            var save = Ui.ActionPill("Save block", "checkmark", "check", async () =>
+            ColumnDefinitions = new ColumnDefinitionCollection { new(GridLength.Star), new(GridLength.Auto) },
+            Margin = new Thickness(0, 4, 0, 2)
+        };
+        scheduleHead.Children.Add(Ui.Heading("Schedule labels"));
+        var editAllBtn = Ui.ActionPill("Edit all", "pencil", "edit", () => OpenAllBlocksEditor(schedule), compact: true);
+        editAllBtn.VerticalOptions = LayoutOptions.Center;
+        Grid.SetColumn(editAllBtn, 1);
+        scheduleHead.Children.Add(editAllBtn);
+        appearanceColumn.Children.Add(scheduleHead);
+
+        var blocksStack = new VerticalStackLayout { Spacing = 0 };
+        var letters = "ABCDEFG";
+        for (var idx = 0; idx < letters.Length; idx++)
+        {
+            var block = letters[idx].ToString();
+            if (idx > 0)
             {
-                try
+                var sep = new Border { HeightRequest = 1, StrokeThickness = 0, Opacity = 0.38, Margin = new Thickness(44, 0, 0, 0) };
+                sep.SetDynamicResource(Border.BackgroundColorProperty, "Outline");
+                blocksStack.Children.Add(sep);
+            }
+            var currentName = schedule.BlockNames?.GetValueOrDefault(block);
+            var currentRoom = schedule.Rooms?.GetValueOrDefault(block);
+
+            var badgeLabel = new Label
+            {
+                Text = block,
+                FontSize = 14,
+                FontAttributes = FontAttributes.Bold,
+                HorizontalTextAlignment = TextAlignment.Center,
+                VerticalTextAlignment = TextAlignment.Center
+            };
+            badgeLabel.SetDynamicResource(Label.TextColorProperty, "Accent");
+            var badge = new Border
+            {
+                WidthRequest = 34,
+                HeightRequest = 34,
+                StrokeThickness = 0,
+                StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(10) },
+                VerticalOptions = LayoutOptions.Center,
+                Content = badgeLabel
+            };
+            badge.SetDynamicResource(Border.BackgroundColorProperty, "AccentSoft");
+
+            var nameLbl = Ui.Label(string.IsNullOrWhiteSpace(currentName) ? $"Block {block}" : currentName);
+            nameLbl.FontSize = 14.5;
+            nameLbl.FontAttributes = FontAttributes.Bold;
+            if (string.IsNullOrWhiteSpace(currentName)) nameLbl.Opacity = 0.65;
+            nameLbl.LineBreakMode = LineBreakMode.TailTruncation;
+            nameLbl.MaxLines = 1;
+
+            var subText = !string.IsNullOrWhiteSpace(currentRoom)
+                ? (currentRoom.StartsWith("Lab", StringComparison.OrdinalIgnoreCase) ? currentRoom : $"Room {currentRoom}")
+                : (string.IsNullOrWhiteSpace(currentName) ? "Tap to set class & room" : "Tap to add room");
+            var roomLbl = Ui.Detail(subText);
+            roomLbl.FontSize = 12;
+            roomLbl.LineBreakMode = LineBreakMode.TailTruncation;
+            roomLbl.MaxLines = 1;
+
+            var rowGrid = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitionCollection { new(34), new(GridLength.Star), new(GridLength.Auto) },
+                ColumnSpacing = 11,
+                Padding = new Thickness(2, 9)
+            };
+            rowGrid.Children.Add(badge);
+            var info = new VerticalStackLayout { Spacing = 1, VerticalOptions = LayoutOptions.Center, Children = { nameLbl, roomLbl } };
+            Grid.SetColumn(info, 1);
+            rowGrid.Children.Add(info);
+            var chev = Ui.Symbol("chevron.right", "info", 12, "Muted", bold: true);
+            Grid.SetColumn(chev, 2);
+            rowGrid.Children.Add(chev);
+
+            var rowHit = new Border { StrokeThickness = 0, BackgroundColor = Colors.Transparent, Content = rowGrid };
+            rowHit.GestureRecognizers.Add(new TapGestureRecognizer
+            {
+                Command = new Command(async () =>
                 {
-                    var names = new Dictionary<string, string>(schedule.BlockNames ?? []);
-                    var rooms = new Dictionary<string, string>(schedule.Rooms ?? []);
-                    names[block] = name.Text?.Trim() ?? "";
-                    rooms[block] = room.Text?.Trim() ?? "";
-                    schedule = await Api.UpdateScheduleSettings(new { blockNames = names, rooms });
-                    await Reload(showLoading: false);
-                }
-                catch (Exception error) { await ShowError("Schedule labels", error.Message); }
+                    _ = Ui.AnimateTap(rowHit);
+                    await OpenBlockEditor(block, schedule);
+                })
             });
-            appearanceColumn.Children.Add(Ui.Card(Ui.Eyebrow($"Block {block}"), name, room, save));
+            blocksStack.Children.Add(rowHit);
         }
+        var blocksCard = new Border
+        {
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(16) },
+            Padding = new Thickness(12, 4),
+            Margin = new Thickness(0, 0, 0, 4),
+            Content = blocksStack
+        };
+        blocksCard.SetDynamicResource(Border.BackgroundColorProperty, "Surface");
+        blocksCard.SetDynamicResource(Border.StrokeProperty, "OutlineBrush");
+        appearanceColumn.Children.Add(blocksCard);
         accountColumn.Children.Add(Ui.Heading("Account"));
         accountColumn.Children.Add(Ui.Card(Ui.Eyebrow("Connected account"), Ui.Label(profile.Name), Ui.Detail(profile.Email), Ui.Detail($"Classroom sync: {profile.BridgeState}")));
         if (!string.IsNullOrWhiteSpace(profile.SyncError)) accountColumn.Children.Add(Ui.Card(Ui.Label(profile.SyncError)));
@@ -4062,6 +4422,205 @@ public sealed class SettingsPage(WickCentralApi api, NativeNotifications notific
                 button.FontAttributes = active ? FontAttributes.Bold : FontAttributes.None;
             }
         }
+    }
+
+    private async Task OpenBlockEditor(string block, ScheduleSettings schedule)
+    {
+        var page = new ContentPage { Title = $"Block {block}" };
+        page.SetDynamicResource(ContentPage.BackgroundColorProperty, "Page");
+#if IOS
+        page.SafeAreaEdges = Microsoft.Maui.SafeAreaEdges.All;
+#endif
+        var nameInput = Ui.Input("Class name (e.g. Hon Biology or Free)");
+        nameInput.Text = schedule.BlockNames?.GetValueOrDefault(block);
+        nameInput.ClearButtonVisibility = ClearButtonVisibility.WhileEditing;
+
+        var roomInput = Ui.Input("Room (e.g. B-54 or Lab S-12)");
+        roomInput.Text = schedule.Rooms?.GetValueOrDefault(block);
+        roomInput.ClearButtonVisibility = ClearButtonVisibility.WhileEditing;
+
+        var closeBtn = Ui.IconCircleButton("xmark", "info", () => Navigation.PopModalAsync(), "Close", size: 36, tintKey: "Text");
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitionCollection { new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 12 };
+        var title = new Label { Text = $"Edit Block {block}", FontFamily = "Georgia", FontSize = 26, FontAttributes = FontAttributes.Bold, VerticalTextAlignment = TextAlignment.Center };
+        title.SetDynamicResource(Label.TextColorProperty, "Text");
+        header.Children.Add(title);
+        Grid.SetColumn(closeBtn, 1);
+        header.Children.Add(closeBtn);
+
+        var save = Ui.Action("Save block", async (_, _) =>
+        {
+            Ui.HapticClick();
+            try
+            {
+                var names = new Dictionary<string, string>(schedule.BlockNames ?? []);
+                var rooms = new Dictionary<string, string>(schedule.Rooms ?? []);
+                names[block] = nameInput.Text?.Trim() ?? "";
+                rooms[block] = roomInput.Text?.Trim() ?? "";
+                savedSchedule = await Api.UpdateScheduleSettings(new { blockNames = names, rooms });
+                await Navigation.PopModalAsync();
+                if (savedProfile is not null && savedPreferences is not null)
+                    DrawSettings(savedProfile, savedPreferences, savedSchedule);
+            }
+            catch (Exception error) { await ShowError("Schedule labels", error.Message); }
+        });
+        save.HeightRequest = 50;
+
+        var clear = Ui.QuietAction("Clear block", async (_, _) =>
+        {
+            Ui.HapticClick();
+            try
+            {
+                var names = new Dictionary<string, string>(schedule.BlockNames ?? []);
+                var rooms = new Dictionary<string, string>(schedule.Rooms ?? []);
+                names[block] = "";
+                rooms[block] = "";
+                savedSchedule = await Api.UpdateScheduleSettings(new { blockNames = names, rooms });
+                await Navigation.PopModalAsync();
+                if (savedProfile is not null && savedPreferences is not null)
+                    DrawSettings(savedProfile, savedPreferences, savedSchedule);
+            }
+            catch (Exception error) { await ShowError("Schedule labels", error.Message); }
+        });
+        clear.HeightRequest = 46;
+
+        page.Content = new ScrollView
+        {
+            Content = new VerticalStackLayout
+            {
+                Spacing = 14,
+                Padding = new Thickness(20, 18, 20, 32),
+                Children =
+                {
+                    header,
+                    Ui.Detail("Leave blank to use your imported Canvas or Classroom course name."),
+                    Ui.Card(Ui.Eyebrow("Class name"), nameInput, Ui.Eyebrow("Room"), roomInput),
+                    save,
+                    clear
+                }
+            }
+        };
+        await Navigation.PushModalAsync(page);
+    }
+
+    private async Task OpenAllBlocksEditor(ScheduleSettings schedule)
+    {
+        var page = new ContentPage { Title = "Edit schedule" };
+        page.SetDynamicResource(ContentPage.BackgroundColorProperty, "Page");
+#if IOS
+        page.SafeAreaEdges = Microsoft.Maui.SafeAreaEdges.All;
+#endif
+        var closeBtn = Ui.IconCircleButton("xmark", "info", () => Navigation.PopModalAsync(), "Close", size: 36, tintKey: "Text");
+        var topBar = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitionCollection { new(GridLength.Star), new(GridLength.Auto) },
+            ColumnSpacing = 12,
+            Padding = new Thickness(18, 14, 18, 12)
+        };
+        var title = new Label { Text = "Edit all blocks", FontFamily = "Georgia", FontSize = 24, FontAttributes = FontAttributes.Bold, VerticalTextAlignment = TextAlignment.Center };
+        title.SetDynamicResource(Label.TextColorProperty, "Text");
+        topBar.Children.Add(title);
+        Grid.SetColumn(closeBtn, 1);
+        topBar.Children.Add(closeBtn);
+
+        var topRule = new Border { HeightRequest = 1, StrokeThickness = 0, Opacity = 0.5 };
+        topRule.SetDynamicResource(Border.BackgroundColorProperty, "Outline");
+
+        var entries = new Dictionary<string, (Entry Name, Entry Room)>();
+        var list = new VerticalStackLayout { Spacing = 10, Padding = new Thickness(18, 14, 18, 24) };
+        foreach (var letter in "ABCDEFG")
+        {
+            var block = letter.ToString();
+            var name = Ui.Input($"Block {block} class");
+            name.Text = schedule.BlockNames?.GetValueOrDefault(block);
+            name.ClearButtonVisibility = ClearButtonVisibility.WhileEditing;
+
+            var room = Ui.Input("Room");
+            room.Text = schedule.Rooms?.GetValueOrDefault(block);
+            room.WidthRequest = 104;
+
+            entries[block] = (name, room);
+
+            var badgeLbl = new Label { Text = block, FontSize = 14, FontAttributes = FontAttributes.Bold, HorizontalTextAlignment = TextAlignment.Center, VerticalTextAlignment = TextAlignment.Center };
+            badgeLbl.SetDynamicResource(Label.TextColorProperty, "Accent");
+            var badge = new Border
+            {
+                WidthRequest = 34,
+                HeightRequest = 34,
+                StrokeThickness = 0,
+                StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(10) },
+                VerticalOptions = LayoutOptions.Center,
+                Content = badgeLbl
+            };
+            badge.SetDynamicResource(Border.BackgroundColorProperty, "AccentSoft");
+
+            var row = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitionCollection { new(34), new(GridLength.Star), new(104) },
+                ColumnSpacing = 8
+            };
+            row.Children.Add(badge);
+            Grid.SetColumn(name, 1);
+            row.Children.Add(name);
+            Grid.SetColumn(room, 2);
+            row.Children.Add(room);
+
+            var card = new Border
+            {
+                StrokeThickness = 1,
+                StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(14) },
+                Padding = new Thickness(10, 8),
+                Content = row
+            };
+            card.SetDynamicResource(Border.BackgroundColorProperty, "Surface");
+            card.SetDynamicResource(Border.StrokeProperty, "OutlineBrush");
+            list.Children.Add(card);
+        }
+
+        var saveAll = Ui.Action("Save all blocks", async (_, _) =>
+        {
+            Ui.HapticClick();
+            try
+            {
+                var names = new Dictionary<string, string>(schedule.BlockNames ?? []);
+                var rooms = new Dictionary<string, string>(schedule.Rooms ?? []);
+                foreach (var (block, pair) in entries)
+                {
+                    names[block] = pair.Name.Text?.Trim() ?? "";
+                    rooms[block] = pair.Room.Text?.Trim() ?? "";
+                }
+                savedSchedule = await Api.UpdateScheduleSettings(new { blockNames = names, rooms });
+                await Navigation.PopModalAsync();
+                if (savedProfile is not null && savedPreferences is not null)
+                    DrawSettings(savedProfile, savedPreferences, savedSchedule);
+            }
+            catch (Exception error) { await ShowError("Schedule labels", error.Message); }
+        });
+        saveAll.HeightRequest = 50;
+
+        var footer = new Border
+        {
+            StrokeThickness = 0,
+            Padding = new Thickness(18, 10, 18, 18),
+            Content = saveAll
+        };
+        footer.SetDynamicResource(Border.BackgroundColorProperty, "Page");
+
+        var root = new Grid
+        {
+            RowDefinitions = new RowDefinitionCollection { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) },
+            RowSpacing = 0
+        };
+        root.Children.Add(topBar);
+        Grid.SetRow(topRule, 1);
+        root.Children.Add(topRule);
+        var scroller = new ScrollView { Content = list };
+        Grid.SetRow(scroller, 2);
+        root.Children.Add(scroller);
+        Grid.SetRow(footer, 3);
+        root.Children.Add(footer);
+
+        page.Content = root;
+        await Navigation.PushModalAsync(page);
     }
 }
 
