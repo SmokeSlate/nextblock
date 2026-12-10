@@ -18,7 +18,10 @@ public static class MauiProgram
         builder.UseLocalNotification();
 #endif
         builder.Services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(20) });
-        builder.Services.AddSingleton<WickCentralApi>();
+        builder.Services.AddSingleton(provider => new WickCentralApi(provider.GetRequiredService<HttpClient>())
+        {
+            CacheDirectory = FileSystem.CacheDirectory
+        });
         builder.Services.AddSingleton<NativeOAuth>();
         builder.Services.AddSingleton<NativeNotifications>();
         builder.Services.AddSingleton<NativeUpdater>();

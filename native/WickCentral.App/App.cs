@@ -43,24 +43,42 @@ public sealed class App : Application
                 var expiry = await secrets.GetAsync("wickcentral.oauthExpiresAt");
                 var seconds = long.TryParse(expiry, out var unix) ? (int)Math.Clamp(unix - DateTimeOffset.UtcNow.ToUnixTimeSeconds(), 0, 900) : 0;
                 api.SetOAuthTokens(new OAuthTokens(access, refresh, seconds, "Bearer"));
-                try { await api.Profile(); MainThread.BeginInvokeOnMainThread(ShowHome); return; }
-                catch (HttpRequestException) { MainThread.BeginInvokeOnMainThread(ShowHome); return; }
-                catch (TaskCanceledException) { MainThread.BeginInvokeOnMainThread(ShowHome); return; }
-                catch { ClearOAuthStorage(); api.ClearTokens(); }
+                api.HydrateDiskCache();
+                MainThread.BeginInvokeOnMainThread(ShowHome);
+                try { await api.Profile(); api.PrefetchAll(); return; }
+                catch (HttpRequestException) { return; }
+                catch (TaskCanceledException) { return; }
+                catch (WickCentralApiException error) when (error.StatusCode != 401) { return; }
+                catch
+                {
+                    ClearOAuthStorage();
+                    api.ClearTokens();
+                    MainThread.BeginInvokeOnMainThread(() =>
+                    {
+                        connected = false;
+                        if (window is not null) window.Page = new NavigationPage(new ConnectPage(api, oauth, secrets, ShowHome));
+                    });
+                    return;
+                }
             }
             var token = await secrets.GetAsync("wickcentral.apiToken");
             if (string.IsNullOrWhiteSpace(token)) return;
             api.Token = token;
-            try { await api.Profile(); }
+            api.HydrateDiskCache();
+            MainThread.BeginInvokeOnMainThread(ShowHome);
+            try { await api.Profile(); api.PrefetchAll(); }
             catch (WickCentralApiException error) when (error.StatusCode == 401)
             {
                 api.ClearTokens();
                 secrets.Remove("wickcentral.apiToken");
-                return;
+                MainThread.BeginInvokeOnMainThread(() =>
+                {
+                    connected = false;
+                    if (window is not null) window.Page = new NavigationPage(new ConnectPage(api, oauth, secrets, ShowHome));
+                });
             }
             catch (HttpRequestException) { }
             catch (TaskCanceledException) { }
-            MainThread.BeginInvokeOnMainThread(ShowHome);
         }
         catch
         {
@@ -121,7 +139,11 @@ public sealed class App : Application
             await MainThread.InvokeOnMainThreadAsync(async () =>
             {
                 if (window?.Page is null) return;
+#if NET10_0_OR_GREATER
+                var install = await window.Page.DisplayAlertAsync("WickCentral update", $"Version {release.Version} is ready.\n\n{release.Notes}", "View update", "Later");
+#else
                 var install = await window.Page.DisplayAlert("WickCentral update", $"Version {release.Version} is ready.\n\n{release.Notes}", "View update", "Later");
+#endif
                 if (install) await window.Page.Navigation.PushModalAsync(new UpdatePage(updater, release));
             });
         }

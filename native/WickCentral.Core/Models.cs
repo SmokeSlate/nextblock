@@ -23,7 +23,8 @@ public sealed record ScheduleSlot(
     [property: JsonPropertyName("end")] string End,
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("block")] string? Block,
-    [property: JsonPropertyName("containsLunch")] bool ContainsLunch = false);
+    [property: JsonPropertyName("containsLunch")] bool ContainsLunch = false,
+    [property: JsonPropertyName("transition")] string? Transition = null);
 
 public sealed record Course(
     [property: JsonPropertyName("id")] string Id,

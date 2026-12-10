@@ -85,6 +85,24 @@ internal static class Theme
         r["Danger"] = Color.FromArgb(dark ? "#F2A9A1" : "#BB4C43");
         r["Input"] = Color.FromArgb(dark ? palette.SurfaceAlt : "#FFFFFF");
         r["Tab"] = Color.FromArgb(dark ? palette.Page : "#FFFFFF");
+        r["SegmentTrack"] = Color.FromArgb((Palette, dark) switch
+        {
+            (ColorTheme.RoseSage, false) => "#EAE0E3",
+            (ColorTheme.RoseSage, true) => "#1B3530",
+            (ColorTheme.DuskGold, false) => "#E8E8F0",
+            (ColorTheme.DuskGold, true) => "#2C2D40",
+            (_, false) => "#E8EBE5",
+            _ => "#1B2723"
+        });
+        r["SegmentThumb"] = Color.FromArgb((Palette, dark) switch
+        {
+            (ColorTheme.RoseSage, false) => "#FFFFFF",
+            (ColorTheme.RoseSage, true) => "#304F47",
+            (ColorTheme.DuskGold, false) => "#FFFFFF",
+            (ColorTheme.DuskGold, true) => "#42445E",
+            (_, false) => "#FFFFFF",
+            _ => "#2E4037"
+        });
         var iconVariant = $"{Palette.ToString().ToLowerInvariant()}_{(dark ? "dark" : "light")}";
         foreach (var kind in new[] { "advisory", "assembly", "free", "other", "lunch" })
             r[$"PeriodIcon_{kind}"] = ImageSource.FromFile($"period_{kind}_{iconVariant}.png");
