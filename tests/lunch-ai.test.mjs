@@ -58,4 +58,14 @@ test('an unusable model response is rejected and raw menu text remains available
 test('daily lunch summaries stay short and show how many items were omitted',()=>{
  assert.equal(lunchSummary(['🍗 Chicken','🥗 Salad','🍚 Rice','🍎 Fruit'],{maxItems:2,maxLength:40}),'🍗 Chicken, 🥗 Salad +2 more');
  assert.ok(lunchSummary(['🍗 A very long chicken entree','🥗 An equally long salad','🍚 Rice'],{maxItems:2,maxLength:30}).length<=30);
+ const boundary=lunchSummary([
+  '🍲 Soup of the Day',
+  '🍝 PROTEIN BOWLS: Char Siu Pork, Jasmine Rice, Bok Choy, Snap Peas, Spring Roll, Bao Bun',
+  '🥪 Build Your Own Salad: Assorted Greens, Tomatoes, Cucumbers',
+  '🌮 Seasonal Fruit, Yogurt, Granola',
+  '🍗 Pasta with Marinara'
+ ]);
+ assert.ok(boundary.isWellFormed(),'lunch summary must not split a UTF-16 surrogate pair');
+ assert.ok(boundary.length<=120);
+ assert.ok(!/\\ud[89a-f][0-9a-f]{2}/i.test(JSON.stringify(boundary)));
 });

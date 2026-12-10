@@ -29,10 +29,22 @@ export function cleanMenuText(value){
  if(letters&&(letters===letters.toLowerCase()||letters===letters.toUpperCase()))text=text.toLowerCase().replace(/(^|[\s/(-])\p{L}/gu,match=>match.toUpperCase());
  return text.replace(/\bBbq\b/g,'BBQ').replace(/\bBlt\b/g,'BLT').replace(/\bPb&j\b/gi,'PB&J');
 }
+const graphemeSegmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'});
+export function clipText(value,maxLength){
+ const text=String(value||'').toWellFormed();
+ if(text.length<=maxLength)return text;
+ const limit=Math.max(1,maxLength);
+ let out='';
+ for(const {segment} of graphemeSegmenter.segment(text)){
+  if(out.length+segment.length>limit)break;
+  out+=segment;
+ }
+ return out;
+}
 export function lunchSummary(items,{maxItems=3,maxLength=120}={}){
- const list=(Array.isArray(items)?items:[]).map(item=>String(item||'').replace(/\s+/g,' ').trim()).filter(Boolean),shown=list.slice(0,maxItems).join(', '),remaining=Math.max(0,list.length-maxItems),suffix=remaining?` +${remaining} more`:'';
+ const list=(Array.isArray(items)?items:[]).map(item=>String(item||'').toWellFormed().replace(/\s+/g,' ').trim()).filter(Boolean),shown=list.slice(0,maxItems).join(', '),remaining=Math.max(0,list.length-maxItems),suffix=remaining?` +${remaining} more`:'';
  if(!shown)return'';if(shown.length+suffix.length<=maxLength)return shown+suffix;
- return shown.slice(0,Math.max(1,maxLength-suffix.length-1)).trimEnd()+'…'+suffix;
+ return clipText(shown,Math.max(1,maxLength-suffix.length-1)).trimEnd()+'…'+suffix;
 }
 function validateOutput(group,uniqueItems,value){
  const proposed=typeof value?.codes==='string'?[...value.codes.trim().toUpperCase()]:[];

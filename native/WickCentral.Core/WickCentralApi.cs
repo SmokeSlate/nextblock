@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -70,15 +71,95 @@ public sealed class WickCentralApi(HttpClient http)
         using var response = await http.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
-            var payload = await response.Content.ReadAsStringAsync(cancellationToken);
+            var errorPayload = SanitizeJsonSurrogates(await response.Content.ReadAsStringAsync(cancellationToken));
             string? message = null;
-            try { message = JsonDocument.Parse(payload).RootElement.GetProperty("error").GetString(); }
+            try { message = JsonDocument.Parse(errorPayload).RootElement.GetProperty("error").GetString(); }
             catch (JsonException) { }
             catch (KeyNotFoundException) { }
             throw new WickCentralApiException((int)response.StatusCode, message ?? $"WickCentral returned {(int)response.StatusCode}.");
         }
-        return (await response.Content.ReadFromJsonAsync<T>(Json, cancellationToken))
+        var bodyJson = SanitizeJsonSurrogates(await response.Content.ReadAsStringAsync(cancellationToken));
+        return JsonSerializer.Deserialize<T>(bodyJson, Json)
             ?? throw new InvalidDataException("WickCentral returned an empty response.");
+    }
+
+    public static string SanitizeJsonSurrogates(string json)
+    {
+        if (json.IndexOf("\\u", StringComparison.Ordinal) < 0) return json;
+        StringBuilder? output = null;
+        var copied = 0;
+        var inString = false;
+        for (var i = 0; i < json.Length;)
+        {
+            var ch = json[i];
+            if (!inString)
+            {
+                if (ch == '"') inString = true;
+                i++;
+                continue;
+            }
+            if (ch == '"')
+            {
+                inString = false;
+                i++;
+                continue;
+            }
+            if (ch != '\\')
+            {
+                i++;
+                continue;
+            }
+            if (i + 5 < json.Length && json[i + 1] == 'u' && TryParseHex4(json, i + 2, out var unit))
+            {
+                if (char.IsHighSurrogate((char)unit))
+                {
+                    if (i + 11 < json.Length && json[i + 6] == '\\' && json[i + 7] == 'u' &&
+                        TryParseHex4(json, i + 8, out var low) && char.IsLowSurrogate((char)low))
+                    {
+                        i += 12;
+                        continue;
+                    }
+                    output ??= new StringBuilder(json.Length);
+                    output.Append(json, copied, i - copied);
+                    i += 6;
+                    copied = i;
+                    continue;
+                }
+                if (char.IsLowSurrogate((char)unit))
+                {
+                    output ??= new StringBuilder(json.Length);
+                    output.Append(json, copied, i - copied);
+                    i += 6;
+                    copied = i;
+                    continue;
+                }
+                i += 6;
+                continue;
+            }
+            i += i + 1 < json.Length ? 2 : 1;
+        }
+        if (output is null) return json;
+        output.Append(json, copied, json.Length - copied);
+        return output.ToString();
+    }
+
+    private static bool TryParseHex4(string text, int start, out int value)
+    {
+        value = 0;
+        for (var offset = 0; offset < 4; offset++)
+        {
+            var ch = text[start + offset];
+            var digit = ch switch
+            {
+                >= '0' and <= '9' => ch - '0',
+                >= 'a' and <= 'f' => ch - 'a' + 10,
+                >= 'A' and <= 'F' => ch - 'A' + 10,
+                _ => -1
+            };
+            if (digit < 0) return false;
+            value = (value << 4) | digit;
+        }
+        return true;
     }
 
     public async Task<Profile> Profile(CancellationToken ct = default) => (await Send<Envelope<Profile>>(HttpMethod.Get, "api/v1/me", cancellationToken: ct)).Data;

@@ -157,6 +157,17 @@ var forgedEnvelope = JsonSerializer.Serialize(new UpdateEnvelope(Convert.ToBase6
 var forgedHttp = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(forgedEnvelope, Encoding.UTF8, "application/json") }));
 try { await new UpdateClient(forgedHttp, new Uri("https://wc.smke.gg/native-releases/stable.json"), publicKey).Check("windows", "1.0", 1); throw new Exception("Forged update feed was accepted"); }
 catch (InvalidDataException) { }
+var surrogateLunchApi = new WickCentralApi(new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+{
+    Content = new StringContent(
+        """{"data":[{"date":"2026-12-16","school":"north","summary":"🍲 Soup, \ud83e\udd6a Sandwich, \ud83e… +2 more","items":["🍲 Soup","🥪 Sandwich"]}]}""",
+        Encoding.UTF8, "application/json")
+}))) { Token = "wc_pat_test" };
+var surrogateLunch = (await surrogateLunchApi.Lunch(new DateOnly(2026, 12, 16), 1)).Single();
+if (surrogateLunch.Summary != "🍲 Soup, 🥪 Sandwich, … +2 more" || surrogateLunch.Items?.Count != 2)
+    throw new Exception($"Lone surrogate lunch payload failed to sanitize: {surrogateLunch.Summary}");
+if (WickCentralApi.SanitizeJsonSurrogates("""{"text":"\\ud83e"}""") != """{"text":"\\ud83e"}""")
+    throw new Exception("Escaped backslash before surrogate text was corrupted");
 Console.WriteLine("Native API client protocol checks passed.");
 
 sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler

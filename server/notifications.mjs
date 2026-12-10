@@ -2,12 +2,12 @@ import {createHash} from 'node:crypto';
 import webpush from 'web-push';
 import {schoolDate,schoolMinutes,ZONE} from '../public/core/schedule.js';
 import {HttpError} from './validation.mjs';
-import {lunchSummary,lunchView} from './lunch-ai.mjs';
+import {clipText,lunchSummary,lunchView} from './lunch-ai.mjs';
 
 const defaultPreferences=()=>({assignments:true,announcements:true,lunch:true});
 const subscriptionId=endpoint=>createHash('sha256').update(endpoint).digest('hex');
 const bool=(value,name)=>{if(typeof value!=='boolean')throw new HttpError(400,`${name} must be true or false`);return value;};
-const clip=(value,max)=>String(value||'').replace(/\s+/g,' ').trim().slice(0,max);
+const clip=(value,max)=>clipText(String(value||'').replace(/\s+/g,' ').trim(),max).trimEnd();
 const knownPushHost=host=>['fcm.googleapis.com','updates.push.services.mozilla.com','push.services.mozilla.com','web.push.apple.com','push.opera.com'].includes(host)||host.endsWith('.notify.windows.com');
 
 function validSubscription(value){
