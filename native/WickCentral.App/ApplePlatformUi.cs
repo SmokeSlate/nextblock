@@ -24,6 +24,23 @@ internal static class ApplePlatformUi
         ImageHandler.Mapper.AppendToMapping(nameof(Microsoft.Maui.IImage.Source), ApplySfSymbol);
     }
 
+#if IOS
+    public static async Task<bool> TryOpenUniversalLinkAsync(Uri uri)
+    {
+        try
+        {
+            var nsUrl = Foundation.NSUrl.FromString(uri.AbsoluteUri);
+            if (nsUrl is null) return false;
+            return await MainThread.InvokeOnMainThreadAsync(() =>
+                UIApplication.SharedApplication.OpenUrlAsync(nsUrl, new UIApplicationOpenUrlOptions { UniversalLinksOnly = true }));
+        }
+        catch
+        {
+            return false;
+        }
+    }
+#endif
+
     private static void ApplySfSymbol(IImageHandler handler, Microsoft.Maui.IImage view)
     {
         if (view is not BindableObject bindable) return;

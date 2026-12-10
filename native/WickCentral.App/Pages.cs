@@ -453,6 +453,29 @@ internal static class Ui
         catch { }
     }
 
+    public static async Task OpenExternalAppOrBrowser(Uri uri, Uri? fallbackUniversal = null)
+    {
+#if IOS
+        var candidates = new List<Uri> { uri };
+        if (!string.IsNullOrEmpty(uri.Query))
+        {
+            var clean = new UriBuilder(uri) { Query = "" }.Uri;
+            candidates.Add(clean);
+        }
+        if (fallbackUniversal is not null)
+        {
+            candidates.Add(fallbackUniversal);
+            if (!string.IsNullOrEmpty(fallbackUniversal.Query))
+                candidates.Add(new UriBuilder(fallbackUniversal) { Query = "" }.Uri);
+        }
+        foreach (var candidate in candidates)
+        {
+            if (await ApplePlatformUi.TryOpenUniversalLinkAsync(candidate)) return;
+        }
+#endif
+        await Browser.Default.OpenAsync(uri, BrowserLaunchMode.SystemPreferred);
+    }
+
     public static void HapticClick()
     {
         try { HapticFeedback.Default.Perform(HapticFeedbackType.Click); }
@@ -2832,7 +2855,8 @@ internal static class AssignmentUi
                     }
                     else if (completionUrl is not null)
                     {
-                        await Browser.Default.OpenAsync(completionUrl, BrowserLaunchMode.SystemPreferred);
+                        var itemUrl = Uri.TryCreate(item.Url, UriKind.Absolute, out var parsedUrl) && parsedUrl.Scheme == Uri.UriSchemeHttps ? parsedUrl : null;
+                        await Ui.OpenExternalAppOrBrowser(completionUrl, itemUrl);
                     }
                 })
             });
@@ -2844,7 +2868,7 @@ internal static class AssignmentUi
             var openBtn = Ui.IconCircleButton(
                 "arrow.up.right",
                 "external",
-                () => Browser.Default.OpenAsync(url, BrowserLaunchMode.SystemPreferred),
+                () => Ui.OpenExternalAppOrBrowser(url),
                 "Open assignment",
                 size: 32,
                 tintKey: "Accent");
@@ -2992,7 +3016,8 @@ internal static class AssignmentUi
         }
         else if (Uri.TryCreate(item.CompletionUrl, UriKind.Absolute, out var completionUrl) && completionUrl.Scheme == Uri.UriSchemeHttps)
         {
-            var doneWeb = Ui.Action("Mark done in Classroom", async (_, _) => await Browser.Default.OpenAsync(completionUrl, BrowserLaunchMode.SystemPreferred));
+            var itemUrl = Uri.TryCreate(item.Url, UriKind.Absolute, out var parsedUrl) && parsedUrl.Scheme == Uri.UriSchemeHttps ? parsedUrl : null;
+            var doneWeb = Ui.Action("Mark done in Classroom", async (_, _) => await Ui.OpenExternalAppOrBrowser(completionUrl, itemUrl));
             doneWeb.HeightRequest = 52;
             doneWeb.FontSize = 16;
             actions.Children.Add(doneWeb);
@@ -3000,7 +3025,7 @@ internal static class AssignmentUi
 
         if (Uri.TryCreate(item.Url, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps)
         {
-            var openBtn = Ui.QuietAction($"Open in {provider}", async (_, _) => await Browser.Default.OpenAsync(url, BrowserLaunchMode.SystemPreferred));
+            var openBtn = Ui.QuietAction($"Open in {provider}", async (_, _) => await Ui.OpenExternalAppOrBrowser(url));
             openBtn.HeightRequest = 50;
             openBtn.FontSize = 15.5;
             openBtn.FontAttributes = FontAttributes.Bold;
@@ -3415,7 +3440,7 @@ public sealed class ClassesPage(WickCentralApi api) : DataPage("Classes", api)
             var phone = DeviceInfo.Current.Idiom == DeviceIdiom.Phone;
             var actionViews = new List<View>();
             if (Uri.TryCreate(course.Url, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps)
-                actionViews.Add(Ui.ActionPill("Open", "arrow.up.right", "external", () => Browser.Default.OpenAsync(url, BrowserLaunchMode.SystemPreferred), compact: phone));
+                actionViews.Add(Ui.ActionPill("Open", "arrow.up.right", "external", () => Ui.OpenExternalAppOrBrowser(url), compact: phone));
             actionViews.Add(Ui.ActionPill("Classmates", "person.2", "users", async () =>
             {
                 try
