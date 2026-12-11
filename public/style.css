@@ -317,29 +317,34 @@
 @media(max-width:760px){.dining-course-list{grid-template-columns:1fr}.dining-featured h3{font-size:20px}.dining-empty-state{flex-direction:column;gap:10px}}
 
 /* Schedule controls */
-.app-header:has(.schedule-controls) .topbar{min-height:56px}
-.schedule-controls{max-width:1400px;margin:0 auto;padding:0 42px 11px}
-.schedule-control-row{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;margin-bottom:8px}
-.schedule-control-row h1{min-width:0;margin:0}
-.schedule-date-button{display:flex;align-items:center;gap:7px;min-height:40px;text-align:left;font:400 26px/1.2 var(--serif)}
-.schedule-date-button .icon{width:15px;height:15px;flex:none;color:var(--green);transform:rotate(90deg)}
-.schedule-date-button:hover{color:var(--green)}
+.app-header:has(.schedule-controls) .topbar{min-height:51px;padding-block:7px}
+.schedule-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;max-width:1400px;margin:0 auto;padding:3px 42px 11px}
 .schedule-date-controls,.schedule-view-actions,.schedule-day-actions,.month-navigation{display:flex;align-items:center;gap:8px}
 .schedule-date-controls{flex-wrap:wrap;gap:3px 12px}
-.schedule-view-actions{flex:none}
+.schedule-date-controls h1{min-width:0;margin:0}
+.schedule-date-button{display:flex;align-items:center;gap:7px;min-height:40px;text-align:left;font:400 23px/1.2 var(--serif)}
+.schedule-date-button .icon{width:13px;height:13px;flex:none;color:var(--green);transform:rotate(90deg)}
+.schedule-date-button:hover{color:var(--green)}
+.schedule-view-actions{flex:none;margin-left:auto}
 .schedule-view{border-radius:999px;border:1px solid var(--line);gap:1px}
-.schedule-view button{min-height:33px;min-width:63px;padding:5px 9px;border-radius:999px;font-size:12px;font-weight:600;color:var(--muted)}
+.schedule-view button{min-height:31px;min-width:57px;padding:4px 8px;border-radius:999px;font-size:12px;font-weight:600;color:var(--muted)}
 .schedule-view button.active{color:var(--green)}
-.schedule-view-actions>.btn{min-height:38px}
-.schedule-controls .date-strip{margin:0;padding:3px 0;gap:6px;border:0;background:transparent}
-.schedule-controls .week-days{gap:4px}
-.schedule-controls .week-day{flex-direction:row;gap:5px;min-height:37px;border-radius:999px}
-.schedule-controls .week-day span,.schedule-controls .week-day strong{font-size:12px}
-.schedule-controls .week-day .day-dot{position:absolute;bottom:4px;left:calc(50% - 2px)}
+.schedule-view-actions>.btn{min-height:37px}
+.schedule-controls .date-strip{flex:1 1 350px;max-width:440px;margin:0;padding:2px;gap:2px;border:1px solid var(--line);border-radius:13px;background:var(--surface)}
+.schedule-controls .week-days{gap:2px}
+.schedule-controls .week-day{gap:0;min-height:38px;padding-bottom:2px;border-radius:10px}
+.schedule-controls .week-day span{font-size:10px;line-height:1.2}
+.schedule-controls .week-day strong{font-size:13px;line-height:1.2}
+.schedule-controls .week-day.selected{background:var(--green-soft);color:var(--green);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--green) 26%,transparent)}
+.schedule-controls .week-day.closed:not(.selected){opacity:1}
+.schedule-controls .week-day .day-dot{position:absolute;bottom:2px;left:calc(50% - 1.5px);width:3px;height:3px}
 .schedule-controls .week-day.selected .day-dot{background:transparent}
 .schedule-controls .week-day.selected:is(.special,.personal-lunch) .day-dot{background:currentColor}
-.schedule-controls .date-strip>.icon-btn,.month-navigation>.icon-btn{flex:none;width:38px;height:39px}
+.schedule-controls .date-strip>.icon-btn,.month-navigation>.icon-btn{flex:none;width:31px;height:38px}
 .month-navigation>.icon-btn{border:1px solid var(--line);background:var(--surface)}
+@media(min-width:1201px){
+ .schedule-controls:has(.date-strip){display:grid;grid-template-columns:minmax(max-content,1fr) minmax(360px,440px) minmax(max-content,1fr)}
+}
 .schedule-print-title{display:none}
 
 .dashboard .hero{min-height:0;padding:17px 20px;margin-bottom:20px}
@@ -364,18 +369,15 @@
 @media(max-width:1200px){.schedule-controls{padding-inline:28px}}
 @media(max-width:960px){.week-overview{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){
- .app-header:has(.schedule-controls) .topbar{min-height:60px}
- .schedule-controls{padding:0 20px 8px}
- .schedule-control-row{flex-wrap:wrap}
+ .app-header:has(.schedule-controls) .topbar{min-height:60px;padding-top:calc(7px + env(safe-area-inset-top))}
+ .schedule-controls{gap:6px 12px;padding:0 20px 8px}
  .schedule-date-button{font-size:21px}
+ .schedule-controls .date-strip{flex-basis:100%;max-width:none;order:1}
  .schedule-view{gap:0}
  .schedule-view button{min-width:0;min-height:34px;font-size:11px}
  .schedule-view-actions{gap:5px}
- .schedule-controls .week-days{gap:2px}
- .schedule-controls .week-day{flex-direction:column;gap:1px;min-height:44px;border-radius:11px}
- .schedule-controls .week-day span{font-size:9px}
- .schedule-controls .week-day strong{font-size:12px}
- .schedule-controls .week-day .day-dot{width:3px;height:3px;left:calc(50% - 1.5px);bottom:3px}
+ .schedule-controls .week-day{min-height:44px}
+ .schedule-controls .week-day span{font-size:10px}
  .schedule-controls .date-strip>.icon-btn{width:25px;height:44px}
  .calendar-scroll{margin:0;border:1px solid var(--line);border-radius:12px}
  .calendar-weekdays,.calendar-grid{grid-template-columns:repeat(7,minmax(0,1fr));min-width:0}
