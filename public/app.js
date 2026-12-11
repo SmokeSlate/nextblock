@@ -1,13 +1,13 @@
-import {icon} from './icons.js?v=63';
-import {BLOCKS,ROTATION,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,validDate,weekday,ZONE} from './core/schedule.js?v=63';
-import {schedulePresentation} from './core/schedule-presentation.js?v=63';
-import {scheduleShareText,outstandingWorkCount,navigationAccess,pastLunchHistory} from './core/student-tools.js?v=63';
-import {assignmentGroups,assignmentCounts,COMPLETE_ASSIGNMENT_STATES} from './core/assignments.js?v=63';
-import {createOfflineSnapshot,restoreOfflineSnapshot} from './core/offline-data.js?v=63';
-import {APP_VERSION,RELEASES} from './core/release-notes.js?v=63';
-import {onboardingPhase,ONBOARDING_PHASES} from './core/onboarding.js?v=63';
-import {adminOverview} from './core/admin-overview.js?v=63';
-import {structureNorthMenu,northHighlightItems,adjacentMenuDate,isClosedMenu} from './core/lunch-menu.js?v=63';
+import {icon} from './icons.js?v=64';
+import {BLOCKS,ROTATION,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,validDate,weekday,ZONE} from './core/schedule.js?v=64';
+import {schedulePresentation} from './core/schedule-presentation.js?v=64';
+import {scheduleShareText,outstandingWorkCount,navigationAccess,pastLunchHistory} from './core/student-tools.js?v=64';
+import {assignmentGroups,assignmentCounts,COMPLETE_ASSIGNMENT_STATES} from './core/assignments.js?v=64';
+import {createOfflineSnapshot,restoreOfflineSnapshot} from './core/offline-data.js?v=64';
+import {APP_VERSION,RELEASES} from './core/release-notes.js?v=64';
+import {onboardingPhase,ONBOARDING_PHASES} from './core/onboarding.js?v=64';
+import {adminOverview} from './core/admin-overview.js?v=64';
+import {structureNorthMenu,northHighlightItems,adjacentMenuDate,isClosedMenu} from './core/lunch-menu.js?v=64';
 const root=document.querySelector('#app'),modal=document.querySelector('#modal');
 const favicon=document.querySelector('link[rel="icon"]'),defaultFaviconHref=favicon?.href;
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -177,7 +177,7 @@ async function updateAppBadge(){
 }
 async function start(){
  if(location.pathname==='/privacy'){renderPrivacy();return;}
- if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('controllerchange',()=>{if(data&&!offline)void persistSnapshot();});serviceWorkerRegistration=await navigator.serviceWorker.register('/sw.js?v=63').catch(()=>null);}
+ if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('controllerchange',()=>{if(data&&!offline)void persistSnapshot();});serviceWorkerRegistration=await navigator.serviceWorker.register('/sw.js?v=64').catch(()=>null);}
  try{publicConfig=await api('/api/public/config');}catch{}
  const signInUrl=new URL(location.href),authError=signInUrl.searchParams.get('auth_error');
  if(authError&&signInUrl.searchParams.has('oauth_return')){renderLogin();return;}
@@ -280,8 +280,11 @@ function scheduleHeader(){
  const modes=[['day','Day'],['week','Week'],['month','Month']];
  const views=modes.map(([id,label])=>`<button data-mode="${id}" class="${mode===id?'active':''}" aria-pressed="${mode===id}">${mode===id?'<span class="schedule-view-thumb" aria-hidden="true"></span>':''}<span class="schedule-view-label">${label}</span></button>`).join('');
  const monthNavigation=mode==='month'?`<div class="month-navigation"><button class="icon-btn" data-action="month-prev" aria-label="Previous month">${icon('left')}</button><button class="icon-btn" data-action="month-next" aria-label="Next month">${icon('chevron')}</button></div>`:'';
- const jumpToday=mode!=='day'||selected!==today()?'<button class="btn small" data-action="jump-today">Today</button>':'';
- return `<div class="schedule-controls" data-schedule-view="${mode}" data-schedule-period="${schedulePeriod()}"><div class="schedule-date-controls"><h1><button class="schedule-date-button" data-action="date-picker" aria-label="Choose a date, ${h(title)}">${h(title)} ${icon('chevron')}</button></h1>${monthNavigation}</div>${mode==='month'?'':dateStrip()}<div class="schedule-view-actions"><div class="segmented schedule-view" role="group" aria-label="Schedule view">${views}</div>${jumpToday}</div></div>`;
+ const compact=data.settings.density==='compact';
+ const jumpToday=!compact||mode!=='day'||selected!==today()?'<button class="btn small" data-action="jump-today">Today</button>':'';
+ const week=mode==='month'?'':dateStrip();
+ const viewActions=`<div class="schedule-view-actions"><div class="segmented schedule-view" role="group" aria-label="Schedule view">${views}</div>${jumpToday}</div>`;
+ return `<div class="schedule-controls" data-schedule-view="${mode}" data-schedule-period="${schedulePeriod()}"><div class="schedule-date-controls"><h1><button class="schedule-date-button" data-action="date-picker" aria-label="Choose a date, ${h(title)}">${h(title)} ${icon('chevron')}</button></h1>${monthNavigation}</div>${compact?week+viewActions:viewActions+week}</div>`;
 }
 
 function empty(title,message,i='calendar',action=''){return `<div class="empty"><div class="empty-icon">${icon(i)}</div><h2>${h(title)}</h2><p>${h(message)}</p>${action}</div>`;}
