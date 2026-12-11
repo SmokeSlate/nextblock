@@ -1,13 +1,13 @@
-import {icon} from './icons.js?v=61';
-import {BLOCKS,ROTATION,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,validDate,weekday,ZONE} from './core/schedule.js?v=61';
-import {schedulePresentation} from './core/schedule-presentation.js?v=61';
-import {scheduleShareText,outstandingWorkCount,navigationAccess,pastLunchHistory} from './core/student-tools.js?v=61';
-import {assignmentGroups,assignmentCounts,COMPLETE_ASSIGNMENT_STATES} from './core/assignments.js?v=61';
-import {createOfflineSnapshot,restoreOfflineSnapshot} from './core/offline-data.js?v=61';
-import {APP_VERSION,RELEASES} from './core/release-notes.js?v=61';
-import {onboardingPhase,ONBOARDING_PHASES} from './core/onboarding.js?v=61';
-import {adminOverview} from './core/admin-overview.js?v=61';
-import {structureNorthMenu,northHighlightItems,adjacentMenuDate,isClosedMenu} from './core/lunch-menu.js?v=61';
+import {icon} from './icons.js?v=62';
+import {BLOCKS,ROTATION,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,validDate,weekday,ZONE} from './core/schedule.js?v=62';
+import {schedulePresentation} from './core/schedule-presentation.js?v=62';
+import {scheduleShareText,outstandingWorkCount,navigationAccess,pastLunchHistory} from './core/student-tools.js?v=62';
+import {assignmentGroups,assignmentCounts,COMPLETE_ASSIGNMENT_STATES} from './core/assignments.js?v=62';
+import {createOfflineSnapshot,restoreOfflineSnapshot} from './core/offline-data.js?v=62';
+import {APP_VERSION,RELEASES} from './core/release-notes.js?v=62';
+import {onboardingPhase,ONBOARDING_PHASES} from './core/onboarding.js?v=62';
+import {adminOverview} from './core/admin-overview.js?v=62';
+import {structureNorthMenu,northHighlightItems,adjacentMenuDate,isClosedMenu} from './core/lunch-menu.js?v=62';
 const root=document.querySelector('#app'),modal=document.querySelector('#modal');
 const favicon=document.querySelector('link[rel="icon"]'),defaultFaviconHref=favicon?.href;
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -176,7 +176,7 @@ async function updateAppBadge(){
 }
 async function start(){
  if(location.pathname==='/privacy'){renderPrivacy();return;}
- if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('controllerchange',()=>{if(data&&!offline)void persistSnapshot();});serviceWorkerRegistration=await navigator.serviceWorker.register('/sw.js?v=61').catch(()=>null);}
+ if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('controllerchange',()=>{if(data&&!offline)void persistSnapshot();});serviceWorkerRegistration=await navigator.serviceWorker.register('/sw.js?v=62').catch(()=>null);}
  try{publicConfig=await api('/api/public/config');}catch{}
  const signInUrl=new URL(location.href),authError=signInUrl.searchParams.get('auth_error');
  if(authError&&signInUrl.searchParams.has('oauth_return')){renderLogin();return;}
@@ -184,26 +184,48 @@ async function start(){
  catch(e){if(!navigator.onLine&&await readSnapshot()){applyTheme();applyPwaBranding();render();}else renderLogin(e.message);}
 }
 function renderLogin(){
- applyPwaBranding();
+ applyTheme();applyPwaBranding();
  const url=new URL(location.href),authError=url.searchParams.get('auth_error'),returnTo=url.searchParams.get('oauth_return')||(url.hash==='#settings'?'/#settings':'');
  const providers=publicConfig?.providers||{},demo=publicConfig?.demo;
  const query=returnTo?'?'+new URLSearchParams({return:returnTo}):'';
  const choices=[['google','Continue with Google','google-sign-in.png'],['canvas','Continue with Canvas','canvas-sign-in.svg']].map(([id,label,asset])=>{
-  const content=`<img src="/icons/${asset}" width="18" height="18" alt=""><span>${label}</span>`;
+  const content=`<img src="/icons/${asset}" width="18" height="18" alt=""><span>${label}</span>${icon('chevron')}`;
   if(!providers[id])return demo?`<button class="btn provider-button" type="button" disabled>${content}</button>`:'';
   if(embeddedApp)return `<button class="btn provider-button" data-action="native-sign-in" data-id="${id}">${content}</button>`;
   return `<a class="btn provider-button" href="/auth/${id}/start${h(query)}">${content}</a>`;
  }).filter(Boolean);
  if(!providers.google&&publicConfig?.appsScriptReady)choices.push(embeddedApp?`<button class="btn" data-action="native-sign-in">Continue with your school account ${icon('arrow')}</button>`:`<a class="btn" href="/auth/apps-script?newtab=1" target="_blank" rel="noopener noreferrer">Continue through Apps Script ${icon('arrow')}</a>`);
  const signInOptions=choices.length?`<div class="login-providers">${choices.join('')}</div>`:'';
- const details=demo?`<p class="small-note">School sign-in is off in this preview. The demo uses fictional students and schedules.</p><button class="btn primary demo-button" data-action="demo">Explore the demo ${icon('arrow')}</button>`:choices.length?'':`<p class="small-note">School sign-in is currently unavailable.</p>`;
- root.innerHTML=`<main class="login-page next-block-login" id="main">
- <header class="next-block-login-header"><span class="next-block-wordmark" role="img" aria-label="Next Block"></span><span class="next-block-schools"><span class="brand-mark" aria-hidden="true"></span>For students at both campuses</span></header>
- <section class="login-brand-panel"><div class="login-copy"><h1>Know what’s next.</h1><p>Your class schedule, assignments, and lunch in one place.</p>
- <div class="login-sample"><div class="eyebrow">Sample schedule</div><div class="next-block-sample-card"><span>Up next · Block C</span><strong>Biology</strong><span>10:15 AM · Room 204</span></div></div></div></section>
- <section class="login-form-panel" aria-label="Sign in"><div class="login-form"><h2>Sign in</h2><p>Use your school Google or Canvas account.</p>
- ${authError?`<div class="banner urgent" role="alert">${icon('info')}<p>${h(authError)}</p></div>`:''}
- ${signInOptions}${details}<p class="login-privacy"><a href="/privacy">Privacy notice</a></p></div></section></main>`;
+ const title=demo?'Try the beta':'Sign in';
+ const description=demo?'Explore a school day with fictional classes and assignments.':choices.length?'Use your school account to open your schedule.':'School sign-in is currently unavailable.';
+ const demoAction=demo?`<button class="btn primary demo-button" data-action="demo">Explore the demo ${icon('arrow')}</button><div class="login-school-status">School sign-in is unavailable in the demo.</div>`:'';
+ root.innerHTML=`<main class="next-block-login" id="main">
+ <header class="next-block-login-header">
+  <div class="login-brand"><span class="brand-mark" aria-hidden="true"></span><span class="next-block-wordmark" role="img" aria-label="Next Block"></span></div>
+  <p class="next-block-schools">North &amp; South Campus</p>
+ </header>
+ <div class="login-layout">
+  <section class="login-intro" aria-labelledby="login-title">
+   <h1 id="login-title">Your school day, <span>one block at a time.</span></h1>
+   <p>Check your next class, keep up with assignments, and see what’s for lunch.</p>
+  </section>
+  <section class="login-access" aria-labelledby="login-access-title">
+   <h2 id="login-access-title">${title}</h2>
+   <p>${description}</p>
+   ${authError?`<div class="banner urgent" role="alert">${icon('info')}<p>${h(authError)}</p></div>`:''}
+   ${demoAction}${signInOptions}
+   <footer><a href="/privacy">Privacy notice</a></footer>
+  </section>
+  <section class="login-agenda" aria-labelledby="login-agenda-title">
+   <header><h2 id="login-agenda-title">Sample schedule</h2><span>Tuesday · Day 1</span></header>
+   <ol>
+    <li class="login-agenda-current"><time datetime="09:20">9:20 AM</time><span class="login-agenda-block">B</span><div><strong>Honors Chemistry</strong><small>Science 112</small></div><span class="login-agenda-now">Now</span></li>
+    <li><time datetime="10:30">10:30 AM</time><span class="login-agenda-block">${icon('clock')}</span><div><strong>Flex</strong></div></li>
+    <li><time datetime="11:05">11:05 AM</time><span class="login-agenda-block">C</span><div><strong>Precalculus</strong><small>Room 204</small></div></li>
+   </ol>
+  </section>
+ </div>
+ </main>`;
  configureAppsScriptLinks();
 }
 function renderPrivacy(){root.innerHTML=`<main id="main" class="privacy-content"><a href="/" class="btn">${icon('left')} Back to Next Block</a><h1 style="margin-top:30px">Your information stays yours.</h1><p>Next Block is a self-hosted student companion, not an official school service. The deployment operator is responsible for approval, security, retention, and backups.</p><h2>What is stored</h2><p>The private database stores your verified school email, display name, preferences, optional custom app icon, imported courses, assignment details, local Canvas completion choices, class chat messages, and personal reminders.</p><h2>Usage analytics</h2><p>Administrators can see aggregate usage, request timings, and account counts. Next Block keeps daily activity for up to 30 days to count active accounts. Search terms and student content stay out of analytics.</p><h2>Learning-system access</h2><p>The school-owned Apps Script sends signed Google Classroom snapshots. Google sign-in verifies your school identity. Next Block discards Google sign-in tokens, and Apps Script keeps its own Classroom permission. Next Block encrypts Canvas credentials for coursework sync.</p><h2>Automatic bug reports</h2><p>When enabled, unexpected browser and Apps Script failures send scrubbed error text, the app version, page path, browser type, and a one-way account fingerprint. Reports exclude request bodies, query strings, emails, tokens, classes, assignments, and lunch content. You can turn them off in Settings.</p><h2>Class chat</h2><p>An administrator must approve each class before chat is available. Every read and post requires a current verified membership in that exact imported class. Messages show display names, not email addresses.</p><h2>Calendar sync</h2><p>Next Block can update a dedicated Google calendar or publish private subscription links. It never edits your primary Google calendar. Treat a subscription link like a password.</p><h2>Push notifications</h2><p>Notifications are optional and enabled separately on each device. Next Block stores the device push endpoint and encryption keys.</p><h2>Offline storage</h2><p>If you opt in, the service worker keeps a 24-hour device snapshot of your schedule, visible assignment titles and descriptions, and lunch menus. It excludes class chats, personal tasks, classmates, email addresses, and authentication tokens. Do not enable it on a shared device.</p><h2>Your controls</h2><p>Settings lets you change your display name, app name and icon, stop discovery, control automatic bug reports, disconnect integrations, hide or remove courses, export your records, and delete your account.</p></main>`;}
