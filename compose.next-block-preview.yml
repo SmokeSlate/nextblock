@@ -1,0 +1,24 @@
+name: next-block-preview
+services:
+  app:
+    build: .
+    image: next-block-preview:local
+    env_file: ${NEXT_BLOCK_ENV_FILE:-/etc/next-block-preview/app.env}
+    environment:
+      APP_ORIGIN: https://nb.smke.gg
+      BACKGROUND_SYNC: "false"
+      AI_BACKGROUND_SYNC: "false"
+      AUTOMATION_ENABLED: "false"
+    ports: ["127.0.0.1:3005:3000"]
+    volumes: ["next-block-preview-data:/data"]
+    read_only: true
+    tmpfs: ["/tmp:uid=1000,gid=1000,mode=0700,size=64m"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    restart: unless-stopped
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+
+volumes:
+  next-block-preview-data:

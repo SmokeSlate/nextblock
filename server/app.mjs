@@ -35,7 +35,7 @@ import {pwaState,pwaManifest,pwaIcon,savePwaCustomization,removePwaIcon} from '.
 import {createAnalytics} from './analytics.mjs';
 import {deleteTask,listTasks,saveTask} from './tasks.mjs';
 const publicDir=fileURLToPath(new URL('../public/',import.meta.url));
-const MIME={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webmanifest':'application/manifest+json','.json':'application/json'};
+const MIME={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.woff2':'font/woff2','.svg':'image/svg+xml','.png':'image/png','.webmanifest':'application/manifest+json','.json':'application/json'};
 const staticFiles=new Map();
 const htmlEscape=value=>String(value).replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
 export function createApp(db,env,{worker=null,canvas=null,notifications=null,diagnostics=null,providerFetch=fetch}={}){

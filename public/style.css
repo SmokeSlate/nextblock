@@ -244,6 +244,43 @@
 
 .login-providers{display:grid;gap:8px;margin:20px 0 12px}.login-providers .btn{width:100%;margin:0}
 
+@font-face{font-family:Inter;src:url('/fonts/Inter-Variable.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Next Block Display';src:url('/fonts/NextBlockDisplay-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
+:root{--font:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
+.page-heading h1,.hero h2{font-family:'Next Block Display',Arial,sans-serif}
+.next-block-login{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);grid-template-rows:auto 1fr;grid-template-areas:'header header' 'schedule form'}
+.next-block-login-header{grid-area:header;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 18px;padding:20px clamp(18px,5vw,68px);background:var(--surface);border-bottom:1px solid var(--line)}
+.next-block-wordmark{width:clamp(105px,17vw,165px);aspect-ratio:3470/562;background:var(--green);mask:url('/icons/next-block-wordmark.svg') center/contain no-repeat}
+.next-block-schools{display:flex;align-items:center;gap:6px;color:var(--green);font-size:12px;font-weight:650}
+.next-block-schools .brand-mark{width:18px;height:18px;background:currentColor}
+.next-block-login .login-brand-panel{grid-area:schedule;justify-content:center;padding:clamp(27px,6vw,90px)}
+.next-block-login .login-copy{margin:0;padding:0}
+.next-block-login .login-copy h1{font:400 clamp(40px,6vw,75px)/1 'Next Block Display',Arial,sans-serif;letter-spacing:-.05em;max-width:11ch}
+.next-block-login .login-copy p{color:#e0ebe3;margin-top:14px}
+.next-block-login .login-sample{margin-top:32px;padding:0;border:0;background:none}
+.next-block-login .login-sample .eyebrow{color:#e0ebe3;font-size:11px;letter-spacing:0;text-transform:none}
+.next-block-sample-card{display:grid;gap:3px;padding:16px;background:#fffefa;color:#254b42;border-radius:10px}
+.next-block-sample-card span{font-size:12px}.next-block-sample-card strong{font:400 27px/1.1 'Next Block Display',Arial,sans-serif}
+.next-block-login .login-form-panel{grid-area:form;background:var(--bg);padding:clamp(24px,5vw,64px)}
+.next-block-login .login-form h2{font:400 38px/1.08 'Next Block Display',Arial,sans-serif;letter-spacing:-.035em;margin-bottom:8px}
+.next-block-login .login-form p{font-size:14px}
+.next-block-login .login-form .banner{margin-top:16px}
+.next-block-login .login-providers .btn{margin:0}
+.next-block-login .provider-button{display:grid;grid-template-columns:18px minmax(0,1fr) 18px;align-items:center;gap:8px;background:var(--surface);color:var(--ink);border:1px solid #747775;text-align:center}
+.provider-button img{display:block;width:18px;height:18px}
+.next-block-login .provider-button:hover:not(:disabled){background:var(--green-soft)}
+.next-block-login .provider-button:disabled{opacity:.64}
+.next-block-login .demo-button{margin:16px 0 0}
+.next-block-login .login-privacy{margin-top:22px}
+@media(max-width:700px){
+ .next-block-login{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr;grid-template-areas:'header' 'form' 'schedule'}
+ .next-block-login-header{padding:16px 20px;column-gap:10px}
+ .next-block-schools{font-size:11px}
+ .next-block-login .login-brand-panel{padding:23px 24px 29px}
+ .next-block-login .login-copy h1{max-width:none}
+ .next-block-login .login-sample{margin-top:20px}
+}
+
 /* Structured North lunch menu and day navigation. */
 .lunch-day-nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .dining-date-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
