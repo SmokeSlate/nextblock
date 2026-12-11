@@ -18,6 +18,8 @@ export function openDatabase(file){
  CREATE INDEX IF NOT EXISTS oauth_client_owners ON oauth_clients(owner_user_id,revoked_at);
  CREATE TABLE IF NOT EXISTS oauth_codes(code_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,client_id TEXT NOT NULL,redirect_uri TEXT NOT NULL,code_challenge TEXT NOT NULL,scope TEXT NOT NULL,expires_at INTEGER NOT NULL,used_at INTEGER);
  CREATE TABLE IF NOT EXISTS oauth_native_attempts(id TEXT PRIMARY KEY,poll_hash TEXT NOT NULL,code_challenge TEXT NOT NULL,state TEXT NOT NULL,user_id TEXT REFERENCES users(id) ON DELETE CASCADE,code TEXT,status TEXT NOT NULL CHECK(status IN ('pending','approved','denied')),expires_at INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS provider_oauth_attempts(state_hash TEXT PRIMARY KEY,provider TEXT NOT NULL,browser_hash TEXT NOT NULL,proof TEXT NOT NULL,session_id TEXT,return_to TEXT NOT NULL,expires_at INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS canvas_identities(origin TEXT NOT NULL,subject TEXT NOT NULL,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,PRIMARY KEY(origin,subject),UNIQUE(origin,user_id));
  CREATE TABLE IF NOT EXISTS oauth_grants(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,client_id TEXT NOT NULL,scope TEXT NOT NULL,created_at INTEGER NOT NULL,revoked_at INTEGER);
  CREATE INDEX IF NOT EXISTS oauth_grant_users ON oauth_grants(user_id,revoked_at);
  CREATE TABLE IF NOT EXISTS oauth_access_tokens(token_hash TEXT PRIMARY KEY,grant_id TEXT NOT NULL REFERENCES oauth_grants(id) ON DELETE CASCADE,expires_at INTEGER NOT NULL);
@@ -65,6 +67,8 @@ export function openDatabase(file){
  PRAGMA user_version=1;
  `);
  const userColumns=new Set(db.prepare('PRAGMA table_info(users)').all().map(x=>x.name));
+ if(!db.prepare('PRAGMA table_info(oauth_native_attempts)').all().some(x=>x.name==='browser_session'))db.exec('ALTER TABLE oauth_native_attempts ADD COLUMN browser_session INTEGER NOT NULL DEFAULT 0');
+ if(!db.prepare('PRAGMA table_info(apps_script_pairings)').all().some(x=>x.name==='expected_user_id'))db.exec('ALTER TABLE apps_script_pairings ADD COLUMN expected_user_id TEXT REFERENCES users(id) ON DELETE CASCADE');
  if(!userColumns.has('photo_url'))db.exec("ALTER TABLE users ADD COLUMN photo_url TEXT NOT NULL DEFAULT ''");
  if(!userColumns.has('google_name'))db.exec("ALTER TABLE users ADD COLUMN google_name TEXT NOT NULL DEFAULT ''");
  if(!userColumns.has('display_name_customized'))db.exec('ALTER TABLE users ADD COLUMN display_name_customized INTEGER NOT NULL DEFAULT 0');
@@ -110,6 +114,7 @@ export function cleanExpired(db){
  const now=Date.now();
  db.prepare('DELETE FROM sessions WHERE expires_at<?').run(now);
  db.prepare('DELETE FROM apps_script_pairings WHERE expires_at<?').run(now);
+ db.prepare('DELETE FROM provider_oauth_attempts WHERE expires_at<?').run(now);
  db.prepare('DELETE FROM apps_script_nonces WHERE expires_at<?').run(now);
  db.prepare('DELETE FROM oauth_native_attempts WHERE expires_at<?').run(now);
  db.prepare('DELETE FROM audit WHERE created_at<?').run(now-90*86400000);
@@ -120,12 +125,14 @@ export function cleanExpired(db){
  db.prepare('DELETE FROM oauth_access_tokens WHERE expires_at<?').run(now);
  db.prepare('DELETE FROM oauth_grants WHERE (revoked_at IS NOT NULL AND revoked_at<?) OR (revoked_at IS NULL AND NOT EXISTS (SELECT 1 FROM oauth_refresh_tokens r WHERE r.grant_id=oauth_grants.id AND r.used_at IS NULL AND r.expires_at>?))').run(now-30*86400000,now);
 }
+export const hasSchoolEmailIdentity=u=>!String(u.google_sub).startsWith('canvas:');
+export const isAdmin=(u,env)=>hasSchoolEmailIdentity(u)&&env.admins.includes(u.email)||(env.demo&&u.id==='demo-user');
 export function publicUser(u,env){
- const inherited=env.verifiedStudents.includes(u.email)||(u.verified_at&&u.verified_at>Date.now()-86400000),verified=u.verification_override==='verified'||u.verification_override!=='unverified'&&inherited;
- const joined=Object.hasOwn(u,'bridge_health_state'),fallbackConnected=!!u.google_sub?.startsWith('apps-script:'),bridgeState=env.demo?'healthy':joined?(u.bridge_revoked_at?'revoked':u.bridge_health_state||'verifying'):fallbackConnected&&(!u.last_sync||Date.now()-u.last_sync>15*60000)?'stale':fallbackConnected?'healthy':'disconnected';
+ const inherited=hasSchoolEmailIdentity(u)&&env.verifiedStudents.includes(u.email)||(u.verified_at&&u.verified_at>Date.now()-86400000),verified=u.verification_override==='verified'||u.verification_override!=='unverified'&&inherited;
+ const joined=Object.hasOwn(u,'bridge_health_state'),fallbackConnected=!!u.google_sub?.startsWith('apps-script:'),bridgeState=env.demo?'healthy':joined?(u.bridge_revoked_at?'revoked':u.bridge_health_state||'disconnected'):fallbackConnected&&(!u.last_sync||Date.now()-u.last_sync>15*60000)?'stale':fallbackConnected?'healthy':'disconnected';
  const bridgeConnected=env.demo||bridgeState!=='disconnected'&&bridgeState!=='revoked',lastSync=joined?u.bridge_last_success||null:u.last_sync||null,syncStale=!!bridgeConnected&&!env.demo&&(bridgeState==='silent'||bridgeState==='stale'||!joined&&!lastSync);
  const stateError=bridgeState==='silent'?'Google Classroom connected, but its first verified sync never arrived. Reopen Apps Script from Settings to finish authorization.':bridgeState==='stale'?'Google Classroom sync has stopped. Reconnect Apps Script to renew permission and repair the background trigger.':null;
- return {id:u.id,name:u.name,photoUrl:u.photo_url||'',email:u.email,domain:u.domain,studentVerified:!!verified,accountStatus:u.account_status||'active',admin:env.admins.includes(u.email)||(env.demo&&u.id==='demo-user'),lastSync,syncError:stateError||u.sync_error||null,syncStale,bridgeConnected,bridgeState};
+ return {id:u.id,name:u.name,photoUrl:u.photo_url||'',email:u.email,domain:u.domain,studentVerified:!!verified,accountStatus:u.account_status||'active',admin:isAdmin(u,env),lastSync,syncError:stateError||u.sync_error||null,syncStale,bridgeConnected,bridgeState};
 }
 export function classmates(db,user,courseId,env){
  const settings=JSON.parse(user.settings);if(!settings.discoverable)return [];

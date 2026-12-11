@@ -2,7 +2,7 @@
 
 A self-hosted student schedule app with Google Apps Script, Google Classroom and Canvas assignments, class chats, school calendar feeds, phone calendar sync, and a host-local model for lunch summaries.
 
-WickCentral does not use a Google OAuth client or store Google access and refresh tokens. The included Apps Script runs under the student's Google account, sends signed snapshots to WickCentral, and updates a dedicated secondary calendar. Google still asks the student to authorize the script, and school policy still applies.
+Students can sign in with Google Workspace or their school's Canvas account. Google sign-in uses OpenID Connect and discards Google tokens after sign-in. The included Apps Script separately imports Classroom and updates a dedicated secondary calendar.
 
 ## Try the fictional demo
 
@@ -36,6 +36,8 @@ Configure at least:
 
 ```dotenv
 APP_ORIGIN=https://schedule.your-domain.example
+GOOGLE_OAUTH_CLIENT_ID=your-google-web-client-id
+GOOGLE_OAUTH_CLIENT_SECRET=your-google-web-client-secret
 APPS_SCRIPT_WEB_APP_URL=https://script.google.com/macros/s/DEPLOYMENT_ID/exec
 # Google Workspace domain deployments may instead use:
 # https://script.google.com/a/macros/YOUR_SCHOOL_DOMAIN/s/DEPLOYMENT_ID/exec
@@ -50,7 +52,7 @@ VAPID_SUBJECT=https://schedule.your-domain.example/
 SCHOOL_ICS_URL=
 ```
 
-Follow [the Apps Script setup](docs/APPS_SCRIPT_SETUP.md), install the pinned native llama.cpp binary and model, then start the Docker app:
+Register the provider callbacks in the [deployment guide](DEPLOY.md). For Classroom and Google Calendar, follow [the Apps Script setup](docs/APPS_SCRIPT_SETUP.md). Install the pinned native llama.cpp binary and model, then start Docker:
 
 ```sh
 sudo sh scripts/install-llama-mb1.sh
@@ -61,11 +63,11 @@ The mb-1 deployment binds both WickCentral and llama.cpp to host loopback. Its C
 
 The server refreshes `SCHOOL_ICS_URL` every 15 minutes while background sync is enabled. School-feed entries that look like closures or special schedules are queued for administrator review; the feed cannot silently change the live rotation calendar.
 
-Canvas is optional. The operator configures one fixed Canvas site, and the deployment owner supplies only their encrypted personal access token. The server refreshes connected Canvas courses and assignments every 30 minutes without requiring an open browser. Follow [the Canvas setup](docs/CANVAS_SETUP.md).
+Canvas is optional. The operator configures one school Canvas site and its API developer key. Existing users can connect Canvas in Settings and then sign in with either linked provider. WickCentral refreshes connected Canvas courses and assignments every 30 minutes. See [Canvas setup](docs/CANVAS_SETUP.md).
 
 Push notifications are optional per device. Desktop browsers and installed mobile PWAs can receive assignment reminders and school alerts while WickCentral is closed. See [the notification setup](docs/PUSH_NOTIFICATIONS.md).
 
-A .NET MAUI app with native controls covers Windows, macOS, iOS, and Android. It signs users in through WickCentral OAuth 2.0 with PKCE and stores rotating refresh tokens in device secure storage. The older Tauri web wrapper remains in the repo. Download development installers from [GitHub Releases](https://github.com/SmokeSlate/wickcentral/releases). See [native builds](docs/NATIVE_BUILDS.md).
+A .NET MAUI app with native controls covers Windows, macOS, iOS, and Android. Both it and the Tauri web wrapper open Google and Canvas in the system browser. The .NET app stores WickCentral refresh tokens in device secure storage. See [native builds](docs/NATIVE_BUILDS.md) and [development installers](https://github.com/SmokeSlate/wickcentral/releases).
 
 See [DEPLOY.md](DEPLOY.md) for the full deployment checklist.
 
@@ -95,7 +97,7 @@ WickCentral imports Classroom data
 
 Authorization pairs the account, rotates its recurring trigger, and requires one successful Classroom cycle before setup returns to WickCentral. The trigger then targets one signed cycle per minute. The server marks a connection silent if its first verified cycle never arrives, and stale if a previously healthy heartbeat stops. The small deployed bootstrap caches a signed runtime in Script Properties and checks the WickCentral server for updates every five minutes. The Node server never receives the script's Google token.
 
-Each Workspace domain needs an Apps Script deployment that its students can open. The production North deployment cannot sign in South Campus accounts by itself. Deploy the same script under South Campus before offering Google Classroom sync there; the server allowlist already accepts both domains.
+Each Workspace domain needs an Apps Script deployment that its students can open for Google Classroom sync. The server's default Google sign-in allowlist accepts North and South Campus accounts, subject to each school's OAuth policy.
 
 ## Safety boundaries
 

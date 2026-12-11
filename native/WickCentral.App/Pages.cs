@@ -1401,26 +1401,56 @@ public sealed class ConnectPage : ContentPage
         token.IsPassword = true;
         token.ClearButtonVisibility = ClearButtonVisibility.WhileEditing;
         var status = Ui.Detail("Your browser will ask you to allow this app.");
-        var signIn = Ui.Action("Sign in with WickCentral");
+        var signInChoices = new VerticalStackLayout { Spacing = 8 };
         CancellationTokenSource? signInCancellation = null;
-        signIn.Clicked += async (_, _) =>
+        void AddSignInChoice(string provider, string label)
         {
-            if (signInCancellation is not null) { signInCancellation.Cancel(); return; }
-            using var attempt = new CancellationTokenSource();
-            signInCancellation = attempt;
+            var signIn = Ui.Action(label);
+            signInChoices.Children.Add(signIn);
+            signIn.Clicked += async (_, _) =>
+            {
+                if (signInCancellation is not null) { signInCancellation.Cancel(); return; }
+                using var attempt = new CancellationTokenSource();
+                signInCancellation = attempt;
+                try
+                {
+                    foreach (var choice in signInChoices.Children.OfType<Button>()) choice.IsEnabled = choice == signIn;
+                    signIn.Text = "Cancel sign-in";
+                    status.Text = "Opening WickCentral...";
+                    var tokens = await oauth.SignIn(provider, message => status.Text = message, attempt.Token);
+                    api.SetOAuthTokens(tokens);
+                    await api.Profile(attempt.Token);
+                    if (api.OnTokensChanged is not null) await api.OnTokensChanged(tokens);
+                    connected();
+                }
+                catch (OperationCanceledException)
+                {
+                    api.ClearTokens();
+                    status.Text = attempt.IsCancellationRequested ? "Sign in was cancelled." : "Sign in timed out. Try again.";
+                }
+                catch (Exception error) { api.ClearTokens(); status.Text = error.Message; }
+                finally
+                {
+                    signInCancellation = null;
+                    signIn.Text = label;
+                    foreach (var choice in signInChoices.Children.OfType<Button>()) choice.IsEnabled = true;
+                }
+            };
+        }
+        Loaded += async (_, _) =>
+        {
+            if (signInChoices.Children.Count > 0) return;
             try
             {
-                signIn.Text = "Cancel sign-in";
-                status.Text = "Opening WickCentral...";
-                var tokens = await oauth.SignIn(message => status.Text = message, attempt.Token);
-                api.SetOAuthTokens(tokens);
-                await api.Profile();
-                if (api.OnTokensChanged is not null) await api.OnTokensChanged(tokens);
-                connected();
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                var choices = await oauth.SignInChoices(timeout.Token);
+                if (signInChoices.Children.Count == 0)
+                    foreach (var choice in choices) AddSignInChoice(choice.Provider, choice.Label);
             }
-            catch (OperationCanceledException) { status.Text = attempt.IsCancellationRequested ? "Sign in was cancelled." : "Sign in timed out. Try again."; }
-            catch (Exception error) { api.ClearTokens(); status.Text = error.Message; }
-            finally { signInCancellation = null; signIn.Text = "Sign in with WickCentral"; }
+            catch
+            {
+                if (signInChoices.Children.Count == 0) AddSignInChoice("", "Sign in with WickCentral");
+            }
         };
         var connect = Ui.Action("Connect", async (_, _) =>
         {
@@ -1443,7 +1473,7 @@ public sealed class ConnectPage : ContentPage
             }
         });
         var web = Ui.QuietAction("Open WickCentral Settings");
-        web.Clicked += async (_, _) => await Browser.Default.OpenAsync("https://wc.smke.gg/", BrowserLaunchMode.SystemPreferred);
+        web.Clicked += async (_, _) => await Browser.Default.OpenAsync(new Uri(WickCentralApi.ProductionOrigin, "#settings"), BrowserLaunchMode.External);
         var connectContent = new VerticalStackLayout
         {
             Padding = new Thickness(22, 36), Spacing = 14,
@@ -1452,7 +1482,7 @@ public sealed class ConnectPage : ContentPage
             {
                 Ui.Banner("Your day, in one place", "WickCentral", "Classes, work, and campus updates. Ready when you are."),
                 Ui.Card(Ui.Eyebrow("Get started"), Ui.Label("Connect your school account"),
-                    Ui.Detail("Sign in securely through WickCentral in your browser."), signIn, status),
+                    Ui.Detail("Sign in with your school account in your browser."), signInChoices, status),
                 Ui.Card(Ui.Eyebrow("Another way in"), Ui.Label("Use a personal API token"),
                     Ui.Detail("For existing accounts and app integrations."), token, connect),
                 web
@@ -3542,7 +3572,7 @@ public sealed class ClassesPage(WickCentralApi api) : DataPage("Classes", api)
                 : Ui.Empty("No classes imported yet", string.IsNullOrWhiteSpace(syncError)
                     ? "Connect Google Classroom or Canvas in WickCentral to import your classes."
                     : syncError));
-            var setup = Ui.ActionPill("Open school connections", "arrow.up.right", "external", () => Browser.Default.OpenAsync("https://wc.smke.gg/", BrowserLaunchMode.SystemPreferred));
+            var setup = Ui.ActionPill("Open school connections", "arrow.up.right", "external", () => Browser.Default.OpenAsync(new Uri(WickCentralApi.ProductionOrigin, "#settings"), BrowserLaunchMode.External));
             Body.Children.Add(setup);
         }
     }
@@ -4379,6 +4409,7 @@ public sealed class SettingsPage(WickCentralApi api, NativeNotifications notific
         appearanceColumn.Children.Add(blocksCard);
         accountColumn.Children.Add(Ui.Heading("Account"));
         accountColumn.Children.Add(Ui.Card(Ui.Eyebrow("Connected account"), Ui.Label(profile.Name), Ui.Detail(profile.Email), Ui.Detail($"Classroom sync: {profile.BridgeState}")));
+        accountColumn.Children.Add(Ui.ActionPill("Manage school connections", "arrow.up.right", "external", () => Browser.Default.OpenAsync(new Uri(WickCentralApi.ProductionOrigin, "#settings"), BrowserLaunchMode.External)));
         if (!string.IsNullOrWhiteSpace(profile.SyncError)) accountColumn.Children.Add(Ui.Card(Ui.Label(profile.SyncError)));
         accountColumn.Children.Add(Ui.Heading("Classmate matching"));
         var discoverable = new Switch { IsToggled = schedule.Discoverable };
@@ -4450,7 +4481,7 @@ public sealed class SettingsPage(WickCentralApi api, NativeNotifications notific
         var chat = Ui.ActionPill("Class chat", "bubble.left.and.bubble.right", "chat", () => Navigation.PushModalAsync(new ChatPage(Api, modal: true)));
         var alerts = Ui.ActionPill("Alerts inbox", "bell", "alerts", () => Navigation.PushModalAsync(new AlertsPage(Api, notifications, modal: true)));
         accountColumn.Children.Add(Ui.Card(clubs, chat, alerts));
-        var web = Ui.ActionPill("Open all WickCentral tools", "globe", "globe", () => Navigation.PushModalAsync(new WebToolsPage()));
+        var web = Ui.ActionPill("Open all WickCentral tools", "globe", "globe", () => Browser.Default.OpenAsync(WickCentralApi.ProductionOrigin, BrowserLaunchMode.External));
         accountColumn.Children.Add(web);
         accountColumn.Children.Add(Ui.QuietAction("Disconnect this device", (_, _) => signOut()));
         Body.Children.Add(Ui.Columns(appearanceColumn, accountColumn));
@@ -4682,26 +4713,5 @@ public sealed class SettingsPage(WickCentralApi api, NativeNotifications notific
 
         page.Content = root;
         await Navigation.PushModalAsync(page);
-    }
-}
-
-public sealed class WebToolsPage : ContentPage
-{
-    public WebToolsPage()
-    {
-        Title = "WickCentral web tools";
-        this.SetDynamicResource(BackgroundColorProperty, "Page");
-        var browser = new WebView { Source = "https://wc.smke.gg/" };
-        var navigation = new HorizontalStackLayout { Spacing = 8, Padding = new Thickness(12, 8) };
-        navigation.Children.Add(Ui.QuietAction("Back", (_, _) => { if (browser.CanGoBack) browser.GoBack(); }));
-        navigation.Children.Add(Ui.QuietAction("Forward", (_, _) => { if (browser.CanGoForward) browser.GoForward(); }));
-        navigation.Children.Add(Ui.QuietAction("Reload", (_, _) => browser.Reload()));
-        navigation.Children.Add(Ui.QuietAction("Open in browser", async (_, _) => await Browser.Default.OpenAsync("https://wc.smke.gg/", BrowserLaunchMode.SystemPreferred)));
-        navigation.Children.Add(Ui.QuietAction("Done", async (_, _) => await Navigation.PopModalAsync()));
-        var grid = new Grid { RowDefinitions = new RowDefinitionCollection { new(GridLength.Auto), new(GridLength.Star) } };
-        grid.Children.Add(new ScrollView { Orientation = ScrollOrientation.Horizontal, Content = navigation, HorizontalScrollBarVisibility = ScrollBarVisibility.Never });
-        Grid.SetRow(browser, 1);
-        grid.Children.Add(browser);
-        Content = grid;
     }
 }

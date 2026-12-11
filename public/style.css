@@ -241,3 +241,5 @@
 [data-palette] .hero{background:var(--hero-color,#254b42);color:var(--hero-text,#f9f6eb)}
 [data-palette] .hero :is(.eyebrow,p,.hero-footer,.hero-footer strong){color:var(--hero-muted,#c2d4c8)}
 [data-palette] .hero .progress div{background:var(--accent)}
+
+.login-providers{display:grid;gap:8px;margin:20px 0 12px}.login-providers .btn{width:100%;margin:0}

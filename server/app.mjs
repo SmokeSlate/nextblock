@@ -9,20 +9,21 @@ import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
 import {securityHeaders,cookies,cookie,randomToken,hash,equal,readJson,rateLimiter} from './security.mjs';
 import {HttpError,text,date,object,settings as validateSettings,config as validateConfig,exception as validateException} from './validation.mjs';
-import {publicUser,getConfig,getExceptions,audit,transaction,defaultSettings} from './db.mjs';
+import {publicUser,getConfig,getExceptions,audit,transaction,defaultSettings,hasSchoolEmailIdentity} from './db.mjs';
 import {classmates} from './db.mjs';
 import {importFeed,syncFeeds} from './feeds.mjs';
 import {scheduleIcal} from './ical.mjs';
 import {daySchedule,addDays,schoolDate,guessBlock} from '../public/core/schedule.js';
 import {schedulePresentation} from '../public/core/schedule-presentation.js';
-import {connectCanvasAccessToken,syncCanvas,disconnectCanvas,canvasConnectionView} from './canvas.mjs';
+import {createCanvasService} from './canvas.mjs';
 import {assignmentViews,courseViews,setAssignmentCompletion,setCourseDisposition} from './academic-store.mjs';
 import {adminChatCourses,courseChatFlags,deleteCourseChatMessage,listCourseChat,postCourseChat,setCourseChatApproval} from './course-chat.mjs';
 import {defaultDisplayName} from './profile.mjs';
 import {createNotificationService} from './notifications.mjs';
 import {lunchView} from './lunch-ai.mjs';
 import {apiV1Route,authenticateApiToken,issueApiToken,listApiTokens,openApiSpec,revokeApiToken} from './public-api.mjs';
-import {authenticateOAuthAccess,authorizationRequest,beginNativeAuthorization,consentPage,exchangeOAuthToken,finishAuthorization,finishNativeAuthorization,listOAuthClients,listOAuthGrants,nativeAuthorization,nativeConsentPage,oauthMetadata,pollNativeAuthorization,readOAuthForm,registerOAuthClient,revokeOAuthClient,revokeOAuthGrant,revokeOAuthToken} from './oauth.mjs';
+import {authenticateOAuthAccess,authorizationRequest,beginNativeAuthorization,consentPage,exchangeOAuthToken,exchangeWebviewSession,finishAuthorization,finishNativeAuthorization,listOAuthClients,listOAuthGrants,nativeAuthorization,nativeConsentPage,oauthMetadata,pollNativeAuthorization,readOAuthForm,registerOAuthClient,revokeOAuthClient,revokeOAuthGrant,revokeOAuthToken} from './oauth.mjs';
+import {beginProviderLogin,completeProviderLogin,loginProviders,PROVIDER_LOGIN_TTL,takeProviderAttempt} from './provider-auth.mjs';
 import {appsScriptRuntime} from './apps-script-runtime.mjs';
 import {clubDirectory,clubDetail,createClub,updateClub,joinClub,leaveClub,clubRoster,manageClubMember} from './clubs.mjs';
 import {studentDirectory,updateStudentPolicy} from './student-admin.mjs';
@@ -37,12 +38,13 @@ const publicDir=fileURLToPath(new URL('../public/',import.meta.url));
 const MIME={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webmanifest':'application/manifest+json','.json':'application/json'};
 const staticFiles=new Map();
 const htmlEscape=value=>String(value).replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
-export function createApp(db,env,{worker=null,canvas=null,notifications=null,diagnostics=null}={}){
- const canvasOps=canvas||{connect:(userId,input)=>connectCanvasAccessToken(db,env,userId,input),syncNow:userId=>syncCanvas(db,env,userId),disconnect:userId=>disconnectCanvas(db,env,userId),view:userId=>canvasConnectionView(db,env,userId)};
+export function createApp(db,env,{worker=null,canvas=null,notifications=null,diagnostics=null,providerFetch=fetch}={}){
+ const canvasOps=canvas||createCanvasService(db,env,{fetcher:providerFetch});
  const notificationOps=notifications||createNotificationService(db,env);
  const diagnosticOps=diagnostics||createDiagnostics(db);
  const analytics=createAnalytics(db,{onError:error=>diagnosticOps.recordServerError(error,{operation:'analytics-flush'})});
  const sessionName=env.secure?'__Host-wickcentral_session':'wickcentral_session';const pairName=env.secure?'__Host-wickcentral_pair':'wickcentral_pair',pairPopupName=env.secure?'__Host-wickcentral_pair_popup':'wickcentral_pair_popup';
+ const providerCookie=provider=>(env.secure?'__Host-':'')+'wickcentral_oauth_'+provider;
  const limit=rateLimiter({max:500}),apiLimit=rateLimiter({max:600}),guestLimit=rateLimiter({max:1500}),loginLimit=rateLimiter({max:600}),oauthLimit=rateLimiter({max:1500}),syncLimit=rateLimiter({max:3,window:60000});
  const json=(res,data,status=200)=>{res.statusCode=status;res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','no-store');res.end(JSON.stringify(data));};
  function newSession(res,id){const token=randomToken();db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(hash(token),id,randomToken(),Date.now()+7*86400000);res.setHeader('Set-Cookie',cookie(sessionName,token,{secure:env.secure}));}
@@ -57,6 +59,8 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
   if(user.account_status==='suspended')throw new HttpError(403,'This WickCentral account is suspended. Contact an administrator.');
   return {session:{id:session_id,user_id:user.id,csrf:session_csrf,expires_at:session_expiry},user};
  }
+ function optionalSession(req){try{return signedIn(req);}catch(error){if(error.status===401)return null;throw error;}}
+ function redirect(res,location){res.writeHead(302,{Location:location,'Cache-Control':'no-store'});return res.end();}
  function sameOrigin(req){if(req.headers.origin!==env.origin)throw new HttpError(403,'Request origin is not allowed');}
  function csrf(req,s){sameOrigin(req);if(!equal(req.headers['x-csrf-token'],s.csrf))throw new HttpError(403,'Refresh the app before trying again');}
  const server=http.createServer(async(req,res)=>{
@@ -84,10 +88,20 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
    const size=pathname.includes('192')?192:512,custom=pwaUser?pwaIcon(db,pwaUser.id,size):null,payload=custom||await readFile(path.join(publicDir,`icons/icon-${size}.png`));res.setHeader('Content-Type','image/png');return method==='HEAD'?res.end():res.end(payload);
   }
   if(pathname==='/.well-known/oauth-authorization-server'&&method==='GET')return json(res,oauthMetadata(env.origin));
-  if(pathname==='/oauth/native/start'&&method==='POST')return json(res,beginNativeAuthorization(db,env.origin,await readOAuthForm(req)),201);
+  if(pathname==='/oauth/native/start'&&method==='POST'){
+   const form=await readOAuthForm(req),provider=form.get('provider'),browserSession=form.get('browser_session')==='1';
+   if(provider&&(!['google','canvas'].includes(provider)||!loginProviders(env)[provider]))throw new HttpError(400,'This sign-in provider is unavailable');
+   if(browserSession)sameOrigin(req);
+   return json(res,beginNativeAuthorization(db,env.origin,form,{provider,browserSession}),201);
+  }
   if(pathname==='/oauth/native/poll'&&method==='POST')return json(res,pollNativeAuthorization(db,await readOAuthForm(req)));
+  if(pathname==='/oauth/native/session'&&method==='POST'){
+   sameOrigin(req);const userId=exchangeWebviewSession(db,await readOAuthForm(req));newSession(res,userId);return json(res,{ok:true});
+  }
   if(pathname==='/oauth/native/connect'&&method==='GET'){
    const attempt=nativeAuthorization(db,url.searchParams.get('id'));let principal;
+   const provider=url.searchParams.get('provider');
+   if(attempt.status==='pending'&&['google','canvas'].includes(provider)&&loginProviders(env)[provider])return redirect(res,`/auth/${provider}/start?return=${encodeURIComponent('/oauth/native/connect?id='+attempt.id)}`);
    try{principal=signedIn(req);}catch(error){if(!(error instanceof HttpError)||error.status!==401)throw error;res.writeHead(302,{Location:'/?oauth_return='+encodeURIComponent(url.pathname+url.search),'Cache-Control':'no-store'});return res.end();}
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
    return res.end(attempt.status==='pending'?nativeConsentPage(attempt,principal.session.csrf,principal.user.name):'<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WickCentral connected</title><body style="font:18px system-ui;padding:3rem;background:#15221e;color:#eaf3ed"><h1>Sign-in finished</h1><p>You can return to WickCentral.</p></body></html>');
@@ -126,14 +140,42 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
   if(serveFeed(db,env,url,req,res))return;
   if(pathname==='/healthz'){if(method!=='GET')throw new HttpError(405,'Method not allowed');db.prepare('SELECT 1').get();return json(res,{ok:true});}
   const ip=req.socket.remoteAddress||'unknown';if(pathname.startsWith('/auth/')||pathname.startsWith('/bridge/')||pathname==='/api/public/config'||pathname==='/api/demo')guestLimit(ip);
-  if(pathname==='/api/public/config'&&method==='GET')return json(res,{schoolName:getConfig(db).schoolName,appsScriptReady:!!(env.appsScriptUrl&&env.appsScriptSecret),canvasReady:!!env.canvasReady,demo:env.demo,domains:env.domains});
+  if(pathname==='/api/public/config'&&method==='GET')return json(res,{schoolName:getConfig(db).schoolName,appsScriptReady:!!(env.appsScriptUrl&&env.appsScriptSecret),canvasReady:!!env.canvasReady,providers:loginProviders(env),demo:env.demo,domains:env.domains});
+  const providerRoute=pathname.match(/^\/auth\/(google|canvas)\/(start|callback)$/);
+  if(providerRoute&&method==='GET'){
+   loginLimit(ip);const [,provider,action]=providerRoute,name=providerCookie(provider);
+   if(action==='start'){
+    const start=beginProviderLogin(db,env,provider,{returnTo:url.searchParams.get('return')});
+    res.setHeader('Set-Cookie',cookie(name,start.browser,{secure:env.secure,maxAge:PROVIDER_LOGIN_TTL}));return redirect(res,start.url);
+   }
+   const clear=cookie(name,'',{secure:env.secure,maxAge:0});let attempt;
+   try{
+    attempt=takeProviderAttempt(db,provider,url.searchParams,cookies(req)[name]);
+    const sessionId=attempt.session_id?optionalSession(req)?.session.id:null;
+    const result=await completeProviderLogin(db,env,attempt,url.searchParams,sessionId,{fetcher:providerFetch});
+    if(!attempt.session_id)newSession(res,result.id);
+    res.setHeader('Set-Cookie',[res.getHeader('Set-Cookie'),clear].filter(Boolean));
+    redirect(res,attempt.return_to);
+    if(result.syncCanvas)void Promise.resolve().then(()=>canvasOps.syncNow(result.id,{afterCurrent:true})).catch(()=>{});
+    return;
+   }catch(error){
+    if(attempt)res.setHeader('Set-Cookie',clear);
+    const message=error instanceof HttpError?error.message:'WickCentral could not finish sign-in. Try again';
+    const query=new URLSearchParams({auth_error:message});
+    if(attempt?.return_to.startsWith('/oauth/'))query.set('oauth_return',attempt.return_to);
+    return redirect(res,'/?'+query+(attempt?.session_id?'#settings':''));
+   }
+  }
   if(pathname==='/bridge/v1/runtime'&&method==='GET'){
    if(!env.appsScriptSecret)throw new HttpError(503,'The Apps Script bridge is not configured');
    const runtime=appsScriptRuntime(env.appsScriptSecret);res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store','X-WickCentral-Runtime-Version':runtime.version,'X-WickCentral-Runtime-Signature':runtime.signature});return res.end(runtime.source);
   }
    if(pathname==='/auth/apps-script'&&method==='GET'){
     if(env.demo)throw new HttpError(400,'Apps Script is disabled in the fictional demo');loginLimit(ip);const mode=url.searchParams.get('mode')==='sync'?'sync':'pair',separateTab=url.searchParams.get('newtab')==='1'||url.searchParams.get('popup')==='1';
-    const start=beginAppsScriptPairing(db,env,{mode});res.setHeader('Set-Cookie',[cookie(pairName,start.browser,{secure:env.secure,maxAge:600}),cookie(pairPopupName,separateTab?'1':'',{secure:env.secure,maxAge:separateTab?600:0})]);res.writeHead(302,{Location:start.url,'Cache-Control':'no-store'});return res.end();
+    const principal=optionalSession(req);
+    if(!principal&&loginProviders(env).google)return redirect(res,'/auth/google/start');
+    if(principal&&!hasSchoolEmailIdentity(principal.user))return redirect(res,'/?auth_error='+encodeURIComponent('Link Google in Settings before connecting Google Classroom')+'#settings');
+    const start=beginAppsScriptPairing(db,env,{mode,userId:principal?.user.id});res.setHeader('Set-Cookie',[cookie(pairName,start.browser,{secure:env.secure,maxAge:600}),cookie(pairPopupName,separateTab?'1':'',{secure:env.secure,maxAge:separateTab?600:0})]);return redirect(res,start.url);
    }
    if(pathname==='/auth/apps-script/status'&&method==='GET'){
     if(env.demo)throw new HttpError(400,'Apps Script is disabled in the fictional demo');loginLimit(ip);
@@ -155,6 +197,14 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
    const {session,user}=signedIn(req);requestUserId=user.id;limit('user:'+user.id);const profile=publicUser(user,env);
    analyticsChannel='web';
    if(!['GET','HEAD'].includes(method))csrf(req,session);
+   const linkProvider=pathname.match(/^\/api\/auth\/(google|canvas)\/link$/);
+   if(linkProvider&&method==='POST'){
+    const provider=linkProvider[1];
+    if(provider==='google'&&hasSchoolEmailIdentity(user))throw new HttpError(409,'This WickCentral account already has a Google identity');
+    const start=beginProviderLogin(db,env,provider,{sessionId:session.id});
+    res.setHeader('Set-Cookie',cookie(providerCookie(provider),start.browser,{secure:env.secure,maxAge:PROVIDER_LOGIN_TTL}));
+    return json(res,{url:start.url});
+   }
    if(pathname.startsWith('/api/automation')&&await automationRoute({db,env,req,res,url,user,session,json,worker}))return;
    if(pathname==='/api/notifications'&&method==='GET')return json(res,notificationOps.view(user.id));
    if(pathname==='/api/notifications/subscriptions'&&method==='POST')return json(res,await notificationOps.subscribe(user.id,object(await readJson(req))),201);
@@ -171,7 +221,11 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
    if(pathname==='/api/bootstrap'&&method==='GET'){
     const learning=courseViews(db,user.id),chat=courseChatFlags(db,user.id),courses=learning.courses.map(c=>({...c,suggestedBlock:guessBlock(c),chatEnabled:chat.get(c.id)||false}));
     const canvasView=canvasOps.view(user.id);if(!profile.admin)delete canvasView.origin;
-    return json(res,{user:profile,csrf:session.csrf,settings:JSON.parse(user.settings),pwa:pwaState(db,user),config:getConfig(db),exceptions:getExceptions(db),courses,apiTokens:listApiTokens(db,user.id),oauthClients:listOAuthClients(db,user.id),oauthGrants:listOAuthGrants(db,user.id),
+    canvasView.oauth=loginProviders(env).canvas;
+    if(canvasView.oauth){
+     canvasView.signInLinked=!!db.prepare('SELECT 1 FROM canvas_identities WHERE origin=? AND user_id=?').get(env.canvasOrigin,user.id);
+    }
+    return json(res,{user:profile,googleLinkAvailable:loginProviders(env).google&&!hasSchoolEmailIdentity(user),csrf:session.csrf,settings:JSON.parse(user.settings),pwa:pwaState(db,user),config:getConfig(db),exceptions:getExceptions(db),courses,apiTokens:listApiTokens(db,user.id),oauthClients:listOAuthClients(db,user.id),oauthGrants:listOAuthGrants(db,user.id),
      assignments:assignmentViews(db,user.id),removedCourses:learning.removed,canvas:canvasView,
      tasks:listTasks(db,user.id),
      clubs:clubDirectory(db,user.id),lunch:lunchView(db),announcements:db.prepare('SELECT * FROM announcements ORDER BY start_date DESC').all(),feedStatus:db.prepare('SELECT kind,last_attempt,last_success,error FROM feed_status').all(),demo:env.demo,beta:!!env.beta,serverNow:env.demo?'2026-09-08T13:47:00.000Z':new Date().toISOString()});

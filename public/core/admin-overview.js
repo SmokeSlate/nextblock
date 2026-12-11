@@ -3,7 +3,7 @@ export function adminOverview({state,config}){
  const checks=[
   {id:'year',label:'School year',ready:config.verified===true,required:true,detail:config.verified?'Verified against an official source':'Needs administrator verification',tab:'year'},
   {id:'classroom',label:'Google Classroom',ready:services.classroom?.configured===true,required:true,detail:services.classroom?.configured?'Apps Script bridge configured':'Bridge settings are missing on the server',tab:'overview'},
-  {id:'canvas',label:'Canvas keys',ready:services.canvas?.configured===true,required:false,detail:services.canvas?.configured?`Personal keys accepted${services.canvas.host?' for '+services.canvas.host:''}`:'Optional Canvas origin is not configured',tab:'overview'},
+  {id:'canvas',label:'Canvas',ready:services.canvas?.configured===true,required:false,detail:services.canvas?.oauth?'Canvas sign-in and sync configured':services.canvas?.configured?'Personal tokens enabled. Add a developer key for Canvas sign-in.':'Canvas is not configured',tab:'overview'},
   {id:'feeds',label:'School calendar feed',ready:services.schoolFeed?.configured===true,required:false,detail:services.schoolFeed?.configured?'Automatic source configured':'Manual calendar imports remain available',tab:'imports'},
   {id:'notifications',label:'Push notifications',ready:services.notifications?.configured===true,required:false,detail:services.notifications?.configured?'Web push keys configured':'Optional push keys are missing',tab:'overview'},
   {id:'ai',label:'Lunch summaries',ready:services.ai?.configured===true,required:false,detail:services.ai?.configured?`Model configured${services.ai.model?' as '+services.ai.model:''}`:'Optional local model is not configured',tab:'overview'}

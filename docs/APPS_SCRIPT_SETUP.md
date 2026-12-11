@@ -1,6 +1,6 @@
 # Apps Script setup
 
-WickCentral no longer needs a Google OAuth client ID or client secret. Google permissions live inside a centrally managed Apps Script web app. WickCentral receives signed snapshots, not Google access or refresh tokens.
+Google OAuth handles WickCentral sign-in. Google Classroom and Calendar permissions live inside a separate, centrally managed Apps Script web app that sends signed snapshots. See [sign-in setup](../DEPLOY.md#2-set-up-sign-in-and-classroom).
 
 Apps Script asks each student to authorize Classroom and Calendar access. A Workspace administrator may block those scopes. This setup does not bypass school policy or Google's verification rules.
 
@@ -49,7 +49,7 @@ Reconnect is also the trigger-repair path. After Google confirms the user's scop
 ## 4. Authorize and test
 
 1. Start WickCentral.
-2. Open its sign-in page and choose **Continue through Apps Script**.
+2. Sign in and choose **Connect Google Classroom** in Settings. On a legacy deployment without Google OAuth, choose **Continue through Apps Script** on the sign-in page.
 3. Sign in with the intended school account and approve the requested permissions.
 4. WickCentral opens the script in a small separate window. The script pairs the account, rotates the recurring one-minute trigger, and runs one complete Classroom cycle while Google can still show missing-permission errors.
 5. The script submits the secure callback only after that cycle succeeds. Classes should already be saved when focus returns to WickCentral; use **Refresh data** to read the completed snapshot. Open **Phone calendar setup** to enable calendar publishing.

@@ -1,6 +1,6 @@
 # Deploy WickCentral
 
-This deployment runs the Node server and SQLite in Docker. Qwen3-4B runs outside Docker through a native llama.cpp system service. Google access stays in the centrally managed Apps Script project.
+This deployment runs the Node server and SQLite in Docker. Qwen3-4B runs outside Docker through a native llama.cpp system service. Google Workspace and Canvas sign-in use server-registered OAuth clients. The school Apps Script separately handles Google Classroom and Calendar.
 
 ## 1. Prepare the host
 
@@ -18,6 +18,8 @@ Set these values in `.env`:
 
 ```dotenv
 APP_ORIGIN=https://schedule.your-domain.example
+GOOGLE_OAUTH_CLIENT_ID=your-google-web-client-id
+GOOGLE_OAUTH_CLIENT_SECRET=your-google-web-client-secret
 APPS_SCRIPT_WEB_APP_URL=https://script.google.com/macros/s/DEPLOYMENT_ID/exec
 APPS_SCRIPT_SHARED_SECRET=keep-the-generated-value
 ALLOWED_GOOGLE_DOMAINS=north.example,south.example
@@ -37,14 +39,20 @@ Do not commit `.env` or paste its secrets into chat.
 
 Existing deployments created before push notifications need one VAPID key pair. Run `npx web-push generate-vapid-keys`, add both keys and the public HTTPS site URL as `VAPID_SUBJECT`, then recreate the app container. Keep the private key secret and stable.
 
-## 2. Deploy Apps Script
+## 2. Set up sign-in and Classroom
+
+Create a **Web application** OAuth client in Google Cloud. Register the `APP_ORIGIN` followed by `/auth/google/callback` as an authorized redirect URI, and put its client ID and secret in `.env`. WickCentral requests `openid email profile` and requires a verified email and an approved Workspace domain. Publish the consent screen or add test users as needed. Each school may need to approve the OAuth client under its Workspace policy. See [Google's OpenID Connect documentation](https://developers.google.com/identity/openid-connect/openid-connect).
+
+For Canvas sign-in and coursework, register the `APP_ORIGIN` followed by `/auth/canvas/callback` and configure a scoped developer key. All native apps use these same server callbacks through the system browser. See [Canvas setup](docs/CANVAS_SETUP.md).
+
+Apps Script provides Classroom and secondary calendar sync. Deploy it if you use either integration.
 
 Follow [docs/APPS_SCRIPT_SETUP.md](docs/APPS_SCRIPT_SETUP.md). In short:
 
 1. Create one operator-owned standalone Apps Script project.
 2. copy in `google-apps-script/Code.gs` and `google-apps-script/appsscript.json`.
 3. Set `WICKCENTRAL_URL` and `WICKCENTRAL_SHARED_SECRET` in Script Properties.
-4. Deploy it as a web app that executes as the user accessing it and is limited to the school domain. Repeat the deployment under each accepted Workspace domain. A North-scoped deployment cannot sign in South Campus users.
+4. Deploy it as a web app that executes as the user accessing it and is limited to the school domain. A North-scoped deployment can sync Classroom only for its own users.
 5. Put its `/exec` URL in `APPS_SCRIPT_WEB_APP_URL`.
 
 Students must not receive edit access to the script or its properties. The bridge secret authenticates imported school identity and Classroom membership.
@@ -61,7 +69,7 @@ http://localhost:3010
 
 The mb-1 connector runs as a host service, while the app container uses host networking and binds only to loopback. Copy the tunnel token to `/etc/cloudflared/wickcentral.token` with mode `0600`; do not pass it to application code.
 
-Do not forward router ports or publish port 11435. Create cache-bypass rules for `/auth/*`, `/bridge/*`, `/api/*`, `/calendar/*`, and HTML. Avoid logging private calendar URLs.
+Do not forward router ports or publish port 11435. Create cache-bypass rules for `/auth/*`, `/oauth/*`, `/bridge/*`, `/api/*`, `/calendar/*`, and HTML. Exclude OAuth callback query strings and private calendar URLs from proxy logs.
 
 ## 4. Download the model and start
 
@@ -89,15 +97,14 @@ A healthy endpoint proves only that Node and SQLite answer. Test Apps Script pai
 
 ## 5. Pair the first account
 
-Open the public WickCentral address and choose **Continue through Apps Script**. Google opens the central script under the student's account. After authorization, the script:
+Open the public WickCentral address and choose **Continue with Google**. Existing Apps Script users keep their WickCentral data. In Settings, choose **Connect Google Classroom** if the bridge is disconnected. After authorization, the script:
 
 - signs the pairing request;
 - installs a one-minute trigger owned by that student;
 - imports the first Classroom snapshot;
-- returns the browser to WickCentral;
-- creates the normal seven-day local session.
+- returns the browser to WickCentral.
 
-Confirm that the email and courses are correct. The exact email in `ADMIN_EMAILS` receives calendar administration access.
+Confirm the email and courses. Google accounts with an exact email in `ADMIN_EMAILS` receive calendar administration access. If Canvas is configured, connect it in Settings and verify that Canvas sign-in opens the same WickCentral account. The legacy Apps Script sign-in remains available on deployments without Google OAuth.
 
 ## 6. Verify the school baseline
 
