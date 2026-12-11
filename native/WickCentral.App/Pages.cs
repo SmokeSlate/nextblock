@@ -1080,6 +1080,31 @@ internal static class Ui
     {
         var grid = new Grid { ColumnSpacing = 9, RowSpacing = 10 };
         foreach (var card in cards) grid.Children.Add(card);
+        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacCatalyst())
+        {
+            var columns = 0;
+            grid.SizeChanged += (_, _) => ArrangeDesktop(grid.Width);
+            ArrangeDesktop(0);
+            return grid;
+
+            void ArrangeDesktop(double width)
+            {
+                var nextColumns = width >= 1050 ? 7 : width >= 640 ? 4 : width >= 360 ? 2 : 1;
+                if (columns == nextColumns) return;
+                columns = nextColumns;
+                grid.ColumnDefinitions.Clear();
+                grid.RowDefinitions.Clear();
+                for (var index = 0; index < columns; index++)
+                    grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+                for (var index = 0; index < cards.Count; index++)
+                {
+                    if (index % columns == 0) grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+                    Grid.SetColumn(cards[index], index % columns);
+                    Grid.SetRow(cards[index], index / columns);
+                }
+            }
+        }
+
         var viewport = new ScrollView { Orientation = ScrollOrientation.Horizontal, Content = grid, HorizontalScrollBarVisibility = ScrollBarVisibility.Default };
         bool? compact = null;
         viewport.SizeChanged += (_, _) => Arrange(viewport.Width < 720);

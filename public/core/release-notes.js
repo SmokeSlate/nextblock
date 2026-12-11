@@ -8,7 +8,8 @@ export const RELEASES=[
    'Google and Canvas support OAuth sign-in when configured. Existing users can link Canvas in Settings.',
    'North lunch menus have clearer sections and day navigation.',
    'The preview includes updated planner dates and notification handling.',
-   'Clubs and Class chat are deprecated. Open them from Deprecated features in Help & updates.'
+   'Clubs and Class chat are deprecated. Open them from Deprecated features in Help & updates.',
+   'Schedule keeps the date picker and Day, Week, and Month controls visible as you scroll. Select a date in Week to open its day.'
   ]
  },
  {
