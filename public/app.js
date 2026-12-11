@@ -1,13 +1,13 @@
-import {icon} from './icons.js?v=59';
-import {BLOCKS,ROTATION,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,validDate,weekday,ZONE} from './core/schedule.js?v=59';
-import {schedulePresentation} from './core/schedule-presentation.js?v=59';
-import {scheduleShareText,outstandingWorkCount,navigationAccess,pastLunchHistory} from './core/student-tools.js?v=59';
-import {assignmentGroups,assignmentCounts,COMPLETE_ASSIGNMENT_STATES} from './core/assignments.js?v=59';
-import {createOfflineSnapshot,restoreOfflineSnapshot} from './core/offline-data.js?v=59';
-import {APP_VERSION,RELEASES} from './core/release-notes.js?v=59';
-import {onboardingPhase,ONBOARDING_PHASES} from './core/onboarding.js?v=59';
-import {adminOverview} from './core/admin-overview.js?v=59';
-import {structureNorthMenu,northHighlightItems,adjacentMenuDate,isClosedMenu} from './core/lunch-menu.js?v=59';
+import {icon} from './icons.js?v=60';
+import {BLOCKS,ROTATION,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,validDate,weekday,ZONE} from './core/schedule.js?v=60';
+import {schedulePresentation} from './core/schedule-presentation.js?v=60';
+import {scheduleShareText,outstandingWorkCount,navigationAccess,pastLunchHistory} from './core/student-tools.js?v=60';
+import {assignmentGroups,assignmentCounts,COMPLETE_ASSIGNMENT_STATES} from './core/assignments.js?v=60';
+import {createOfflineSnapshot,restoreOfflineSnapshot} from './core/offline-data.js?v=60';
+import {APP_VERSION,RELEASES} from './core/release-notes.js?v=60';
+import {onboardingPhase,ONBOARDING_PHASES} from './core/onboarding.js?v=60';
+import {adminOverview} from './core/admin-overview.js?v=60';
+import {structureNorthMenu,northHighlightItems,adjacentMenuDate,isClosedMenu} from './core/lunch-menu.js?v=60';
 const root=document.querySelector('#app'),modal=document.querySelector('#modal');
 const favicon=document.querySelector('link[rel="icon"]'),defaultFaviconHref=favicon?.href;
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -176,7 +176,7 @@ async function updateAppBadge(){
 }
 async function start(){
  if(location.pathname==='/privacy'){renderPrivacy();return;}
- if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('controllerchange',()=>{if(data&&!offline)void persistSnapshot();});serviceWorkerRegistration=await navigator.serviceWorker.register('/sw.js?v=59').catch(()=>null);}
+ if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('controllerchange',()=>{if(data&&!offline)void persistSnapshot();});serviceWorkerRegistration=await navigator.serviceWorker.register('/sw.js?v=60').catch(()=>null);}
  try{publicConfig=await api('/api/public/config');}catch{}
  const signInUrl=new URL(location.href),authError=signInUrl.searchParams.get('auth_error');
  if(authError&&signInUrl.searchParams.has('oauth_return')){renderLogin();return;}
@@ -209,6 +209,12 @@ function renderLogin(){
 function renderPrivacy(){root.innerHTML=`<main id="main" class="privacy-content"><a href="/" class="btn">${icon('left')} Back to Next Block</a><h1 style="margin-top:30px">Your information stays yours.</h1><p>Next Block is a self-hosted student companion, not an official school service. The deployment operator is responsible for approval, security, retention, and backups.</p><h2>What is stored</h2><p>The private database stores your verified school email, display name, preferences, optional custom app icon, imported courses, assignment details, local Canvas completion choices, class chat messages, and personal reminders.</p><h2>Usage analytics</h2><p>Administrators can see aggregate usage, request timings, and account counts. Next Block keeps daily activity for up to 30 days to count active accounts. Search terms and student content stay out of analytics.</p><h2>Learning-system access</h2><p>The school-owned Apps Script sends signed Google Classroom snapshots. Google sign-in verifies your school identity. Next Block discards Google sign-in tokens, and Apps Script keeps its own Classroom permission. Next Block encrypts Canvas credentials for coursework sync.</p><h2>Automatic bug reports</h2><p>When enabled, unexpected browser and Apps Script failures send scrubbed error text, the app version, page path, browser type, and a one-way account fingerprint. Reports exclude request bodies, query strings, emails, tokens, classes, assignments, and lunch content. You can turn them off in Settings.</p><h2>Class chat</h2><p>An administrator must approve each class before chat is available. Every read and post requires a current verified membership in that exact imported class. Messages show display names, not email addresses.</p><h2>Calendar sync</h2><p>Next Block can update a dedicated Google calendar or publish private subscription links. It never edits your primary Google calendar. Treat a subscription link like a password.</p><h2>Push notifications</h2><p>Notifications are optional and enabled separately on each device. Next Block stores the device push endpoint and encryption keys.</p><h2>Offline storage</h2><p>If you opt in, the service worker keeps a 24-hour device snapshot of your schedule, visible assignment titles and descriptions, and lunch menus. It excludes class chats, personal tasks, classmates, email addresses, and authentication tokens. Do not enable it on a shared device.</p><h2>Your controls</h2><p>Settings lets you change your display name, app name and icon, stop discovery, control automatic bug reports, disconnect integrations, hide or remove courses, export your records, and delete your account.</p></main>`;}
 function accountMenu(){const dark=document.documentElement.dataset.theme==='dark';return `<div class="account-menu" role="menu" aria-label="Account menu"><div class="account-menu-profile">${avatar('large')}<div><strong>${h(data.user.name)}</strong><span>${h(data.user.email||'Offline profile')}</span></div></div><div class="account-menu-status"><span class="status-dot"></span>${offline?'Offline schedule':data.user.studentVerified?'Verified student':'Verification pending'}</div><div class="account-menu-items"><button role="menuitem" data-tab="settings">${icon('settings')}<span><strong>Settings</strong><small>Profile, blocks, connections</small></span>${icon('chevron')}</button><button role="menuitem" data-tab="help">${icon('info')}<span><strong>Help & updates</strong><small>Setup guide, instructions, version history</small></span>${icon('chevron')}</button><button role="menuitem" data-action="sync" ${disabled()} ${busy?'disabled':''}>${icon('sync',busy?'rotate':'')}<span><strong>${busy?'Refreshing':'Refresh data'}</strong><small>Load the latest saved information</small></span></button><button role="menuitem" data-action="toggle-theme" ${disabled()}>${icon(dark?'sun':'moon')}<span><strong>Use ${dark?'light':'dark'} appearance</strong><small>Change it for this account</small></span></button>${data.user.admin?`<button role="menuitem" data-tab="admin">${icon('shield')}<span><strong>Administration</strong><small>School calendar controls</small></span>${icon('chevron')}</button>`:''}<button role="menuitem" data-action="logout">${icon('logout')}<span><strong>Sign out</strong><small>End this browser session</small></span></button></div></div>`;}
 function frame(body,scheduleControls=''){
+ const previous=scheduleControls&&!matchMedia('(prefers-reduced-motion: reduce)').matches
+  ?root.querySelector('.schedule-controls'):null;
+ const viewChanged=previous&&previous.dataset.scheduleView!==mode;
+ const period=previous?schedulePeriod():null;
+ const periodChanged=previous&&previous.dataset.schedulePeriod!==period;
+ const previousThumb=viewChanged?scheduleThumbBounds(previous):null;
  const items=nav;
  const tabName=[...items,...legacyNav].find(item=>item.id===tab)?.label||(tab==='admin'?'Administration':tab==='settings'?'Settings':tab==='help'?'Help & updates':'Schedule');
  const headerDate=tab==='today'||tab==='lunch'?selected:today();
@@ -219,16 +225,40 @@ function frame(body,scheduleControls=''){
  configureAppsScriptLinks();
  const sidebar=document.createElement('aside');sidebar.className='sidebar';sidebar.innerHTML=`<div class="brand"><span class="brand-mark" aria-hidden="true"></span><div>Next Block<small>${h(data.config.schoolName)}</small></div></div><div class="nav-caption">Navigate</div><nav aria-label="Main navigation">${tabs}</nav>`;root.prepend(sidebar);
  hydrateProfilePhoto();tick();
+ if(viewChanged||periodChanged){
+  const easing='cubic-bezier(.22,1,.36,1)';
+  const offset=viewChanged?0:period>previous.dataset.schedulePeriod?8:-8;
+  root.querySelector('.dashboard,.week-overview,.calendar-scroll')?.animate?.([
+   {opacity:.88,transform:`translateX(${offset}px)`},{opacity:1,transform:'none'}
+  ],{duration:190,easing});
+  if(previousThumb){
+   const currentThumb=scheduleThumbBounds(root);
+   const distance=previousThumb.left-currentThumb.left;
+   const scale=previousThumb.width/currentThumb.width;
+   root.querySelector('.schedule-view-thumb').animate?.([
+    {transform:`translateX(${distance}px) scaleX(${scale})`},{transform:'none'}
+   ],{duration:220,easing});
+  }
+ }
 }
 function heading(title,description,actions=''){return `<div class="page-heading"><div><h1>${h(title)}</h1><p>${h(description)}</p></div>${actions?`<div class="heading-actions">${actions}</div>`:''}</div>`;}
 function dateStrip(){const start=weekStart(selected);return `<div class="date-strip"><button class="icon-btn" data-action="week-prev" aria-label="Previous week">${icon('left')}</button><div class="week-days">${Array.from({length:7},(_,i)=>{const d=addDays(start,i),day=daySchedule(d,data.config,data.exceptions,data.settings),personal=!!data.settings.lunchOrderDays?.[d];return `<button class="week-day ${d===selected?'selected':''} ${!day.open?'closed':''} ${day.exception?'special':''} ${personal?'personal-lunch':''} ${d===today()?'is-today':''}" data-date="${d}" aria-label="${h(dateLong(d))}${day.reason?', '+h(day.reason):''}${personal?', personal lunch order':''}" aria-pressed="${d===selected}"><span>${fmt(d,{weekday:'short'})}</span><strong>${Number(d.slice(-2))}</strong><span class="day-dot" aria-hidden="true"></span></button>`;}).join('')}</div><button class="icon-btn" data-action="week-next" aria-label="Next week">${icon('chevron')}</button></div>`;}
+function schedulePeriod(){
+ if(mode==='month')return selected.slice(0,7);
+ return mode==='week'?weekStart(selected):selected;
+}
+function scheduleThumbBounds(container){
+ const thumb=container.querySelector('.schedule-view-thumb').getBoundingClientRect();
+ const track=container.querySelector('.schedule-view').getBoundingClientRect();
+ return {left:thumb.left-track.left,width:thumb.width};
+}
 function scheduleHeader(){
  const title=mode==='month'?fmt(selected,{month:'long',year:'numeric'}):mode==='week'?'Week of '+fmt(weekStart(selected),{month:'short',day:'numeric'}):fmt(selected,{weekday:'short',month:'short',day:'numeric'});
  const modes=[['day','Day'],['week','Week'],['month','Month']];
- const views=modes.map(([id,label])=>`<button data-mode="${id}" class="${mode===id?'active':''}" aria-pressed="${mode===id}">${label}</button>`).join('');
+ const views=modes.map(([id,label])=>`<button data-mode="${id}" class="${mode===id?'active':''}" aria-pressed="${mode===id}">${mode===id?'<span class="schedule-view-thumb" aria-hidden="true"></span>':''}<span class="schedule-view-label">${label}</span></button>`).join('');
  const monthNavigation=mode==='month'?`<div class="month-navigation"><button class="icon-btn" data-action="month-prev" aria-label="Previous month">${icon('left')}</button><button class="icon-btn" data-action="month-next" aria-label="Next month">${icon('chevron')}</button></div>`:'';
  const jumpToday=mode!=='day'||selected!==today()?'<button class="btn small" data-action="jump-today">Today</button>':'';
- return `<div class="schedule-controls"><div class="schedule-date-controls"><h1><button class="schedule-date-button" data-action="date-picker" aria-label="Choose a date, ${h(title)}">${h(title)} ${icon('chevron')}</button></h1>${monthNavigation}</div>${mode==='month'?'':dateStrip()}<div class="schedule-view-actions"><div class="segmented schedule-view" role="group" aria-label="Schedule view">${views}</div>${jumpToday}</div></div>`;
+ return `<div class="schedule-controls" data-schedule-view="${mode}" data-schedule-period="${schedulePeriod()}"><div class="schedule-date-controls"><h1><button class="schedule-date-button" data-action="date-picker" aria-label="Choose a date, ${h(title)}">${h(title)} ${icon('chevron')}</button></h1>${monthNavigation}</div>${mode==='month'?'':dateStrip()}<div class="schedule-view-actions"><div class="segmented schedule-view" role="group" aria-label="Schedule view">${views}</div>${jumpToday}</div></div>`;
 }
 
 function empty(title,message,i='calendar',action=''){return `<div class="empty"><div class="empty-icon">${icon(i)}</div><h2>${h(title)}</h2><p>${h(message)}</p>${action}</div>`;}

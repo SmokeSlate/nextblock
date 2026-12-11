@@ -1,4 +1,4 @@
-import {BLOCKS} from './schedule.js?v=59';
+import {BLOCKS} from './schedule.js?v=60';
 
 const FREE_NAME=/^(?:study hall|free|free period|open period)$/i;
 

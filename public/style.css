@@ -326,9 +326,15 @@
 .schedule-date-button .icon{width:13px;height:13px;flex:none;color:var(--green);transform:rotate(90deg)}
 .schedule-date-button:hover{color:var(--green)}
 .schedule-view-actions{flex:none;margin-left:auto}
-.schedule-view{border-radius:999px;border:1px solid var(--line);gap:1px}
-.schedule-view button{min-height:31px;min-width:57px;padding:4px 8px;border-radius:999px;font-size:12px;font-weight:600;color:var(--muted)}
-.schedule-view button.active{color:var(--green)}
+.schedule-view{position:relative;isolation:isolate;border-radius:999px;border:1px solid var(--line);gap:1px}
+.schedule-view button{position:relative;min-height:31px;min-width:57px;padding:4px 8px;border-radius:999px;font-size:12px;font-weight:600;color:var(--muted)}
+.schedule-view button.active{color:var(--green);background:transparent;box-shadow:none}
+.schedule-view-thumb{position:absolute;inset:0;border-radius:inherit;background:var(--surface);box-shadow:0 1px 3px #0001;transform-origin:left center;pointer-events:none}
+.schedule-view-label{position:relative;z-index:1}
+@media(prefers-reduced-motion:no-preference){
+ .schedule-controls :is(.schedule-date-button,.week-day,.date-strip>.icon-btn,.month-navigation>.icon-btn){transition:transform .12s ease-out,background-color .15s ease-out}
+ .schedule-controls :is(.schedule-date-button,.week-day,.date-strip>.icon-btn,.month-navigation>.icon-btn):active{transform:scale(.96)}
+}
 .schedule-view-actions>.btn{min-height:37px}
 .schedule-controls .date-strip{flex:1 1 350px;max-width:600px;margin:0;padding:2px;gap:2px;border:1px solid var(--line);border-radius:13px;background:var(--surface)}
 .schedule-controls .week-days{gap:2px}
