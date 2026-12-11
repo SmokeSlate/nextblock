@@ -1,13 +1,13 @@
-import {icon} from './icons.js?v=58';
-import {BLOCKS,ROTATION,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,validDate,weekday,ZONE} from './core/schedule.js?v=58';
-import {schedulePresentation} from './core/schedule-presentation.js?v=58';
-import {scheduleShareText,outstandingWorkCount,navigationAccess,pastLunchHistory} from './core/student-tools.js?v=58';
-import {assignmentGroups,assignmentCounts,COMPLETE_ASSIGNMENT_STATES} from './core/assignments.js?v=58';
-import {createOfflineSnapshot,restoreOfflineSnapshot} from './core/offline-data.js?v=58';
-import {APP_VERSION,RELEASES} from './core/release-notes.js?v=58';
-import {onboardingPhase,ONBOARDING_PHASES} from './core/onboarding.js?v=58';
-import {adminOverview} from './core/admin-overview.js?v=58';
-import {structureNorthMenu,northHighlightItems,adjacentMenuDate,isClosedMenu} from './core/lunch-menu.js?v=58';
+import {icon} from './icons.js?v=59';
+import {BLOCKS,ROTATION,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,validDate,weekday,ZONE} from './core/schedule.js?v=59';
+import {schedulePresentation} from './core/schedule-presentation.js?v=59';
+import {scheduleShareText,outstandingWorkCount,navigationAccess,pastLunchHistory} from './core/student-tools.js?v=59';
+import {assignmentGroups,assignmentCounts,COMPLETE_ASSIGNMENT_STATES} from './core/assignments.js?v=59';
+import {createOfflineSnapshot,restoreOfflineSnapshot} from './core/offline-data.js?v=59';
+import {APP_VERSION,RELEASES} from './core/release-notes.js?v=59';
+import {onboardingPhase,ONBOARDING_PHASES} from './core/onboarding.js?v=59';
+import {adminOverview} from './core/admin-overview.js?v=59';
+import {structureNorthMenu,northHighlightItems,adjacentMenuDate,isClosedMenu} from './core/lunch-menu.js?v=59';
 const root=document.querySelector('#app'),modal=document.querySelector('#modal');
 const favicon=document.querySelector('link[rel="icon"]'),defaultFaviconHref=favicon?.href;
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -176,7 +176,7 @@ async function updateAppBadge(){
 }
 async function start(){
  if(location.pathname==='/privacy'){renderPrivacy();return;}
- if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('controllerchange',()=>{if(data&&!offline)void persistSnapshot();});serviceWorkerRegistration=await navigator.serviceWorker.register('/sw.js?v=58').catch(()=>null);}
+ if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('controllerchange',()=>{if(data&&!offline)void persistSnapshot();});serviceWorkerRegistration=await navigator.serviceWorker.register('/sw.js?v=59').catch(()=>null);}
  try{publicConfig=await api('/api/public/config');}catch{}
  const signInUrl=new URL(location.href),authError=signInUrl.searchParams.get('auth_error');
  if(authError&&signInUrl.searchParams.has('oauth_return')){renderLogin();return;}

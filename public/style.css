@@ -330,7 +330,7 @@
 .schedule-view button{min-height:31px;min-width:57px;padding:4px 8px;border-radius:999px;font-size:12px;font-weight:600;color:var(--muted)}
 .schedule-view button.active{color:var(--green)}
 .schedule-view-actions>.btn{min-height:37px}
-.schedule-controls .date-strip{flex:1 1 350px;max-width:440px;margin:0;padding:2px;gap:2px;border:1px solid var(--line);border-radius:13px;background:var(--surface)}
+.schedule-controls .date-strip{flex:1 1 350px;max-width:600px;margin:0;padding:2px;gap:2px;border:1px solid var(--line);border-radius:13px;background:var(--surface)}
 .schedule-controls .week-days{gap:2px}
 .schedule-controls .week-day{gap:0;min-height:38px;padding-bottom:2px;border-radius:10px}
 .schedule-controls .week-day span{font-size:10px;line-height:1.2}
@@ -343,7 +343,7 @@
 .schedule-controls .date-strip>.icon-btn,.month-navigation>.icon-btn{flex:none;width:31px;height:38px}
 .month-navigation>.icon-btn{border:1px solid var(--line);background:var(--surface)}
 @media(min-width:1201px){
- .schedule-controls:has(.date-strip){display:grid;grid-template-columns:minmax(max-content,1fr) minmax(360px,440px) minmax(max-content,1fr)}
+ .schedule-controls:has(.date-strip){display:grid;grid-template-columns:minmax(max-content,1fr) minmax(360px,600px) minmax(max-content,1fr)}
 }
 .schedule-print-title{display:none}
 
