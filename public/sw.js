@@ -1,8 +1,8 @@
 /* Public app shell only. Never intercept or cache authentication or API data. */
-const CACHE='wickcentral-shell-v62';
+const CACHE='wickcentral-shell-v63';
 const PRIVATE_CACHE='wickcentral-private-v1';
 const PRIVATE_SNAPSHOT='/__wickcentral_private_snapshot__';
-const ASSETS=['/','/index.html','/app.js?v=62','/style.css?v=62','/pairing.js?v=12','/icons.js?v=62','/core/schedule.js?v=62','/core/schedule-presentation.js?v=62','/core/student-tools.js?v=62','/core/assignments.js?v=62','/core/offline-data.js?v=62','/core/release-notes.js?v=62','/core/onboarding.js?v=62','/core/admin-overview.js?v=62','/core/lunch-menu.js?v=62','/icons/icon.svg?v=3','/icons/brand-mark.svg','/icons/icon-192.png','/icons/icon-512.png','/icons/maskable-512.png','/icons/next-block-wordmark.svg','/icons/google-sign-in.png','/icons/canvas-sign-in.svg','/fonts/Inter-Variable.woff2'];
+const ASSETS=['/','/index.html','/app.js?v=63','/style.css?v=63','/pairing.js?v=12','/icons.js?v=63','/core/schedule.js?v=63','/core/schedule-presentation.js?v=63','/core/student-tools.js?v=63','/core/assignments.js?v=63','/core/offline-data.js?v=63','/core/release-notes.js?v=63','/core/onboarding.js?v=63','/core/admin-overview.js?v=63','/core/lunch-menu.js?v=63','/icons/icon.svg?v=3','/icons/brand-mark.svg','/icons/icon-192.png','/icons/icon-512.png','/icons/maskable-512.png','/icons/next-block-wordmark.svg','/icons/google-sign-in.png','/icons/canvas-sign-in.svg','/fonts/Inter-Variable.woff2'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith('wickcentral-shell-')&&key!==CACHE)await caches.delete(key);await self.clients.claim();})()));
 self.addEventListener('fetch',event=>{

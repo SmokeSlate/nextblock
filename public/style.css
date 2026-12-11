@@ -466,3 +466,20 @@
  .login-agenda-block{width:28px;height:28px}
  .login-agenda-now{padding-inline:6px}
 }
+
+/* Compact display density */
+[data-density=compact] .content{padding-top:clamp(15px,1.8vw,24px)}
+[data-density=compact] .content .page-heading{margin-bottom:16px}
+[data-density=compact] .content :is(.timeline,.task-list,.week-overview){gap:6px}
+[data-density=compact] .content :is(.dashboard,.course-grid,.dining-grid,.lunch-weeks){gap:12px}
+[data-density=compact] .period{min-height:64px;padding-block:8px}
+[data-density=compact] .dashboard .hero{padding-block:12px;margin-bottom:13px}
+[data-density=compact] .task-row{padding-block:10px}
+[data-density=compact] .assignment-group{margin-block:17px}
+[data-density=compact] .content :is(.card,.course-card,.dining-card){padding-block:14px}
+[data-density=compact] .course-card footer{padding-top:13px}
+[data-density=compact] .week-column{padding-block:8px}
+[data-density=compact] .week-period{padding-block:5px;margin-top:4px}
+@media screen and (min-width:761px){
+ [data-density=compact] .calendar-day{min-height:115px;padding-block:7px}
+}
