@@ -36,9 +36,9 @@
 .account-menu:before{content:'';position:absolute;right:17px;top:-6px;width:11px;height:11px;background:var(--surface);border-left:1px solid var(--line);border-top:1px solid var(--line);transform:rotate(45deg)}
 .account-menu-profile{display:flex;align-items:center;gap:12px;padding:9px 10px 12px}
 .account-menu-profile>div{min-width:0}
-.account-menu-profile strong,.account-menu-profile span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.account-menu-profile strong{font-size:14px}
-.account-menu-profile span{font-size:10px;color:var(--muted);margin-top:2px}
+.account-menu-profile>div>:is(strong,span){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.account-menu-profile>div>strong{font-size:14px}
+.account-menu-profile>div>span{font-size:10px;color:var(--muted);margin-top:2px}
 .account-menu-status{margin:0 6px 7px;padding:8px 10px;border-radius:10px;background:var(--green-soft);color:var(--green);font-size:10px;font-weight:650}
 .account-menu-items{padding-top:6px;border-top:1px solid var(--line)}
 .account-menu-items button{display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;padding:10px;border-radius:11px;text-align:left}
