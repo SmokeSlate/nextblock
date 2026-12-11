@@ -22,6 +22,7 @@ public sealed class App : Application
         this.secrets = secrets;
         api.OnTokensChanged = SaveOAuthTokens;
         Theme.Initialize(this);
+        Theme.Changed += () => LiveActivityService.SyncFromCache(api, force: true);
         _ = RestoreSession();
     }
 
@@ -33,7 +34,11 @@ public sealed class App : Application
                 ? new NavigationPage(new ConnectPage(api, oauth, secrets, ShowHome))
                 : new SplashPage();
         window = new Window(initial);
-        window.Resumed += (_, _) => _ = RefreshNotifications();
+        window.Resumed += (_, _) =>
+        {
+            _ = RefreshNotifications();
+            LiveActivityService.SyncFromCache(api, force: true);
+        };
         _ = CheckForUpdateOnLaunch();
         return window;
     }
@@ -125,11 +130,13 @@ public sealed class App : Application
         if (api.RefreshToken is null) ClearOAuthStorage();
         if (window is not null && window.Page is not HomeShell) window.Page = new HomeShell(api, notifications, updater, secrets, SignOut);
         _ = RefreshNotifications();
+        LiveActivityService.SyncFromCache(api, force: true);
     }
 
     private void SignOut()
     {
         _ = notifications.DisableDeviceAlerts();
+        LiveActivityService.ClearAllOnSignOut();
         var refresh = api.RefreshToken;
         api.ClearTokens();
         secrets.Remove("wickcentral.apiToken");

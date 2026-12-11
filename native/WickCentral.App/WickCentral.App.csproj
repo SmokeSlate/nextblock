@@ -33,4 +33,14 @@
     <MauiImage Include="Resources\Images\*.svg" Exclude="Resources\Images\logo_mark.svg" BaseSize="24,24" />
     <MauiImage Include="Resources\Images\logo_mark.svg" BaseSize="164,180" />
   </ItemGroup>
+  <ItemGroup Condition="$(TargetFramework.Contains('-ios')) and Exists('Platforms\iOS\WidgetExtension\build\libWickCentralActivityBridge.a')">
+    <NativeReference Include="Platforms\iOS\WidgetExtension\build\libWickCentralActivityBridge.a">
+      <Kind>Static</Kind>
+      <ForceLoad>true</ForceLoad>
+      <SmartLink>false</SmartLink>
+      <Frameworks>Foundation UIKit SwiftUI WidgetKit</Frameworks>
+      <WeakFrameworks>ActivityKit</WeakFrameworks>
+      <LinkerFlags>-L/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos -L/usr/lib/swift -Wl,-rpath,/usr/lib/swift -Wl,-rpath,@executable_path/Frameworks</LinkerFlags>
+    </NativeReference>
+  </ItemGroup>
 </Project>

@@ -18,5 +18,6 @@ src-tauri/target/
 src-tauri/gen/schemas/
 native/**/bin/
 native/**/obj/
+native/WickCentral.App/Platforms/iOS/WidgetExtension/build/
 /native-releases/
 native/visual-tests/artifacts/

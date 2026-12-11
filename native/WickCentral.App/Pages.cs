@@ -724,11 +724,70 @@ internal static class Ui
         return banner;
     }
 
-    public static Border PinnedHero(bool isCurrent, bool hasNext, string title, string detail, string? countdown, double? progress, out Label? countdownView, out ProgressBar? progressView)
+    public static Border PinnedHero(bool isCurrent, bool hasNext, string title, string detail, string? countdown, double? progress, out Label? countdownView, out ProgressBar? progressView, Func<Task<bool>>? onToggleLiveActivity = null, bool liveActivityActive = false)
     {
         countdownView = null;
         progressView = null;
         var phone = DeviceInfo.Current.Idiom == DeviceIdiom.Phone;
+
+        Border? MakeLivePill()
+        {
+            if (onToggleLiveActivity is null) return null;
+            var active = liveActivityActive;
+            var icon = Symbol("dot.radiowaves.left.and.right", "spark", 11.5, active ? "OnAccent" : "Accent", bold: true);
+            var text = new Label
+            {
+                Text = active ? "Live on" : "Live",
+                FontSize = 11,
+                FontAttributes = FontAttributes.Bold,
+                VerticalTextAlignment = TextAlignment.Center,
+                LineBreakMode = LineBreakMode.NoWrap,
+                MaxLines = 1
+            };
+            var pill = new Border
+            {
+                HeightRequest = 26,
+                Padding = new Thickness(9, 0),
+                StrokeThickness = 0,
+                StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(13) },
+                VerticalOptions = LayoutOptions.Center,
+                AutomationId = "Toggle Live Activity",
+                Content = new HorizontalStackLayout
+                {
+                    Spacing = 4,
+                    VerticalOptions = LayoutOptions.Center,
+                    Children = { icon, text }
+                }
+            };
+            void Paint()
+            {
+                text.Text = active ? "Live on" : "Live";
+                pill.SetDynamicResource(Border.BackgroundColorProperty, active ? "Accent" : "AccentSoft");
+                text.SetDynamicResource(Microsoft.Maui.Controls.Label.TextColorProperty, active ? "OnAccent" : "Accent");
+#if IOS || MACCATALYST
+                icon.SetDynamicResource(SfSymbol.TintColorProperty, active ? "OnAccent" : "Accent");
+#endif
+            }
+            Paint();
+            var busy = false;
+            pill.GestureRecognizers.Add(new TapGestureRecognizer
+            {
+                Command = new Command(async () =>
+                {
+                    if (busy) return;
+                    busy = true;
+                    try
+                    {
+                        HapticClick();
+                        _ = AnimateTap(pill);
+                        active = await onToggleLiveActivity();
+                        Paint();
+                    }
+                    finally { busy = false; }
+                })
+            });
+            return pill;
+        }
 
         if (!hasNext)
         {
@@ -752,14 +811,23 @@ internal static class Ui
                 MaxLines = 1
             };
             clearDetail.SetDynamicResource(Microsoft.Maui.Controls.Label.TextColorProperty, "OnHeroMuted");
+            var livePill = MakeLivePill();
+            var rightItems = new HorizontalStackLayout
+            {
+                Spacing = 8,
+                VerticalOptions = LayoutOptions.Center,
+                HorizontalOptions = LayoutOptions.End,
+                Children = { clearDetail }
+            };
+            if (livePill is not null) rightItems.Children.Add(livePill);
             var strip = new Grid
             {
                 ColumnDefinitions = new ColumnDefinitionCollection { new(GridLength.Star), new(GridLength.Auto) },
                 ColumnSpacing = 10
             };
             strip.Children.Add(clearTitle);
-            Grid.SetColumn(clearDetail, 1);
-            strip.Children.Add(clearDetail);
+            Grid.SetColumn(rightItems, 1);
+            strip.Children.Add(rightItems);
             var clearCard = new Border
             {
                 StrokeThickness = 0,
@@ -838,11 +906,28 @@ internal static class Ui
         {
             Text = detail,
             FontSize = phone ? 12 : 13.5,
+            VerticalTextAlignment = TextAlignment.Center,
             LineBreakMode = LineBreakMode.TailTruncation,
             MaxLines = 1
         };
         location.SetDynamicResource(Microsoft.Maui.Controls.Label.TextColorProperty, "OnHeroMuted");
-        content.Children.Add(location);
+        var heroLivePill = MakeLivePill();
+        if (heroLivePill is not null)
+        {
+            var detailRow = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitionCollection { new(GridLength.Star), new(GridLength.Auto) },
+                ColumnSpacing = 8
+            };
+            detailRow.Children.Add(location);
+            Grid.SetColumn(heroLivePill, 1);
+            detailRow.Children.Add(heroLivePill);
+            content.Children.Add(detailRow);
+        }
+        else
+        {
+            content.Children.Add(location);
+        }
 
         if (progress is { } value)
         {
@@ -2183,6 +2268,7 @@ public sealed class TodayPage : DataPage
             var scene = BuildDaySceneSync(selectedDate, day, savedCourses, savedSettings, savedAssignments);
             dayScenes[selectedDate] = scene;
             ActivateDayScene(scene, animateDirection: null);
+            LiveActivityService.SyncFromCache(Api);
             return true;
         }
         return false;
@@ -2248,7 +2334,13 @@ public sealed class TodayPage : DataPage
 
     private async Task RefreshAtBoundary()
     {
-        try { await Reload(); }
+        try
+        {
+            dayScenes.Remove(date);
+            activeDayScene = null;
+            await Reload();
+            LiveActivityService.SyncFromCache(Api, force: true);
+        }
         finally { transitionLoading = false; }
     }
 
@@ -2279,6 +2371,7 @@ public sealed class TodayPage : DataPage
             savedAssignments = cachedAssignments;
             savedLunch = cachedLunch;
             if (hasFreshNotices) savedNotices[selectedDate] = cachedNotices;
+            LiveActivityService.SyncFromCache(Api);
             return;
         }
 
@@ -2313,6 +2406,7 @@ public sealed class TodayPage : DataPage
             ActivateDayScene(scene, animateDirection: null);
         }
         else await RenderPage(await dayRequest, savedCourses, savedSettings, savedAssignments);
+        LiveActivityService.SyncFromCache(Api, force: true);
         Api.PrefetchAll();
     }
 
@@ -2516,7 +2610,17 @@ public sealed class TodayPage : DataPage
             countdown = CountdownText((current is null ? classStart : classEnd) - now, liveCurrent);
             if (current is not null) progress = (now - classStart).TotalMinutes / Math.Max(1, (classEnd - classStart).TotalMinutes);
         }
-        renderedHero = Ui.PinnedHero(current is not null, nextPeriod is not null, hero, heroDetail, countdown, progress, out liveCountdown, out liveProgress);
+        renderedHero = Ui.PinnedHero(
+            current is not null,
+            nextPeriod is not null,
+            hero,
+            heroDetail,
+            countdown,
+            progress,
+            out liveCountdown,
+            out liveProgress,
+            onToggleLiveActivity: today && LiveActivityService.IsSupported ? ToggleLiveActivityAsync : null,
+            liveActivityActive: today && LiveActivityService.IsActivityActive);
 
         var timeline = new VerticalStackLayout { Spacing = 7 };
         if (day.Open && !string.IsNullOrWhiteSpace(day.Reason))
@@ -2605,6 +2709,18 @@ public sealed class TodayPage : DataPage
         }
         foreach (var notice in (savedNotices.GetValueOrDefault(selectedDate) ?? []).Take(2))
             campusPreview.Children.Add(new VerticalStackLayout { Spacing = 2, Children = { Ui.Eyebrow("School notice"), Ui.Label(notice.Title), Ui.Detail(notice.Body) } });
+    }
+
+    private async Task<bool> ToggleLiveActivityAsync()
+    {
+        if (LiveActivityService.IsActivityActive)
+        {
+            LiveActivityService.EndLiveActivity(manual: true);
+            return false;
+        }
+        var (ok, message) = await LiveActivityService.StartOrUpdateAsync(Api);
+        if (!ok) await ShowError("Live Activity", message);
+        return LiveActivityService.IsActivityActive;
     }
 
     private Task ChooseDate() => Ui.ShowDatePickerModal(
@@ -4414,6 +4530,65 @@ public sealed class SettingsPage(WickCentralApi api, NativeNotifications notific
             row.Children.Add(toggle);
             accountColumn.Children.Add(Ui.Card(row));
         }
+#if IOS
+        if (LiveActivityService.IsSupported)
+        {
+            accountColumn.Children.Add(Ui.Heading("Lock Screen & Live Activity"));
+            var laAuto = new Switch { IsToggled = LiveActivityService.AutoStartEnabled };
+            laAuto.SetDynamicResource(Switch.OnColorProperty, "Accent");
+            laAuto.Toggled += (_, args) =>
+            {
+                LiveActivityService.AutoStartEnabled = args.Value;
+                if (args.Value) LiveActivityService.SyncFromCache(Api, force: true);
+            };
+            var laAutoRow = new Grid { ColumnDefinitions = new ColumnDefinitionCollection { new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 12 };
+            var laAutoText = Ui.Label("Auto-start during school day");
+            laAutoText.VerticalOptions = LayoutOptions.Center;
+            laAutoRow.Children.Add(laAutoText);
+            Grid.SetColumn(laAuto, 1);
+            laAutoRow.Children.Add(laAuto);
+
+            var laStatus = Ui.Detail(LiveActivityService.IsActivityActive
+                ? "Live Activity is active on your Lock Screen and Dynamic Island."
+                : LiveActivityService.AreActivitiesEnabled
+                    ? "Show your current class, countdown, and next period on your Lock Screen."
+                    : "Turn on Live Activities for WickCentral in iOS Settings.");
+            var laButtons = new HorizontalStackLayout { Spacing = 8 };
+            var startOrUpdate = Ui.ActionPill(
+                LiveActivityService.IsActivityActive ? "Update Live Activity" : "Start Live Activity",
+                "dot.radiowaves.left.and.right",
+                "spark",
+                async () =>
+                {
+                    Ui.HapticClick();
+                    var (ok, message) = await LiveActivityService.StartOrUpdateAsync(Api);
+                    if (!ok) await ShowError("Live Activity", message);
+                    if (savedProfile is not null && savedPreferences is not null && savedSchedule is not null)
+                        DrawSettings(savedProfile, savedPreferences, savedSchedule);
+                });
+            laButtons.Children.Add(startOrUpdate);
+            if (LiveActivityService.IsActivityActive)
+            {
+                laButtons.Children.Add(Ui.ActionPill(
+                    "End",
+                    "xmark.circle",
+                    "hide",
+                    async () =>
+                    {
+                        Ui.HapticClick();
+                        LiveActivityService.EndLiveActivity(manual: true);
+                        await Task.Delay(120);
+                        if (savedProfile is not null && savedPreferences is not null && savedSchedule is not null)
+                            DrawSettings(savedProfile, savedPreferences, savedSchedule);
+                    }));
+            }
+            accountColumn.Children.Add(Ui.Card(
+                laAutoRow,
+                laStatus,
+                laButtons,
+                Ui.Detail("Lock Screen widget: touch and hold your Lock Screen, tap Customize, and add WickCentral.")));
+        }
+#endif
         accountColumn.Children.Add(Ui.Heading("Device alerts"));
         accountColumn.Children.Add(Ui.Detail("Get scheduled reminders for work and lunch after you close the app. Open WickCentral to refresh the schedule."));
         var deviceAlerts = new Switch { IsToggled = notifications.DeviceAlertsEnabled };
@@ -4518,6 +4693,7 @@ public sealed class SettingsPage(WickCentralApi api, NativeNotifications notific
                 names[block] = nameInput.Text?.Trim() ?? "";
                 rooms[block] = roomInput.Text?.Trim() ?? "";
                 savedSchedule = await Api.UpdateScheduleSettings(new { blockNames = names, rooms });
+                LiveActivityService.SyncFromCache(Api, force: true);
                 await Navigation.PopModalAsync();
                 if (savedProfile is not null && savedPreferences is not null)
                     DrawSettings(savedProfile, savedPreferences, savedSchedule);
@@ -4536,6 +4712,7 @@ public sealed class SettingsPage(WickCentralApi api, NativeNotifications notific
                 names[block] = "";
                 rooms[block] = "";
                 savedSchedule = await Api.UpdateScheduleSettings(new { blockNames = names, rooms });
+                LiveActivityService.SyncFromCache(Api, force: true);
                 await Navigation.PopModalAsync();
                 if (savedProfile is not null && savedPreferences is not null)
                     DrawSettings(savedProfile, savedPreferences, savedSchedule);
@@ -4650,6 +4827,7 @@ public sealed class SettingsPage(WickCentralApi api, NativeNotifications notific
                     rooms[block] = pair.Room.Text?.Trim() ?? "";
                 }
                 savedSchedule = await Api.UpdateScheduleSettings(new { blockNames = names, rooms });
+                LiveActivityService.SyncFromCache(Api, force: true);
                 await Navigation.PopModalAsync();
                 if (savedProfile is not null && savedPreferences is not null)
                     DrawSettings(savedProfile, savedPreferences, savedSchedule);
