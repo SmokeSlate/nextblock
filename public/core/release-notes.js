@@ -7,7 +7,8 @@ export const RELEASES=[
    'Next Block introduces a new sign-in screen, a custom display font, and the rounded Block tree app icon.',
    'Google and Canvas support OAuth sign-in when configured. Existing users can link Canvas in Settings.',
    'North lunch menus have clearer sections and day navigation.',
-   'The preview includes updated planner dates and notification handling.'
+   'The preview includes updated planner dates and notification handling.',
+   'Clubs and Class chat are deprecated. Open them from Deprecated features in Help & updates.'
   ]
  },
  {
