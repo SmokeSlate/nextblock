@@ -6,6 +6,10 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {openDatabase} from '../server/db.mjs';
 import {parseSouthWeek,fetchSouthLunch,fetchSouthLunchHistory,replaceLunchRange,syncSouthLunch,backfillSouthLunch} from '../server/lunch.mjs';
+import {importFeed} from '../server/feeds.mjs';
+import {lunchView} from '../server/lunch-ai.mjs';
+import {defaultConfig} from '../public/core/schedule.js';
+import {parseNorthMenuLines,structureNorthMenu,northHighlightItems,adjacentMenuDate,isClosedMenu} from '../public/core/lunch-menu.js';
 
 const payload={days:[
  {date:'2026-09-08',menu_items:[{text:'Main Entrees',is_section_title:true,is_station_header:true},{food:{name:'Chicken Sandwich'}},{food:{name:'Smash Burgers'}},{food:{name:'Chicken Sandwich'}}]},
@@ -158,4 +162,66 @@ test('fetchSouthLunchHistory bounds lookback to maxWeeks',async()=>{
  assert.equal(urls.length,3);
  assert.match(urls[0],/2026\/11\/16\/$/);
  assert.match(urls[2],/2026\/11\/30\/$/);
+});
+
+test('North menu parser expands hot bar items, cleans formatting, and flags school closures',()=>{
+ const parsed=parseNorthMenuLines('\nLunch\nSoup of the Day\nCurry Chicken\nSauteed Green Beans wRed Onions\nCorn on the cobb\nBuild Your Own Salad:  Assorted Greens, Tomatoes\nHOT BAR: Pasta with Marinara; Spicy Beef Patties\n','US Lunch Menu');
+ assert.equal(parsed.closed,false);
+ assert.deepEqual(parsed.items,[
+  'Soup of the Day',
+  'Curry Chicken',
+  'Sauteed Green Beans w/ Red Onions',
+  'Corn on the Cob',
+  'Build Your Own Salad: Assorted Greens, Tomatoes',
+  'Hot Bar: Pasta with Marinara',
+  'Hot Bar: Spicy Beef Patties'
+ ]);
+ const closed=parseNorthMenuLines('\nLunch\nSCHOOL CLOSED\n','US Lunch Menu');
+ assert.equal(closed.closed,true);
+ assert.deepEqual(closed.items,[]);
+ assert.equal(isClosedMenu(['🍽️ School Closed']),true);
+});
+
+test('North menu structurer features the real main entree instead of Soup of the Day and separates daily staples',()=>{
+ const structured=structureNorthMenu([
+  '🍲 Soup of the Day',
+  'Happy Holidays',
+  '🥩 Herb Roasted Sirloin with Horseradish Cream Sauce',
+  '🐟 Grilled Salmon',
+  'HOT BAR: Chicken Wing Bar',
+  'Creamy Parmesan Polenta',
+  'Cannoli',
+  '🥗 Build Your Own Salad: Assorted Greens, Tomatoes, Cucumbers',
+  'Seasonal Fruit, Yogurt, Granola',
+  'Pasta with Marinara'
+ ]);
+ assert.equal(structured.closed,false);
+ assert.equal(structured.notes[0].title,'Happy Holidays');
+ assert.equal(structured.featured.title,'Herb Roasted Sirloin with Horseradish Cream Sauce');
+ assert.equal(structured.featured.emoji,'🥩');
+ assert.deepEqual(structured.mains.map(item=>item.title),['Grilled Salmon','Chicken Wing Bar']);
+ assert.equal(structured.mains[1].station,'Hot Bar');
+ assert.deepEqual(structured.sides.map(item=>item.title),['Soup of the Day','Creamy Parmesan Polenta']);
+ assert.equal(structured.sides[0].tag,'Soup');
+ assert.deepEqual(structured.desserts.map(item=>item.title),['Cannoli']);
+ assert.deepEqual(structured.daily.map(item=>item.title),['Build Your Own Salad','Seasonal Fruit, Yogurt, Granola','Pasta with Marinara']);
+ assert.equal(structured.daily[0].detail,'Assorted Greens, Tomatoes, Cucumbers');
+ assert.equal(northHighlightItems(['Soup of the Day','Curry Chicken','Basmati Rice','Build Your Own Salad: Greens'])[0],'Curry Chicken');
+});
+
+test('North iCal sync preserves past lunches, skips SCHOOL CLOSED days, and prioritizes main entrees in summaries',t=>{
+ const db=openDatabase(':memory:');t.after(()=>db.close());
+ db.prepare("UPDATE settings SET value=? WHERE key='school'").run(JSON.stringify(defaultConfig(2026)));
+ replaceLunchRange(db,'north',[{date:'2026-11-10',items:['Taco Bar']}],'2026-11-10','2026-11-10',100,{preserveThrough:'2026-11-10'});
+ const ics=[
+  'BEGIN:VCALENDAR','VERSION:2.0',
+  'BEGIN:VEVENT','DTSTART;VALUE=DATE:20261207','SUMMARY:US Lunch Menu','DESCRIPTION:\\nLunch\\nSoup of the Day\\nCurry Chicken\\nBasmati Rice\\nBuild Your Own Salad: Greens\\nHOT BAR: Pasta with Marinara\\; Spicy Beef Patties','END:VEVENT',
+  'BEGIN:VEVENT','DTSTART;VALUE=DATE:20261208','SUMMARY:US Lunch Menu','DESCRIPTION:\\nSCHOOL CLOSED\\n','END:VEVENT',
+  'END:VCALENDAR'
+ ].join('\r\n');
+ importFeed(db,'lunch',ics,'https://my.north.example/calendar/lunch.ics',{now:'2026-12-07T15:00:00Z'});
+ const rows=lunchView(db);
+ assert.deepEqual(rows.map(row=>row.date),['2026-11-10','2026-12-07']);
+ assert.match(rows[1].summary,/^Curry Chicken/);
+ assert.deepEqual(adjacentMenuDate(rows,'2026-12-06',{school:'north'}),{next:'2026-12-07',prev:'2026-11-10',nearest:'2026-12-07'});
 });

@@ -73,7 +73,6 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
  });
  try{
   let url;try{url=new URL(req.url,env.origin);}catch{throw new HttpError(400,'Invalid request URL');}
-  if(env.beta&&url.pathname.startsWith('/__wickcentral_beta'))url.pathname=url.pathname.slice('/__wickcentral_beta'.length)||'/';
   const pathname=url.pathname,method=req.method||'GET';requestPath=diagnosticRoute(pathname);
   if(pathname.startsWith('/oauth/'))oauthLimit(req.socket.remoteAddress||'unknown');
   if(pathname==='/oauth/token'||pathname==='/oauth/revoke'){
