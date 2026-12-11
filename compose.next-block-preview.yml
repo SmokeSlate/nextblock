@@ -5,7 +5,7 @@ services:
     image: next-block-preview:local
     env_file: ${NEXT_BLOCK_ENV_FILE:-/etc/next-block-preview/app.env}
     environment:
-      APP_ORIGIN: https://nb.smke.gg
+      APP_ORIGIN: ${NEXT_BLOCK_PREVIEW_ORIGIN:-https://nextblock.fyi}
       BACKGROUND_SYNC: "false"
       AI_BACKGROUND_SYNC: "false"
       AUTOMATION_ENABLED: "false"
