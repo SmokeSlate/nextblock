@@ -44,6 +44,7 @@ export function settings(v){object(v);const out={};
  if(v.lunchVariant!==undefined){if(!['','variant1','variant2'].includes(v.lunchVariant))fail('Invalid lunch choice');out.lunchVariant=v.lunchVariant;}
  if(v.lunchOrderDays!==undefined){object(v.lunchOrderDays);out.lunchOrderDays={};const entries=Object.entries(v.lunchOrderDays);if(entries.length>400)fail('Too many personal lunch-order days');for(const [day,order] of entries){if(!validDate(day)||!['eat_then_meet','meet_then_eat'].includes(order))fail('Invalid personal lunch-order day');out.lunchOrderDays[day]=order;}}
  if(v.theme!==undefined){if(!['system','light','dark'].includes(v.theme))fail('Invalid theme');out.theme=v.theme;}
+ if(v.density!==undefined){if(!['comfortable','compact'].includes(v.density))fail('Invalid display density');out.density=v.density;}
  if(v.palette!==undefined){if(!['evergreen','rose-sage','dusk-gold'].includes(v.palette))fail('Invalid color palette');out.palette=v.palette;}
  for(const key of ['discoverable','offlineSchedule','automaticBugReports','fullAssignmentPage'])if(v[key]!==undefined)out[key]=boolean(v[key]);
  if(v.setupVersion!==undefined){if(!Number.isInteger(v.setupVersion)||v.setupVersion<0||v.setupVersion>1)fail('Invalid setup version');out.setupVersion=v.setupVersion;}

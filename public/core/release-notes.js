@@ -1,6 +1,17 @@
-export const APP_VERSION='1.7.0';
+export const APP_VERSION='1.8.0-preview.1';
 
 export const RELEASES=[
+ {
+  version:APP_VERSION,date:'December 2026',title:'Next Block preview',
+  changes:[
+   'Next Block introduces a new sign-in screen, a custom display font, and the rounded Block tree app icon.',
+   'Google and Canvas support OAuth sign-in when configured. Existing users can link Canvas in Settings.',
+   'North lunch menus have clearer sections and day navigation.',
+   'The preview includes updated planner dates and notification handling.',
+   'Clubs and Class chat are deprecated. Open them from Deprecated features in Help & updates.',
+   'Schedule keeps the date picker and Day, Week, and Month controls visible as you scroll. Select a date in Week to open its day.'
+  ]
+ },
  {
   version:'1.7.0',date:'October 10, 2026',title:'The useful parts, even offline',
   changes:[

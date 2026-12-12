@@ -29,7 +29,7 @@ export function runAccountDiagnostic(db,env,studentId,{now=Date.now(),bridgeRepo
  const classroom=db.prepare(`SELECT COUNT(*) courses,MAX(verified_at) latest FROM courses WHERE user_id=? AND source='classroom'`).get(studentId);
  const assignments=db.prepare(`SELECT COUNT(*) assignments FROM assignments a JOIN courses c ON c.user_id=a.user_id AND c.id=a.course_id WHERE a.user_id=? AND c.source='classroom'`).get(studentId);
  const automation=db.prepare('SELECT prefs,status FROM auto_profiles WHERE user_id=?').get(studentId),prefs=parsed(automation?.prefs),automationStatus=parsed(automation?.status);
- const configured=!!(env.appsScriptUrl&&env.appsScriptSecret),domainAllowed=(env.domains||[]).includes(String(user.domain||'').toLowerCase()),connected=!!connection&&!connection.revoked_at&&connection.email===user.email&&String(user.google_sub||'').startsWith('apps-script:');
+ const configured=!!(env.appsScriptUrl&&env.appsScriptSecret),domainAllowed=(env.domains||[]).includes(String(user.domain||'').toLowerCase()),connected=!!connection&&!connection.revoked_at&&connection.email===user.email;
  const lastSuccess=connection?.last_success||null,bridgeState=connection?.revoked_at?'revoked':connection?.health_state||'disconnected',stale=['silent','stale'].includes(bridgeState)||!lastSuccess||now-lastSuccess>STALE_AFTER,relevantReports=(bridgeReports||[]).filter(report=>report.source==='apps-script').slice(0,10);
  const latestReport=relevantReports[0]||null,latestContext=latestReport?.context||{},reportAfterSuccess=latestReport&&(!lastSuccess||latestReport.last_seen>lastSuccess);
  const checks=[];

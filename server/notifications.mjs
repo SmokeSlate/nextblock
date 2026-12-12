@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import webpush from 'web-push';
 import {schoolDate,schoolMinutes,ZONE} from '../public/core/schedule.js';
+import {northHighlightItems,isClosedMenu} from '../public/core/lunch-menu.js';
 import {HttpError} from './validation.mjs';
 import {clipText,lunchSummary,lunchView} from './lunch-ai.mjs';
 
@@ -26,9 +27,9 @@ function preferenceRow(db,userId){
 }
 
 function lunchPayload(db,date){
- const names={north:'North',south:'South Campus'},menus=lunchView(db,{start:date,end:date}).filter(menu=>menu.items.length);
+ const names={north:'North',south:'South Campus'},menus=lunchView(db,{start:date,end:date}).filter(menu=>menu.items.length&&!isClosedMenu(menu.items));
  if(!menus.length)return null;
- const body=menus.map(menu=>`${names[menu.school]||menu.school}: ${lunchSummary(menu.items,{maxItems:2,maxLength:68})}`).join(' · ');
+ const body=menus.map(menu=>{const source=menu.school==='north'?northHighlightItems(menu.items):menu.items;return `${names[menu.school]||menu.school}: ${lunchSummary(source.length?source:menu.items,{maxItems:2,maxLength:68})}`;}).join(' · ');
  return{kind:'lunch',title:'Lunch today',body:clip(body,180),url:'/#lunch',tag:`lunch-${date}`};
 }
 

@@ -109,12 +109,14 @@ export function finishAuthorization(db,userId,request,decision){
 }
 
 const NATIVE_REDIRECT='gg.smke.wickcentral:/oauth2redirect';
-export function beginNativeAuthorization(db,origin,params){
+const WEBVIEW_CLIENT='wickcentral-webview',WEBVIEW_REDIRECT='gg.smke.wickcentral:/webview-session';
+export function beginNativeAuthorization(db,origin,params,{browserSession=false,provider}={}){
  const challenge=params.get('code_challenge'),state=params.get('state');
  if(params.getAll('code_challenge').length!==1||params.getAll('state').length!==1||!(/^[A-Za-z0-9_-]{43}$/.test(challenge||''))||!state||state.length<16||state.length>512)throw new HttpError(400,'Use S256 PKCE and a random state');
  const id=randomToken(),pollToken=randomToken();
- db.prepare("INSERT INTO oauth_native_attempts VALUES(?,?,?,?,NULL,NULL,'pending',?)").run(id,hash(pollToken),challenge,state,Date.now()+10*60000);
- return {id,poll_token:pollToken,browser_url:origin+'/oauth/native/connect?id='+encodeURIComponent(id),display_code:id.slice(0,6).toUpperCase(),expires_in:600};
+ db.prepare("INSERT INTO oauth_native_attempts(id,poll_hash,code_challenge,state,status,expires_at,browser_session) VALUES(?,?,?,?,'pending',?,?)").run(id,hash(pollToken),challenge,state,Date.now()+10*60000,Number(browserSession));
+ const query=new URLSearchParams({id});if(provider)query.set('provider',provider);
+ return {id,poll_token:pollToken,browser_url:origin+'/oauth/native/connect?'+query,display_code:id.slice(0,6).toUpperCase(),expires_in:600};
 }
 
 export function nativeAuthorization(db,id){
@@ -136,7 +138,7 @@ export function finishNativeAuthorization(db,id,userId,decision){
    db.prepare("UPDATE oauth_native_attempts SET status='denied' WHERE id=?").run(id);
    return false;
   }
-  const request={clientId:NATIVE_CLIENT.id,redirectUri:NATIVE_REDIRECT,challenge:attempt.code_challenge,state:attempt.state};
+  const request={clientId:attempt.browser_session?WEBVIEW_CLIENT:NATIVE_CLIENT.id,redirectUri:attempt.browser_session?WEBVIEW_REDIRECT:NATIVE_REDIRECT,challenge:attempt.code_challenge,state:attempt.state};
   const code=new URL(finishAuthorization(db,userId,request,'allow')).searchParams.get('code');
   db.prepare("UPDATE oauth_native_attempts SET user_id=?,code=?,status='approved' WHERE id=?").run(userId,code,id);
   return true;
@@ -160,16 +162,25 @@ function tokenPair(db,grantId,now){
  return {access_token:accessToken,token_type:'Bearer',expires_in:ACCESS_LIFETIME/1000,refresh_token:refreshToken,scope:'api'};
 }
 
+function consumeCode(db,code,verifier,clientId,redirectUri,now){
+ if(!code||!verifier||!(/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)))throw new HttpError(400,'invalid_request');
+ const row=db.prepare("SELECT c.* FROM oauth_codes c JOIN users u ON u.id=c.user_id WHERE c.code_hash=? AND c.used_at IS NULL AND c.expires_at>? AND u.account_status='active'").get(hash(code),now);
+ if(!row||row.client_id!==clientId||row.redirect_uri!==redirectUri||!equal(row.code_challenge,createHash('sha256').update(verifier).digest('base64url')))throw new HttpError(400,'invalid_grant');
+ db.prepare('UPDATE oauth_codes SET used_at=? WHERE code_hash=?').run(now,hash(code));
+ return row;
+}
+
+export function exchangeWebviewSession(db,params){
+ return transaction(db,()=>consumeCode(db,params.get('code'),params.get('code_verifier'),WEBVIEW_CLIENT,WEBVIEW_REDIRECT,Date.now()).user_id);
+}
+
 export function exchangeOAuthToken(db,params){
  const grantType=params.get('grant_type'),clientId=params.get('client_id');
  if(!client(db,clientId))throw new HttpError(400,'invalid_client');
  if(grantType==='authorization_code'){
   const code=params.get('code'),verifier=params.get('code_verifier'),redirectUri=params.get('redirect_uri');
-  if(!code||!verifier||!(/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)))throw new HttpError(400,'invalid_request');
   const now=Date.now();return transaction(db,()=>{
-   const row=db.prepare("SELECT c.* FROM oauth_codes c JOIN users u ON u.id=c.user_id WHERE c.code_hash=? AND c.used_at IS NULL AND c.expires_at>? AND u.account_status='active'").get(hash(code),now);
-   if(!row||row.client_id!==clientId||row.redirect_uri!==redirectUri||!equal(row.code_challenge,createHash('sha256').update(verifier).digest('base64url')))throw new HttpError(400,'invalid_grant');
-   db.prepare('UPDATE oauth_codes SET used_at=? WHERE code_hash=?').run(now,hash(code));
+   const row=consumeCode(db,code,verifier,clientId,redirectUri,now);
    const grantId=randomUUID();db.prepare('INSERT INTO oauth_grants VALUES(?,?,?,?,?,NULL)').run(grantId,row.user_id,clientId,row.scope,now);
    return tokenPair(db,grantId,now);
   });

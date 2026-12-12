@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {HttpError,object,settings as validateSettings} from './validation.mjs';
 import {transaction} from './db.mjs';
 
-export const DEFAULT_PWA_NAME='WickCentral';
+export const DEFAULT_PWA_NAME='Next Block';
 const PNG_PREFIX='data:image/png;base64,';
 
 function pngFromDataUrl(value,size){

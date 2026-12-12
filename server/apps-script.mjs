@@ -1,6 +1,6 @@
 import {createHmac,randomUUID} from 'node:crypto';
 import {HttpError,object,text} from './validation.mjs';
-import {defaultSettings,transaction} from './db.mjs';
+import {defaultSettings,hasSchoolEmailIdentity,transaction} from './db.mjs';
 import {equal,hash,randomToken} from './security.mjs';
 import {profile,setStatus} from './automation/store.mjs';
 import {reconcileLocal} from './automation/calendar.mjs';
@@ -34,10 +34,10 @@ function schoolProfile(value,domains){
 
 function scriptUrl(url,state,mode){const out=new URL(url);out.searchParams.set('state',state);out.searchParams.set('mode',mode||'pair');return out.href;}
 
-export function beginAppsScriptPairing(db,env,{mode='pair'}={}){
+export function beginAppsScriptPairing(db,env,{mode='pair',userId=null}={}){
  if(!env.appsScriptUrl||!env.appsScriptSecret)throw new HttpError(503,'The Apps Script bridge is not configured');
  const state=randomToken(),browser=randomToken();
- db.prepare('INSERT INTO apps_script_pairings(id,browser_hash,expires_at) VALUES(?,?,?)').run(hash(state),hash(browser),Date.now()+PAIR_TTL);
+ db.prepare('INSERT INTO apps_script_pairings(id,browser_hash,expires_at,expected_user_id) VALUES(?,?,?,?)').run(hash(state),hash(browser),Date.now()+PAIR_TTL,userId);
  return {state,browser,url:scriptUrl(env.appsScriptUrl,state,mode)};
 }
 
@@ -72,10 +72,18 @@ export function pairAppsScriptUser(db,env,payload){
  const profile=schoolProfile(payload,env.domains),{email,domain}=profile,state=text(payload.state,200),googleName=profile.name||email.split('@')[0],name=defaultDisplayName(googleName,email),photoUrl=profile.photoUrl||'';
  const pairing=db.prepare('SELECT * FROM apps_script_pairings WHERE id=?').get(hash(state));
  if(!pairing||pairing.expires_at<Date.now())throw new HttpError(401,'Apps Script pairing expired');
- let user=db.prepare('SELECT * FROM users WHERE lower(email)=? ORDER BY created_at LIMIT 1').get(email);const identity='apps-script:'+email,now=Date.now();
+ let user=pairing.expected_user_id?db.prepare('SELECT * FROM users WHERE id=?').get(pairing.expected_user_id):db.prepare("SELECT * FROM users WHERE lower(email)=? AND google_sub NOT LIKE 'canvas:%' ORDER BY created_at LIMIT 1").get(email);
+ if(pairing.expected_user_id&&(!user||user.email!==email||!hasSchoolEmailIdentity(user)))throw new HttpError(403,'Use the same Google school account you use to sign in to WickCentral');
+ if(user?.account_status==='suspended')throw new HttpError(403,'This WickCentral account is suspended. Contact an administrator');
+ if(pairing.user_id&&pairing.user_id!==user?.id)throw new HttpError(403,'This pairing belongs to another school account');
+ const identity='apps-script:'+email,now=Date.now();
  transaction(db,()=>{
   if(!user){const id=randomUUID();db.prepare('INSERT INTO users(id,google_sub,email,domain,name,google_name,photo_url,settings,created_at,last_login) VALUES(?,?,?,?,?,?,?,?,?,?)').run(id,identity,email,domain,name,googleName,photoUrl,JSON.stringify(defaultSettings()),now,now);user=db.prepare('SELECT * FROM users WHERE id=?').get(id);}
-  else{db.prepare('UPDATE users SET google_sub=?,email=?,domain=?,tokens=NULL,last_login=? WHERE id=?').run(identity,email,domain,now,user.id);syncIdentityName(db,user.id,{name:googleName,email,photoUrl:profile.photoUrl});user=db.prepare('SELECT * FROM users WHERE id=?').get(user.id);}
+  else{
+   const subject=env.googleOAuth||user.google_sub.startsWith('google:')?user.google_sub:identity;
+   db.prepare('UPDATE users SET google_sub=?,tokens=NULL,last_login=? WHERE id=?').run(subject,now,user.id);
+   syncIdentityName(db,user.id,{name:googleName,email,photoUrl:profile.photoUrl});
+  }
   db.prepare("INSERT INTO apps_script_connections(user_id,email,last_seen,revoked_at,paired_at,health_state,health_changed_at) VALUES(?,?,?,NULL,?,'verifying',?) ON CONFLICT(user_id) DO UPDATE SET email=excluded.email,last_seen=excluded.last_seen,revoked_at=NULL,paired_at=excluded.paired_at,health_state='verifying',health_changed_at=excluded.health_changed_at").run(user.id,email,now,now,now);
   db.prepare('UPDATE apps_script_pairings SET user_id=? WHERE id=?').run(user.id,hash(state));
  });
@@ -92,7 +100,7 @@ function classroomSnapshot(payload){
 }
 
 export async function importAppsScriptCycle(db,env,payload,{now=Date.now()}={}){
- const account=schoolProfile(payload,env.domains),{email}=account,user=db.prepare('SELECT * FROM users WHERE lower(email)=?').get(email);
+ const account=schoolProfile(payload,env.domains),{email}=account,user=db.prepare("SELECT * FROM users WHERE lower(email)=? AND google_sub NOT LIKE 'canvas:%'").get(email);
  if(!user)throw new HttpError(403,'Pair this Apps Script account before syncing');
  const connection=db.prepare('SELECT * FROM apps_script_connections WHERE user_id=? AND revoked_at IS NULL').get(user.id);if(!connection||connection.email!==email)throw new HttpError(403,'Apps Script connection is not active');
  const snapshot=classroomSnapshot(payload),p=profile(db,env,user.id);
@@ -108,7 +116,7 @@ export async function importAppsScriptCycle(db,env,payload,{now=Date.now()}={}){
 export function revokeAppsScriptConnection(db,userId){const now=Date.now();db.prepare("UPDATE apps_script_connections SET revoked_at=?,health_state='revoked',health_changed_at=? WHERE user_id=?").run(now,now,userId);}
 
 export function reportAppsScriptFailure(db,env,payload,diagnostics){
- const {email}=schoolIdentity(payload.email,env.domains),user=db.prepare('SELECT * FROM users WHERE lower(email)=?').get(email);
+ const {email}=schoolIdentity(payload.email,env.domains),user=db.prepare("SELECT * FROM users WHERE lower(email)=? AND google_sub NOT LIKE 'canvas:%'").get(email);
  if(!user)throw new HttpError(403,'Pair this Apps Script account before reporting a sync error');
  const connection=db.prepare('SELECT user_id FROM apps_script_connections WHERE user_id=? AND email=? AND revoked_at IS NULL').get(user.id,email);
  if(!connection)throw new HttpError(403,'Apps Script connection is not active');

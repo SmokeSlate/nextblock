@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {schoolDate,validDate} from '../public/core/schedule.js';
+import {northHighlightItems,isClosedMenu} from '../public/core/lunch-menu.js';
 
 const MAX_INPUT_CHARS=30000;
 const MAX_ITEMS_PER_DAY=40;
@@ -81,7 +82,11 @@ export function lunchView(db,{start=null,end=null,school=null}={}){
  const caches=new Map(db.prepare(`SELECT school,month,source_hash,formatted FROM lunch_ai_months WHERE ${cacheClauses.join(' AND ')}`).all(...cacheParams).map(row=>[`${row.school}\n${row.month}`,row]));
  const formattedByDay=new Map();
  for(const group of groupRows(rows)){const key=`${group.school}\n${group.month}`,cache=caches.get(key);if(!cache||cache.source_hash!==sourceHash(group))continue;try{const days=JSON.parse(cache.formatted);if(Array.isArray(days))for(const day of days)formattedByDay.set(`${group.school}\n${day.date}`,day.items);}catch{}}
- return rows.filter(row=>(!start||row.date>=start)&&(!end||row.date<=end)).map(row=>{const items=formattedByDay.get(`${row.school}\n${row.date}`)||row.items;return{...row,items,summary:lunchSummary(items)};});
+ return rows.filter(row=>(!start||row.date>=start)&&(!end||row.date<=end)).map(row=>{
+  const items=formattedByDay.get(`${row.school}\n${row.date}`)||row.items;
+  const summarySource=row.school==='north'&&!isClosedMenu(items)?northHighlightItems(items):items;
+  return{...row,items,summary:lunchSummary(summarySource.length?summarySource:items)};
+ });
 }
 
 export async function formatNextLunchMonth(db,env,{fetcher=fetch,now=Date.now()}={}){

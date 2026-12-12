@@ -10,7 +10,9 @@ Classes lists the account's imported Google Classroom and Canvas courses. Assign
 
 ## Connect an account
 
-Tap **Sign in with WickCentral** in the native app. It opens the default browser. Check that the short code matches the app, then allow access. The app picks up approval over HTTPS, so the browser does not need to redirect back to the app. The app uses S256 PKCE and stores the rotating refresh token in platform secure storage. Its access tokens last 15 minutes. Disconnect this device in native Settings to clear local credentials and request server revocation. The personal API token entry remains as a fallback for existing installs.
+Tap **Continue with Google** or **Continue with Canvas** in the native app. Sign in in your system browser, check that the short code matches the app, and allow access. The app picks up approval over HTTPS and uses S256 PKCE to exchange the authorization code for WickCentral tokens. Its access tokens last 15 minutes. **Disconnect this device** in Settings clears local credentials and requests revocation. Use **Manage school connections** to link Google or Canvas to an existing account in the browser.
+
+The Tauri web wrapper also sends sign-in to the system browser. It redeems its approved code for a browser session inside the wrapper.
 
 The app targets the production origin `https://wc.smke.gg`. School data stays on the server. Opening an assignment or class link uses the system browser.
 

@@ -57,7 +57,8 @@ test('preferences suppress categories and expired endpoints are removed',async t
 
 test('one morning lunch notification summarizes both published menus',async t=>{
  const sent=[],now=Date.parse('2026-09-08T14:15:00Z');
- const {service}=fixture(t,{now,send:async(_subscription,payload)=>sent.push(payload)});
+ const {db,service}=fixture(t,{now,send:async(_subscription,payload)=>sent.push(payload)});
+ db.prepare("UPDATE lunch SET items=? WHERE school='north' AND date='2026-09-08'").run(JSON.stringify(['Soup of the Day','Curry Chicken','Basmati Rice','Build Your Own Salad: Greens']));
  await service.subscribe('demo-user',subscription());
  service.updatePreferences('demo-user',{assignments:false,announcements:false,lunch:true});
  assert.equal(await service.tick(),1);
@@ -65,9 +66,20 @@ test('one morning lunch notification summarizes both published menus',async t=>{
  assert.equal(sent[0].kind,'lunch');
  assert.equal(sent[0].title,'Lunch today');
  assert.equal(sent[0].url,'/#lunch');
- assert.match(sent[0].body,/North:/);
+ assert.match(sent[0].body,/North: Curry Chicken/);
  assert.match(sent[0].body,/South Campus:/);
  assert.ok(sent[0].body.length<=180);
+});
+
+test('lunch notification skips school-closed menu markers',async t=>{
+ const sent=[],now=Date.parse('2026-09-08T14:15:00Z');
+ const {db,service}=fixture(t,{now,send:async(_subscription,payload)=>sent.push(payload)});
+ db.prepare("UPDATE lunch SET items=? WHERE school='north' AND date='2026-09-08'").run(JSON.stringify(['SCHOOL CLOSED']));
+ db.prepare("DELETE FROM lunch WHERE school='south' AND date='2026-09-08'").run();
+ await service.subscribe('demo-user',subscription());
+ service.updatePreferences('demo-user',{assignments:false,announcements:false,lunch:true});
+ assert.equal(await service.tick(),0);
+ assert.equal(sent.length,0);
 });
 
 test('due-day personal reminders go once per enabled device without including notes',async t=>{

@@ -69,11 +69,25 @@ test('planner import includes the audited special days and dated student events'
  assert.equal(plannerAnnouncements.length,53);
 });
 
-test('planner v3 upgrades an existing first-pass import',()=>{
+test('November 12 follows the film announcement for both lunch groups',()=>{
+ const exceptions=indexed();
+ for(const grade of ['9','12']){
+  const slots=daySchedule('2026-11-12',plannerConfig,exceptions,{grade}).slots;
+  assert.deepEqual(slots.slice(0,4).map(({label,start,end})=>[label,start,end]),[
+   ['Attendance in the auditorium · swipe in at kiosk','08:30','08:35'],
+   ['North Trust Film in the auditorium and overflow spaces','08:35','10:35'],
+   ['Debrief in Advisories','10:40','10:55'],
+   ['E','11:05','11:55']
+  ]);
+  assert.deepEqual(slots.filter(slot=>slot.block).map(slot=>slot.block),['E','F','G']);
+ }
+});
+
+test('planner v4 upgrades an existing first-pass import',()=>{
  const db=openDatabase(':memory:');try{
   db.prepare('INSERT INTO settings VALUES(?,?)').run('planner-calendar-2026-27-v1','imported');
   assert.equal(seedPlannerCalendar(db),true);
-  assert.equal(db.prepare("SELECT value FROM settings WHERE key='planner-calendar-2026-27-v3'").get().value,'imported');
+  assert.equal(db.prepare("SELECT value FROM settings WHERE key='planner-calendar-2026-27-v4'").get().value,'imported');
   assert.ok(db.prepare("SELECT id FROM announcements WHERE id='planner-2027-06-08-junior-prom'").get());
  }finally{db.close();}
 });
@@ -87,5 +101,29 @@ test('planner v3 patches only October 16 on an existing v2 database',()=>{
   assert.deepEqual(getExceptions(db)['2026-10-16'].omittedBlocks,['C']);
   assert.equal(getExceptions(db)['2026-10-30'].label,'Operator correction');
   assert.equal(seedPlannerCalendar(db),false);
+ }finally{db.close();}
+});
+
+test('planner v4 replaces only the original November 12 entry',()=>{
+ const db=openDatabase(':memory:');try{
+  const corrected=plannerExceptions.find(item=>item.date==='2026-11-12');
+  const old=structuredClone(corrected);
+  old.label='North Film Trust · adjusted schedule';
+  for(const key of ['variant1','variant2'])old.variants[key].splice(0,3,
+   {label:'Advisory',start:'07:45',end:'08:00',type:'advisory'},
+   {label:'North Film Trust',start:'08:00',end:'11:00',type:'assembly'});
+  const custom={date:'2026-10-30',label:'Operator correction',kind:'special',slots:[]};
+  db.prepare('INSERT INTO settings VALUES(?,?)').run('planner-calendar-2026-27-v3','imported');
+  db.prepare('INSERT INTO exceptions VALUES(?,?,?)').run(old.date,JSON.stringify(validateException(old)),1);
+  db.prepare('INSERT INTO exceptions VALUES(?,?,?)').run(custom.date,JSON.stringify(custom),1);
+  assert.equal(seedPlannerCalendar(db),true);
+  assert.deepEqual(getExceptions(db)[old.date],validateException(corrected));
+  assert.deepEqual(getExceptions(db)[custom.date],custom);
+  assert.equal(seedPlannerCalendar(db),false);
+  db.prepare('DELETE FROM settings WHERE key=?').run('planner-calendar-2026-27-v4');
+  const customFilm={...custom,date:old.date};
+  db.prepare('UPDATE exceptions SET value=? WHERE date=?').run(JSON.stringify(customFilm),old.date);
+  assert.equal(seedPlannerCalendar(db),true);
+  assert.deepEqual(getExceptions(db)[old.date],customFilm);
  }finally{db.close();}
 });

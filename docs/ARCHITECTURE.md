@@ -17,7 +17,7 @@ Central Apps Script web app
         `---- dedicated Google Calendar writes
 ```
 
-`server/app.mjs` is the browser and HTTP boundary. `server/apps-script.mjs` owns browser pairing, bridge authentication, snapshot validation, and import. `server/db.mjs` owns the schema. `server/security.mjs` handles encryption, cookies, request limits, and constant-time secret comparison. `public/core/schedule.js` is shared by browser schedule rendering and server calendar generation.
+`server/app.mjs` is the browser and HTTP boundary. `server/provider-auth.mjs` owns Google and Canvas sign-in, provider callbacks, and identity linking. `server/apps-script.mjs` owns bridge pairing, snapshot validation, and import. `server/db.mjs` owns the schema. `server/security.mjs` handles encryption, cookies, request limits, and constant-time secret comparison. `public/core/schedule.js` is shared by browser schedule rendering and server calendar generation.
 
 `server/diagnostics.mjs` is the only diagnostics boundary. It emits structured request logs, scrubs sensitive values, fingerprints and deduplicates failures, and manages retention and resolution. The browser and Apps Script send only bounded technical error fields; the server never persists their request bodies or academic payloads as diagnostics.
 
@@ -31,7 +31,7 @@ Sessions use 32 random bytes. SQLite stores only the session token's SHA-256 has
 
 Bridge cycles expire after five minutes and use one-use nonces. The central script and its Script Properties must remain operator-owned. If a student can edit the script or read the shared secret, Classroom membership can no longer be trusted for classmate matching.
 
-WickCentral does not receive Google access or refresh tokens. Google authorization remains inside Apps Script and is still subject to school and Google policy.
+Google sign-in requests identity scopes and discards the returned tokens after checking the Workspace identity. Apps Script keeps its own Classroom and Calendar authorization. WickCentral encrypts Canvas OAuth credentials for background sync and links Canvas sign-in by school origin and Canvas user ID.
 
 ## Data flow
 
@@ -57,6 +57,9 @@ The service worker caches a fixed public shell and never intercepts `/api/`, `/a
 | `GET /api/public/config` | Public setup state without secrets |
 | `GET /auth/apps-script` | Begin browser-bound Apps Script pairing or manual sync, using a self-closing popup when requested |
 | `GET /auth/apps-script/callback` | Finish pairing, create a local session, and notify the original window |
+| `GET /auth/{google,canvas}/start` | Start provider sign-in with a browser-bound OAuth state |
+| `GET /auth/{google,canvas}/callback` | Exchange the provider code and finish sign-in or account linking |
+| `POST /api/auth/{google,canvas}/link` | Authorize a provider connection from the current account |
 | `POST /bridge/v1/pair` | Signed Apps Script identity pairing |
 | `POST /bridge/v1/cycle` | Signed Classroom, Gmail, and Calendar-result cycle |
 | `POST /bridge/v1/report` | Signed, scrubbed Apps Script failure report |
