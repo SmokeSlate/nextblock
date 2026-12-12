@@ -10,27 +10,53 @@ try{
  await page.goto(origin);const status=await page.evaluate(()=>fetch('/api/demo',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(response=>response.status));if(status!==200)throw new Error(`Demo sign-in failed with ${status}`);
  await page.setViewportSize({width:1440,height:980});
  await page.reload();await page.locator('.date-strip').waitFor();
- await page.locator('[data-action="date-picker"]').click();
- await page.locator('#chosen-date').fill('2026-12-03');
- await page.locator('#date-form [type="submit"]').click();
  const selectedDate='Thursday, December 3';
- if(await page.locator('.schedule-date-button').innerText()!=='Thu, Dec 3')throw new Error('The schedule header did not follow the selected date.');
- await page.evaluate(()=>window.scrollTo(0,500));
- if(await page.locator('.schedule-controls').evaluate(el=>el.getBoundingClientRect().top>100))throw new Error('Schedule controls must stay visible while scrolling.');
- await page.getByRole('button',{name:'Week',exact:true}).click();
- if(await page.locator('.week-column').count()!==7)throw new Error('Week view must show all seven days.');
- await page.locator('.week-column.selected [data-open-day]').click();
- if(await page.locator('[data-mode="day"]').getAttribute('aria-pressed')!=='true')throw new Error('Opening a date in Week must return to Day view.');
- await page.click('[data-mode="month"]');
- if(await page.locator('.calendar-day').count()!==42)throw new Error('Month view must render the complete calendar grid.');
- await page.getByRole('button',{name:'Previous month',exact:true}).click();
- if(await page.locator('.schedule-date-button').innerText()!=='November 2026')throw new Error('Month navigation must update the pinned date.');
- await page.getByRole('button',{name:'Next month',exact:true}).click();
- if(await page.locator('.schedule-date-button').innerText()!=='December 2026')throw new Error('Next month must restore the original month.');
- await page.locator('[data-action="date-picker"]').click();
- await page.locator('#chosen-date').fill('2026-12-03');
- await page.locator('#date-form [type="submit"]').click();
- if(await page.locator('[data-mode="day"]').getAttribute('aria-pressed')!=='true')throw new Error('Choosing a date from Month must open Day.');
+ for(const density of ['compact','comfortable']){
+  await page.getByRole('button',{name:'Open account menu'}).click();
+  await page.locator('.account-menu [data-tab="settings"]').click();
+  await page.getByLabel('Display density').selectOption(density);
+  await page.getByRole('button',{name:'Save profile'}).click();
+  await page.waitForFunction(value=>document.documentElement.dataset.density===value,density);
+  await page.locator('[data-tab="today"]:visible').first().click();
+
+  const compact=density==='compact',heading=page.locator('main .page-heading h1');
+  if(!compact){
+   for(const name of ['Add task','Share day','Today','Choose a date']){
+    await page.locator('main .heading-actions').getByRole('button',{name,exact:true}).waitFor();
+   }
+   await page.locator('main .date-strip .week-day').first().waitFor();
+   await page.locator('.daily-section .section-head .schedule-view').waitFor();
+  }
+  for(const width of [1440,1024,393,320]){
+   await page.setViewportSize({width,height:980});
+   if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw new Error(`${density} schedule overflow at ${width}px`);
+  }
+  await page.setViewportSize({width:1440,height:980});
+  await page.locator('[data-action="date-picker"]').click();
+  await page.locator('#chosen-date').fill('2026-12-03');
+  await page.locator('#date-form [type="submit"]').click();
+  const pinnedDate=page.locator(compact?'.schedule-date-button':'.topbar-date');
+  if(await pinnedDate.innerText()!==(compact?'Thu, Dec 3':selectedDate))throw new Error(`${density} header did not follow the selected date.`);
+  if(!compact&&await heading.innerText()!=='Thursday’s lineup.')throw new Error('Comfortable must show the selected day heading.');
+  await page.evaluate(()=>window.scrollTo(0,500));
+  const stickyHeader=page.locator(compact?'.schedule-controls':'.topbar');
+  if(await stickyHeader.evaluate(el=>el.getBoundingClientRect().top>100))throw new Error(`${density} header must stay visible while scrolling.`);
+  await page.getByRole('button',{name:'Week',exact:true}).click();
+  if(await page.locator('.week-column').count()!==7)throw new Error('Week view must show all seven days.');
+  await page.locator('.week-column.selected [data-open-day]').click();
+  if(await page.locator('[data-mode="day"]').getAttribute('aria-pressed')!=='true')throw new Error('Opening a date in Week must return to Day view.');
+  await page.click('[data-mode="month"]');
+  if(await page.locator('.calendar-day').count()!==42)throw new Error('Month view must render the complete calendar grid.');
+  const monthTitle=compact?pinnedDate:heading;
+  await page.getByRole('button',{name:'Previous month',exact:true}).click();
+  if(await monthTitle.innerText()!=='November 2026')throw new Error('Previous month must update the month heading.');
+  await page.getByRole('button',{name:'Next month',exact:true}).click();
+  if(await monthTitle.innerText()!=='December 2026')throw new Error('Next month must restore the original month.');
+  await page.locator('[data-action="date-picker"]').click();
+  await page.locator('#chosen-date').fill('2026-12-03');
+  await page.locator('#date-form [type="submit"]').click();
+  if(await page.locator('[data-mode="day"]').getAttribute('aria-pressed')!=='true')throw new Error('Choosing a date from Month must open Day.');
+ }
  await page.locator('[data-tab="lunch"]:visible').first().click();
  if(await page.locator('.topbar-date').innerText()!==selectedDate)throw new Error('The lunch header did not follow the selected date.');
  await page.locator('[data-action="jump-today"]').click();

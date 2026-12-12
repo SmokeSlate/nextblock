@@ -1,13 +1,13 @@
-import {icon} from './icons.js?v=64';
-import {BLOCKS,ROTATION,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,validDate,weekday,ZONE} from './core/schedule.js?v=64';
-import {schedulePresentation} from './core/schedule-presentation.js?v=64';
-import {scheduleShareText,outstandingWorkCount,navigationAccess,pastLunchHistory} from './core/student-tools.js?v=64';
-import {assignmentGroups,assignmentCounts,COMPLETE_ASSIGNMENT_STATES} from './core/assignments.js?v=64';
-import {createOfflineSnapshot,restoreOfflineSnapshot} from './core/offline-data.js?v=64';
-import {APP_VERSION,RELEASES} from './core/release-notes.js?v=64';
-import {onboardingPhase,ONBOARDING_PHASES} from './core/onboarding.js?v=64';
-import {adminOverview} from './core/admin-overview.js?v=64';
-import {structureNorthMenu,northHighlightItems,adjacentMenuDate,isClosedMenu} from './core/lunch-menu.js?v=64';
+import {icon} from './icons.js?v=65';
+import {BLOCKS,ROTATION,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,validDate,weekday,ZONE} from './core/schedule.js?v=65';
+import {schedulePresentation} from './core/schedule-presentation.js?v=65';
+import {scheduleShareText,outstandingWorkCount,navigationAccess,pastLunchHistory} from './core/student-tools.js?v=65';
+import {assignmentGroups,assignmentCounts,COMPLETE_ASSIGNMENT_STATES} from './core/assignments.js?v=65';
+import {createOfflineSnapshot,restoreOfflineSnapshot} from './core/offline-data.js?v=65';
+import {APP_VERSION,RELEASES} from './core/release-notes.js?v=65';
+import {onboardingPhase,ONBOARDING_PHASES} from './core/onboarding.js?v=65';
+import {adminOverview} from './core/admin-overview.js?v=65';
+import {structureNorthMenu,northHighlightItems,adjacentMenuDate,isClosedMenu} from './core/lunch-menu.js?v=65';
 const root=document.querySelector('#app'),modal=document.querySelector('#modal');
 const favicon=document.querySelector('link[rel="icon"]'),defaultFaviconHref=favicon?.href;
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -177,7 +177,7 @@ async function updateAppBadge(){
 }
 async function start(){
  if(location.pathname==='/privacy'){renderPrivacy();return;}
- if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('controllerchange',()=>{if(data&&!offline)void persistSnapshot();});serviceWorkerRegistration=await navigator.serviceWorker.register('/sw.js?v=64').catch(()=>null);}
+ if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('controllerchange',()=>{if(data&&!offline)void persistSnapshot();});serviceWorkerRegistration=await navigator.serviceWorker.register('/sw.js?v=65').catch(()=>null);}
  try{publicConfig=await api('/api/public/config');}catch{}
  const signInUrl=new URL(location.href),authError=signInUrl.searchParams.get('auth_error');
  if(authError&&signInUrl.searchParams.has('oauth_return')){renderLogin();return;}
@@ -232,19 +232,19 @@ function renderLogin(){
 function renderPrivacy(){root.innerHTML=`<main id="main" class="privacy-content"><a href="/" class="btn">${icon('left')} Back to Next Block</a><h1 style="margin-top:30px">Your information stays yours.</h1><p>Next Block is a self-hosted student companion, not an official school service. The deployment operator is responsible for approval, security, retention, and backups.</p><h2>What is stored</h2><p>The private database stores your verified school email, display name, preferences, optional custom app icon, imported courses, assignment details, local Canvas completion choices, class chat messages, and personal reminders.</p><h2>Usage analytics</h2><p>Administrators can see aggregate usage, request timings, and account counts. Next Block keeps daily activity for up to 30 days to count active accounts. Search terms and student content stay out of analytics.</p><h2>Learning-system access</h2><p>The school-owned Apps Script sends signed Google Classroom snapshots. Google sign-in verifies your school identity. Next Block discards Google sign-in tokens, and Apps Script keeps its own Classroom permission. Next Block encrypts Canvas credentials for coursework sync.</p><h2>Automatic bug reports</h2><p>When enabled, unexpected browser and Apps Script failures send scrubbed error text, the app version, page path, browser type, and a one-way account fingerprint. Reports exclude request bodies, query strings, emails, tokens, classes, assignments, and lunch content. You can turn them off in Settings.</p><h2>Class chat</h2><p>An administrator must approve each class before chat is available. Every read and post requires a current verified membership in that exact imported class. Messages show display names, not email addresses.</p><h2>Calendar sync</h2><p>Next Block can update a dedicated Google calendar or publish private subscription links. It never edits your primary Google calendar. Treat a subscription link like a password.</p><h2>Push notifications</h2><p>Notifications are optional and enabled separately on each device. Next Block stores the device push endpoint and encryption keys.</p><h2>Offline storage</h2><p>If you opt in, the service worker keeps a 24-hour device snapshot of your schedule, visible assignment titles and descriptions, and lunch menus. It excludes class chats, personal tasks, classmates, email addresses, and authentication tokens. Do not enable it on a shared device.</p><h2>Your controls</h2><p>Settings lets you change your display name, app name and icon, stop discovery, control automatic bug reports, disconnect integrations, hide or remove courses, export your records, and delete your account.</p></main>`;}
 function accountMenu(){const dark=document.documentElement.dataset.theme==='dark';return `<div class="account-menu" role="menu" aria-label="Account menu"><div class="account-menu-profile">${avatar('large')}<div><strong>${h(data.user.name)}</strong><span>${h(data.user.email||'Offline profile')}</span></div></div><div class="account-menu-status"><span class="status-dot"></span>${offline?'Offline schedule':data.user.studentVerified?'Verified student':'Verification pending'}</div><div class="account-menu-items"><button role="menuitem" data-tab="settings">${icon('settings')}<span><strong>Settings</strong><small>Profile, blocks, connections</small></span>${icon('chevron')}</button><button role="menuitem" data-tab="help">${icon('info')}<span><strong>Help & updates</strong><small>Setup guide, instructions, version history</small></span>${icon('chevron')}</button><button role="menuitem" data-action="sync" ${disabled()} ${busy?'disabled':''}>${icon('sync',busy?'rotate':'')}<span><strong>${busy?'Refreshing':'Refresh data'}</strong><small>Load the latest saved information</small></span></button><button role="menuitem" data-action="toggle-theme" ${disabled()}>${icon(dark?'sun':'moon')}<span><strong>Use ${dark?'light':'dark'} appearance</strong><small>Change it for this account</small></span></button>${data.user.admin?`<button role="menuitem" data-tab="admin">${icon('shield')}<span><strong>Administration</strong><small>School calendar controls</small></span>${icon('chevron')}</button>`:''}<button role="menuitem" data-action="logout">${icon('logout')}<span><strong>Sign out</strong><small>End this browser session</small></span></button></div></div>`;}
 function frame(body,scheduleControls=''){
- const previous=scheduleControls&&!matchMedia('(prefers-reduced-motion: reduce)').matches
-  ?root.querySelector('.schedule-controls'):null;
+ const period=tab==='today'?schedulePeriod():null;
+ const previous=period&&!matchMedia('(prefers-reduced-motion: reduce)').matches
+  ?root.querySelector('main[data-schedule-view]'):null;
  const viewChanged=previous&&previous.dataset.scheduleView!==mode;
- const period=previous?schedulePeriod():null;
  const periodChanged=previous&&previous.dataset.schedulePeriod!==period;
- const previousThumb=viewChanged?scheduleThumbBounds(previous):null;
+ const previousThumb=viewChanged?scheduleThumbBounds(root):null;
  const items=nav;
  const tabName=[...items,...legacyNav].find(item=>item.id===tab)?.label||(tab==='admin'?'Administration':tab==='settings'?'Settings':tab==='help'?'Help & updates':'Schedule');
  const headerDate=tab==='today'||tab==='lunch'?selected:today();
  const lastSync=data.user.lastSync?new Date(data.user.lastSync).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):'';
  const syncStatus=offline?'Offline':lastSync?'Updated '+lastSync:'Waiting for first sync';
  const tabs=items.map(item=>`<button class="nav-item ${tab===item.id?'active':''}" data-tab="${item.id}" ${tab===item.id?'aria-current="page"':''}>${icon(item.icon)}<span>${item.label}</span></button>`).join('');
- root.innerHTML=`<div class="app-header"><header class="topbar"><div class="topbar-start"><div class="page-context"><div class="topbar-title">${h(tabName)}</div>${scheduleControls?'':`<div class="topbar-date">${h(dateLong(headerDate))}</div>`}</div><div class="brand mobile-brand"><span class="brand-mark" aria-hidden="true"></span><span>Next Block</span></div></div><div class="topbar-actions"><span class="sync-status"><span class="status-dot"></span>${h(syncStatus)}</span><button class="btn small sync-button" data-action="sync" ${disabled()} ${busy?'disabled':''} aria-label="Refresh saved Next Block data">${icon('sync',busy?'rotate':'')}<span class="sync-label">${busy?'Refreshing…':'Refresh'}</span></button><button class="icon-btn search-trigger" data-action="open-search" aria-label="Search Next Block" aria-keyshortcuts="Control+k Meta+k">${icon('search')}</button><button class="icon-btn reminder-shortcut" data-tab="reminders" aria-label="Personal reminders">${icon('bell')}</button><div class="account-menu-wrap"><button class="profile-trigger" data-action="profile-menu" aria-label="Open account menu" aria-haspopup="menu" aria-expanded="${profileMenuOpen}">${avatar()}</button>${profileMenuOpen?accountMenu():''}</div></div></header><nav class="desktop-tabs" aria-label="Main navigation">${tabs}</nav>${scheduleControls}</div>${data.demo?'<div class="demo-banner">FICTIONAL DEMO · September 8, 2026 · Student names, assignments, and special dates are examples.</div>':''}<div class="main-wrap"><main class="content" id="main">${scheduleControls?`<h1 class="schedule-print-title">${h(dateLong(selected))}</h1>`:''}${offline?`<div class="banner">${icon('wifi')}<p><strong>You’re offline</strong>Saved schedule from ${h(new Date(data.savedAt).toLocaleString())}. Changes, learning-system sync, and classmate matching require a connection.</p></div>`:''}${!offline&&data.user.syncStale?`<div class="banner urgent">${icon('info')}<p><strong>Google Classroom sync stopped</strong>Your saved assignments are still here, but Google needs you to renew permission once.<a class="btn small" href="/auth/apps-script?mode=sync&amp;newtab=1" target="_blank" rel="noopener noreferrer">Repair Google sync</a></p></div>`:''}${!data.config.verified?`<div class="banner">${icon('info')}<p><strong>This school-year schedule is not verified</strong>Bell times use the source app’s baseline. An administrator must confirm this year’s dates, rotation anchor, holidays, and grade/lunch rules.</p></div>`:''}${!offline&&!data.user.studentVerified&&!data.demo?`<div class="banner info">${icon('shield')}<p><strong>School account confirmed; student enrollment still pending</strong>Sync an active Classroom or Canvas course, or ask the operator to verify your enrollment. Classmate discovery stays unavailable until then.</p></div>`:''}${body}</main></div><nav class="mobile-nav" aria-label="Mobile navigation">${items.filter(item=>item.mobile).map(item=>`<button data-tab="${item.id}" class="${tab===item.id?'active':''}" ${tab===item.id?'aria-current="page"':''}>${icon(item.icon)}<span>${item.mobile}</span></button>`).join('')}</nav>`;
+ root.innerHTML=`<div class="app-header"><header class="topbar"><div class="topbar-start"><div class="page-context"><div class="topbar-title">${h(tabName)}</div>${scheduleControls?'':`<div class="topbar-date">${h(dateLong(headerDate))}</div>`}</div><div class="brand mobile-brand"><span class="brand-mark" aria-hidden="true"></span><span>Next Block</span></div></div><div class="topbar-actions"><span class="sync-status"><span class="status-dot"></span>${h(syncStatus)}</span><button class="btn small sync-button" data-action="sync" ${disabled()} ${busy?'disabled':''} aria-label="Refresh saved Next Block data">${icon('sync',busy?'rotate':'')}<span class="sync-label">${busy?'Refreshing…':'Refresh'}</span></button><button class="icon-btn search-trigger" data-action="open-search" aria-label="Search Next Block" aria-keyshortcuts="Control+k Meta+k">${icon('search')}</button><button class="icon-btn reminder-shortcut" data-tab="reminders" aria-label="Personal reminders">${icon('bell')}</button><div class="account-menu-wrap"><button class="profile-trigger" data-action="profile-menu" aria-label="Open account menu" aria-haspopup="menu" aria-expanded="${profileMenuOpen}">${avatar()}</button>${profileMenuOpen?accountMenu():''}</div></div></header><nav class="desktop-tabs" aria-label="Main navigation">${tabs}</nav>${scheduleControls}</div>${data.demo?'<div class="demo-banner">FICTIONAL DEMO · September 8, 2026 · Student names, assignments, and special dates are examples.</div>':''}<div class="main-wrap"><main class="content" id="main"${period?` data-schedule-view="${mode}" data-schedule-period="${period}"`:''}>${scheduleControls?`<h1 class="schedule-print-title">${h(dateLong(selected))}</h1>`:''}${offline?`<div class="banner">${icon('wifi')}<p><strong>You’re offline</strong>Saved schedule from ${h(new Date(data.savedAt).toLocaleString())}. Changes, learning-system sync, and classmate matching require a connection.</p></div>`:''}${!offline&&data.user.syncStale?`<div class="banner urgent">${icon('info')}<p><strong>Google Classroom sync stopped</strong>Your saved assignments are still here, but Google needs you to renew permission once.<a class="btn small" href="/auth/apps-script?mode=sync&amp;newtab=1" target="_blank" rel="noopener noreferrer">Repair Google sync</a></p></div>`:''}${!data.config.verified?`<div class="banner">${icon('info')}<p><strong>This school-year schedule is not verified</strong>Bell times use the source app’s baseline. An administrator must confirm this year’s dates, rotation anchor, holidays, and grade/lunch rules.</p></div>`:''}${!offline&&!data.user.studentVerified&&!data.demo?`<div class="banner info">${icon('shield')}<p><strong>School account confirmed; student enrollment still pending</strong>Sync an active Classroom or Canvas course, or ask the operator to verify your enrollment. Classmate discovery stays unavailable until then.</p></div>`:''}${body}</main></div><nav class="mobile-nav" aria-label="Mobile navigation">${items.filter(item=>item.mobile).map(item=>`<button data-tab="${item.id}" class="${tab===item.id?'active':''}" ${tab===item.id?'aria-current="page"':''}>${icon(item.icon)}<span>${item.mobile}</span></button>`).join('')}</nav>`;
  configureAppsScriptLinks();
  const sidebar=document.createElement('aside');sidebar.className='sidebar';sidebar.innerHTML=`<div class="brand"><span class="brand-mark" aria-hidden="true"></span><div>Next Block<small>${h(data.config.schoolName)}</small></div></div><div class="nav-caption">Navigate</div><nav aria-label="Main navigation">${tabs}</nav>`;root.prepend(sidebar);
  hydrateProfilePhoto();tick();
@@ -254,8 +254,8 @@ function frame(body,scheduleControls=''){
   root.querySelector('.dashboard,.week-overview,.calendar-scroll')?.animate?.([
    {opacity:.88,transform:`translateX(${offset}px)`},{opacity:1,transform:'none'}
   ],{duration:190,easing});
-  if(previousThumb){
-   const currentThumb=scheduleThumbBounds(root);
+  const currentThumb=previousThumb?scheduleThumbBounds(root):null;
+  if(currentThumb){
    const distance=previousThumb.left-currentThumb.left;
    const scale=previousThumb.width/currentThumb.width;
    root.querySelector('.schedule-view-thumb').animate?.([
@@ -271,20 +271,35 @@ function schedulePeriod(){
  return mode==='week'?weekStart(selected):selected;
 }
 function scheduleThumbBounds(container){
- const thumb=container.querySelector('.schedule-view-thumb').getBoundingClientRect();
+ const thumb=container.querySelector('.schedule-view-thumb')?.getBoundingClientRect();
+ if(!thumb?.width)return null;
  const track=container.querySelector('.schedule-view').getBoundingClientRect();
  return {left:thumb.left-track.left,width:thumb.width};
 }
-function scheduleHeader(){
- const title=mode==='month'?fmt(selected,{month:'long',year:'numeric'}):mode==='week'?'Week of '+fmt(weekStart(selected),{month:'short',day:'numeric'}):fmt(selected,{weekday:'short',month:'short',day:'numeric'});
+function scheduleViewSwitch(){
  const modes=[['day','Day'],['week','Week'],['month','Month']];
  const views=modes.map(([id,label])=>`<button data-mode="${id}" class="${mode===id?'active':''}" aria-pressed="${mode===id}">${mode===id?'<span class="schedule-view-thumb" aria-hidden="true"></span>':''}<span class="schedule-view-label">${label}</span></button>`).join('');
- const monthNavigation=mode==='month'?`<div class="month-navigation"><button class="icon-btn" data-action="month-prev" aria-label="Previous month">${icon('left')}</button><button class="icon-btn" data-action="month-next" aria-label="Next month">${icon('chevron')}</button></div>`:'';
- const compact=data.settings.density==='compact';
- const jumpToday=!compact||mode!=='day'||selected!==today()?'<button class="btn small" data-action="jump-today">Today</button>':'';
- const week=mode==='month'?'':dateStrip();
- const viewActions=`<div class="schedule-view-actions"><div class="segmented schedule-view" role="group" aria-label="Schedule view">${views}</div>${jumpToday}</div>`;
- return `<div class="schedule-controls" data-schedule-view="${mode}" data-schedule-period="${schedulePeriod()}"><div class="schedule-date-controls"><h1><button class="schedule-date-button" data-action="date-picker" aria-label="Choose a date, ${h(title)}">${h(title)} ${icon('chevron')}</button></h1>${monthNavigation}</div>${compact?week+viewActions:viewActions+week}</div>`;
+ return `<div class="segmented schedule-view" role="group" aria-label="Schedule view">${views}</div>`;
+}
+function monthNavigation(){
+ return `<div class="month-navigation"><button class="icon-btn" data-action="month-prev" aria-label="Previous month">${icon('left')}</button><button class="icon-btn" data-action="month-next" aria-label="Next month">${icon('chevron')}</button></div>`;
+}
+function scheduleHeader(){
+ const title=mode==='month'?fmt(selected,{month:'long',year:'numeric'}):mode==='week'?'Week of '+fmt(weekStart(selected),{month:'short',day:'numeric'}):fmt(selected,{weekday:'short',month:'short',day:'numeric'});
+ const jumpToday=mode!=='day'||selected!==today()?'<button class="btn small" data-action="jump-today">Today</button>':'';
+ return `<div class="schedule-controls"><div class="schedule-date-controls"><h1><button class="schedule-date-button" data-action="date-picker" aria-label="Choose a date, ${h(title)}">${h(title)} ${icon('chevron')}</button></h1>${mode==='month'?monthNavigation():''}</div>${mode==='month'?'':dateStrip()}<div class="schedule-view-actions">${scheduleViewSwitch()}${jumpToday}</div></div>`;
+}
+function scheduleDayActions(size=''){
+ return `<button class="btn ${size}" data-action="new-task" ${disabled()}>${icon('plus')} Add task</button><button class="btn ${size}" data-action="share-day">${icon('share')} Share day</button>`;
+}
+function scheduleDateActions(){
+ return `<button class="btn" data-action="jump-today">Today</button><button class="icon-btn border" data-action="date-picker" aria-label="Choose a date">${icon('calendar')}</button>`;
+}
+function comfortableScheduleHeading(){
+ const live=selected===today(),firstName=data.user.name.split(' ')[0],hour=schoolMinutes(now())/60;
+ const title=live?`${hour<12?'Good morning':hour<17?'Good afternoon':'Good evening'}, ${firstName}.`:fmt(selected,{weekday:'long'})+'’s lineup.';
+ const description=live?'A little less wondering. A little more knowing what’s next.':dateLong(selected);
+ return heading(title,description,scheduleDayActions()+scheduleDateActions())+dateStrip();
 }
 
 function empty(title,message,i='calendar',action=''){return `<div class="empty"><div class="empty-icon">${icon(i)}</div><h2>${h(title)}</h2><p>${h(message)}</p>${action}</div>`;}
@@ -297,9 +312,11 @@ function selectedDayShareText(){
 }
 function shiftMonth(date,amount){const value=new Date(date+'T12:00:00Z');return new Date(Date.UTC(value.getUTCFullYear(),value.getUTCMonth()+amount,1)).toISOString().slice(0,10);}
 function renderMonthCalendar(){
- const first=selected.slice(0,7)+'-01',start=weekStart(first);
+ const first=selected.slice(0,7)+'-01',start=weekStart(first),compact=data.settings.density==='compact';
  const cells=Array.from({length:42},(_,index)=>{const date=addDays(start,index),day=displayDay(date),assignments=visibleAssignments().filter(a=>a.due_at&&schoolDate(new Date(a.due_at))===date),inMonth=date.slice(0,7)===first.slice(0,7);return `<button class="calendar-day ${inMonth?'':'outside'} ${date===selected?'selected':''} ${date===today()?'is-today':''} ${!day.open?'closed':''}" data-date="${date}" aria-pressed="${date===selected}" aria-label="${h(dateLong(date))}${assignments.length?`, ${assignments.length} due`:''}"><span class="calendar-day-number">${Number(date.slice(-2))}</span>${day.exception?`<span class="calendar-note">${h(day.reason)}</span>`:day.open?`<span class="calendar-rotation">Day ${day.rotationIndex+1} · ${h(day.blocks.join(' '))}</span>`:''}${day.slots.filter(slot=>slot.block).slice(0,3).map(slot=>`<span class="calendar-event">${h(slot.block)} · ${h(slotName(slot))}</span>`).join('')}${assignments.length?`<span class="calendar-assignment">${assignments.length} due</span>`:''}</button>`;}).join('');
- frame(`<div class="calendar-scroll"><div class="calendar-weekdays">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(day=>`<span>${day}</span>`).join('')}</div><div class="calendar-grid">${cells}</div></div>`,scheduleHeader());
+ const header=compact?'':heading(fmt(first,{month:'long',year:'numeric'}),'Your complete rotating schedule and due work.',scheduleDateActions())+
+  `<div class="month-toolbar">${monthNavigation()}${scheduleViewSwitch()}</div>`;
+ frame(header+`<div class="calendar-scroll"><div class="calendar-weekdays">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(day=>`<span>${day}</span>`).join('')}</div><div class="calendar-grid">${cells}</div></div>`,compact?scheduleHeader():'');
 }
 function lunchOrderPicker(day){
  if(!day.open)return '';
@@ -312,19 +329,23 @@ function scheduleNotices(day){
  return activeNotices().map(n=>`<div class="banner ${n.severity==='urgent'?'urgent':'info'}">${icon('bell')}<p><strong>${h(n.title)}</strong>${h(n.body)}</p></div>`).join('')+(live&&data.exceptions[addDays(today(),1)]?`<div class="banner">${icon('info')}<p><strong>Tomorrow: ${h(data.exceptions[addDays(today(),1)].label)}</strong>Check the published schedule before your next school day.</p></div>`:'')+(day.exception&&day.open?`<div class="banner">${icon('clock')}<p><strong>${h(day.exception.label)}</strong>This date uses adjusted periods. ${day.exception.countsForRotation===false?'The rotation does not advance.':'The rotation advances normally.'}</p></div>`:'');
 }
 function renderWeekCalendar(){
- const start=weekStart(selected);
+ const start=weekStart(selected),compact=data.settings.density==='compact';
  const days=Array.from({length:7},(_,index)=>{
   const date=addDays(start,index),day=displayDay(date);
   const events=day.slots.map(slot=>`<div class="week-period"><small>${timeLabel(slot.start)}${slot.block?' · Block '+h(slot.block):''}</small><span>${h(slotName(slot))}</span></div>`).join('');
   return `<section class="week-column ${date===selected?'selected':''}"><h2><button data-date="${date}" data-open-day aria-label="Open ${h(dateLong(date))}">${h(fmt(date,{weekday:'short'}))} ${Number(date.slice(-2))} ${icon('chevron')}</button></h2><p>${day.open?'Day '+(day.rotationIndex+1):h(day.reason||'No school')}</p>${events}</section>`;
  }).join('');
- frame(scheduleNotices(selectedDay())+`<div class="week-overview">${days}</div>`,scheduleHeader());
+ const header=compact?'':comfortableScheduleHeading();
+ const viewSwitch=compact?'':`<div class="section-head"><h2>The week ahead</h2>${scheduleViewSwitch()}</div>`;
+ frame(header+scheduleNotices(selectedDay())+viewSwitch+`<div class="week-overview">${days}</div>`,compact?scheduleHeader():'');
 }
 function renderToday(){
  if(mode==='month'){renderMonthCalendar();return;}
  if(mode==='week'){renderWeekCalendar();return;}
  const day=selectedDay(),live=selected===today(),current=live?currentSlot(day.slots,schoolMinutes(now())):{current:null,next:day.slots[0]},focus=current.current||current.next,lunchOrderOpen=expandedLunchDate===selected;
- const actions=`<div class="schedule-day-actions"><button class="btn small" data-action="new-task" ${disabled()}>${icon('plus')} Add task</button><button class="btn small" data-action="share-day">${icon('share')} Share day</button></div>`;
+ const compact=data.settings.density==='compact';
+ const header=compact?'':comfortableScheduleHeading();
+ const lineupActions=compact?`<div class="schedule-day-actions">${scheduleDayActions('small')}</div>`:scheduleViewSwitch();
  const hero=day.open?`<section class="hero"><div class="hero-top"><span class="eyebrow">${focus?.block?'Block '+h(focus.block)+' · ':''}${current.current?'Happening now':live?'Up next':'Your day ahead'}</span><span class="live-pill"><span class="live-dot"></span>${current.current?'LIVE':day.exception?'SPECIAL DAY':'DAY '+(day.rotationIndex+1)}</span></div><h2>${focus?h(slotName(focus)):day.slots.length?'That’s your day.':'Schedule details pending'}</h2><p>${focus?`<span>${icon('clock')} ${timeLabel(focus.start)} – ${timeLabel(focus.end)}</span>${focus.block&&roomFor(focus.block)?`<span>${h(roomFor(focus.block))}</span>`:''}`:day.slots.length?'Take a breath. Your classes are finished.':'Check current school instructions for this special day.'}</p>${current.current?'<div class="progress" role="progressbar" aria-label="Current period progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="hero-progress" style="width:0%"></div></div>':''}<div class="hero-footer"><span id="hero-countdown">${focus?'Your schedule is ready':'All done for today'}</span><span>${current.current&&current.next?`Next: <strong>${h(slotName(current.next))}</strong>`:h(day.blocks.join(' · '))}</span></div></section>`:empty(day.reason||'A day to recharge.',day.exception?'This date is marked as a non-instructional day. The rotation pauses.':'No regular classes are scheduled for this date.','sun',`<button class="btn" data-action="next-school">Find next school day ${icon('arrow')}</button>`);
  const timeline=day.slots.map(s=>{const past=live&&minutes(s.end)<=schoolMinutes(now()),isNow=live&&s===current.current,lunch=s.type==='lunch'||s.containsLunch;
   const content=`<div class="period-time"><span>${timeLabel(s.start)}</span>${s.transition?`<span class="period-transition" title="Scheduled changeover"><span class="visually-hidden">Changeover at </span>${timeLabel(s.transition)}</span>`:''}<span>${timeLabel(s.end)}</span></div><div class="block" ${s.block?`data-block="${s.block}"`:''}>${s.block||icon(lunch?'food':s.type==='assembly'?'users':s.type==='advisory'?'sun':'clock')}</div><div class="period-info"><h3>${h(slotName(s))}</h3><p>${s.block?h(roomFor(s.block)||'Add a room in Settings'):h(lunch?(lunchOrderOpen?'Choose your lunch order below':'Tap to choose your lunch order'):s.type==='advisory'?'Check in and get ready':'All together')}</p></div><div class="period-end">${lunch?`${isNow?'<span class="chip">NOW</span>':''}${icon('chevron',`lunch-chevron ${lunchOrderOpen?'open':''}`)}`:isNow?'<span class="chip">NOW</span>':past?icon('check'):s.block?`<button class="icon-btn" data-action="block-details" data-block="${s.block}" aria-label="Details for ${h(slotName(s))}">${icon('chevron')}</button>`:''}</div>`;
@@ -333,7 +354,7 @@ function renderToday(){
  }).join('');
  const tasks=upcomingAssignments().slice(0,3),rawMenu=data.lunch.find(x=>x.school==='north'&&x.date===selected),menu=rawMenu&&!isClosedMenu(rawMenu.items)?rawMenu:null;
  const right=`<aside class="secondary-col"><section class="card"><div class="section-head"><h2>On your radar</h2><span class="chip neutral">${upcomingAssignments().length}</span></div>${tasks.length?tasks.map(a=>`<div class="mini-task"><span class="task-dot"></span><div><h3><a href="${h(a.url)}" target="_blank" rel="noopener noreferrer">${h(a.title)}</a></h3><p>${h(a.course_name)}<br>${h(dueText(a))}</p></div></div>`).join(''):'<p class="small-note">No outstanding Classroom assignments in the last successful sync.</p>'}<button class="card-link" data-tab="planner">See all assignments ${icon('arrow')}</button></section><section class="card"><div class="section-head"><h2>On the menu</h2>${icon('food')}</div><span class="eyebrow">${fmt(selected,{weekday:'long'})} · North</span>${menu?`<div class="lunch-preview"><h3>Menu summary</h3><p>${h(menu.summary||menu.items.join(' · '))}</p></div>`:`<p class="small-note">${h(!day.open?(weekday(selected)===0||weekday(selected)===6?'No lunch service on weekends.':(day.reason||'School closed')+' — no lunch service.'):'No menu has been published for this date.')}</p>`}<button class="card-link" data-tab="lunch">Compare lunch menus ${icon('arrow')}</button></section><div class="on-track">${icon('shield')}<div><h3>Your classes. Your choice.</h3><p>Classmate matching is ${data.settings.discoverable?'on — only shared, verified courses are visible.':'off. Turn it on in Settings to find your classmates.'}</p></div></div></aside>`;
- frame(scheduleNotices(day)+`<div class="dashboard"><div class="primary-col">${hero}<section class="daily-section"><div class="section-head"><h2>Your lineup</h2>${actions}</div><div class="timeline">${timeline||'<p class="small-note">Your next school day will appear when you select its date.</p>'}</div></section></div>${right}</div>`,scheduleHeader());
+ frame(header+scheduleNotices(day)+`<div class="dashboard"><div class="primary-col">${hero}<section class="daily-section"><div class="section-head"><h2>Your lineup</h2>${lineupActions}</div><div class="timeline">${timeline||'<p class="small-note">Your next school day will appear when you select its date.</p>'}</div></section></div>${right}</div>`,compact?scheduleHeader():'');
 }
 function tick(){if(!data||tab!=='today')return;const day=selectedDay();const current=selected===today()?currentSlot(day.slots,schoolMinutes(now())):{current:null,next:day.slots[0],progress:0};
  const p=document.querySelector('#hero-progress'),counter=document.querySelector('#hero-countdown');if(p){p.style.width=(current.progress*100)+'%';p.parentElement.setAttribute('aria-valuenow',Math.round(current.progress*100));}
