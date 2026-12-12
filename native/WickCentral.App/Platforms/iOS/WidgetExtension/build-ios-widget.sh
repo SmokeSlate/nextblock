@@ -5,8 +5,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VERSION="${1:-1.0.13}"
 BUILD="${2:-14}"
 SDK="${3:-iphoneos}"
-DERIVED="$SCRIPT_DIR/build/DerivedData"
 OUT_DIR="$SCRIPT_DIR/build"
+SYMROOT="$OUT_DIR/sym"
+OBJROOT="$OUT_DIR/obj"
 
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 
@@ -18,7 +19,8 @@ xcodebuild \
   -target WickCentralWidget \
   -configuration Release \
   -sdk "$SDK" \
-  -derivedDataPath "$DERIVED" \
+  SYMROOT="$SYMROOT" \
+  OBJROOT="$OBJROOT" \
   MARKETING_VERSION="$VERSION" \
   CURRENT_PROJECT_VERSION="$BUILD" \
   CODE_SIGNING_ALLOWED=NO \
@@ -26,7 +28,7 @@ xcodebuild \
   CODE_SIGN_IDENTITY="" \
   build
 
-PRODUCTS_DIR="$DERIVED/Build/Products/Release-$SDK"
+PRODUCTS_DIR="$SYMROOT/Release-$SDK"
 cp "$PRODUCTS_DIR/libWickCentralActivityBridge.a" "$OUT_DIR/libWickCentralActivityBridge.a"
 rm -rf "$OUT_DIR/WickCentralWidget.appex"
 ditto "$PRODUCTS_DIR/WickCentralWidget.appex" "$OUT_DIR/WickCentralWidget.appex"
