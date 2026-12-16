@@ -107,6 +107,7 @@ public sealed class NativeNotifications(WickCentralApi api)
     public async Task Sync()
     {
         if (DeviceAlertsEnabled) await SyncedInbox();
+        else await NativePushRegistration.RetryDisable(api);
     }
 
     public async Task<List<SchoolNotification>> SyncedInbox()
@@ -132,8 +133,9 @@ public sealed class NativeNotifications(WickCentralApi api)
 #else
         if (!await LocalNotificationCenter.Current.AreNotificationsEnabled()) { await NativePushRegistration.Sync(api, false, session); return; }
 #endif
-        await NativePushRegistration.Sync(api, true, session);
-        session.ThrowIfCancellationRequested();
+        // WNS channel creation can retry for minutes. Keep local reminders independent.
+        if (DeviceAlertsEnabled && !session.IsCancellationRequested)
+            _ = NativePushRegistration.Sync(api, true, session);
         foreach (var item in items.Where(item => item.AlertAt is not null).OrderBy(item => item.AlertAt).Take(50))
         {
             if (session.IsCancellationRequested || version != api.VisibilityVersion || !DeviceAlertsEnabled) return;

@@ -5,6 +5,8 @@ options:
     macOS: '15.0'
 settings:
   base:
+    NEXTBLOCK_IOS_APP_ENTITLEMENTS: iOS.entitlements
+    NEXTBLOCK_MAC_APP_ENTITLEMENTS: NextBlock.entitlements
     SWIFT_VERSION: '5.0'
     MARKETING_VERSION: 2.0.2
     CURRENT_PROJECT_VERSION: 27
@@ -62,7 +64,7 @@ targets:
         buildPhase: resources
     settings:
       base:
-        CODE_SIGN_ENTITLEMENTS: iOS.entitlements
+        CODE_SIGN_ENTITLEMENTS: $(NEXTBLOCK_IOS_APP_ENTITLEMENTS)
         SDKROOT: iphoneos
         SUPPORTED_PLATFORMS: iphoneos iphonesimulator
         TARGETED_DEVICE_FAMILY: "1,2"
@@ -84,6 +86,7 @@ targets:
     platform: macOS
     settings:
       base:
+        CODE_SIGN_ENTITLEMENTS: $(NEXTBLOCK_MAC_APP_ENTITLEMENTS)
         SDKROOT: macosx
         SUPPORTED_PLATFORMS: macosx
     templates: [app]

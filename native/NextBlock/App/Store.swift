@@ -20,6 +20,9 @@ enum SectionID: String, CaseIterable, Identifiable {
   }
 }
 enum Sheet: Identifiable {
+  #if NEXT_BLOCK_PUSH
+    case schoolAlerts
+  #endif
   case work(Work?, day: Date? = nil)
   case period(Period, Date)
   case meal(Date)
@@ -41,6 +44,9 @@ enum Sheet: Identifiable {
     case .appearance: "appearance"
     case .widgets: "widgets"
     case .setup: "setup"
+    #if NEXT_BLOCK_PUSH
+      case .schoolAlerts: "schoolAlerts"
+    #endif
     }
   }
 }

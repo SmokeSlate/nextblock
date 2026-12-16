@@ -1,8 +1,8 @@
 # Native school alerts
 
-The draft sends a generic notification for a school announcement. Students can read the announcement in Next Block. Assignment and lunch reminders stay local. Web Push and each native installation deliver independently, so enabling both on one device can produce two alerts.
+Next Block sends a generic notification for a school announcement. Students can read the announcement in Next Block. Assignment and lunch reminders stay local. Web Push and each native installation deliver independently, so enabling both on one device can produce two alerts.
 
-Remote delivery is off by default. The current public installers do not enable it. Keep the draft separate from a production deployment until a signed build has received an alert from each provider being enabled.
+Remote delivery is off by default. The current public installers do not enable it. Enable each provider only after a signed test build receives an alert, opens the inbox on tap and stops receiving alerts after sign-out.
 
 ## Server
 
@@ -22,15 +22,43 @@ The background worker checks the announcements preference and the active grant. 
 
 ### iPhone and Mac
 
-Generate the Swift project with XcodeGen. Enable Push Notifications on the app target with a matching App ID, team, provisioning profile and entitlement. Keep the widget target separate. Add `NEXT_BLOCK_PUSH` to the app target’s Swift compilation conditions. Add `NEXT_BLOCK_PUSH_SANDBOX` only for the development APNs environment. Check the signed entitlement and bundle ID. Use the widget settings on iPhone or Settings on Mac to enable school announcements after a remembered OAuth sign-in. The default build script does not provision push entitlements.
+Run the build script in `native/NextBlock` with XcodeGen on your path. The script generates the APNs entitlement for the app and keeps the widget entitlement file unchanged. Set `NEXTBLOCK_PUSH_ENVIRONMENT` to `development` for sandbox delivery or `production` for production. Omit it for local reminders only.
+
+```sh
+NEXTBLOCK_PUSH_ENVIRONMENT=development ./build.sh device
+NEXTBLOCK_PUSH_ENVIRONMENT=development ./build.sh mac
+```
+
+These commands check the builds without signing. To test delivery, enable Push Notifications for the app ID and use a matching provisioning profile. Set `DEVELOPMENT_TEAM` and use `./build.sh signed` for iOS. For Mac, set `MAC_TEAM_ID` and use `./build.sh mac`. The script checks the signed APNs entitlement. Confirm the final distributed app has the same bundle ID as `APNS_TOPIC` and its APNs environment matches the build setting. Each server configuration supports one topic.
+
+After a remembered Next Block sign-in, use the widget settings on iPhone or Settings on Mac to enable school announcements. Tap a notification to read current announcements. The app waits for an open editor to close before showing them.
 
 ### Android
 
-Register the app ID from `WickCentral.App.csproj` with Firebase and place the downloaded configuration in `native/WickCentral.App/Platforms/Android/google-services.json`. Git ignores that file. Build with `-p:WickCentralAndroidPush=true` and enable device alerts. The project pins the Firebase Messaging binding. A compile-only check without the file does not test Firebase initialization. Test on a device with Google Play services.
+Register the app ID from `WickCentral.App.csproj` with Firebase. Place the downloaded configuration in `native/WickCentral.App/Platforms/Android/google-services.json`. Git ignores that file. Use a short checkout path on Windows so Android resource filenames fit. From the repository root run
+
+```sh
+dotnet build native/WickCentral.App/WickCentral.App.csproj -p:TargetFrameworksOverride=net8.0-android -f net8.0-android -p:WickCentralAndroidPush=true
+```
+
+Enable device alerts and test on a physical device with Google Play services. Foreground notifications and background FCM deliveries both open the alerts inbox.
 
 ### Windows
 
-Use a signed MSIX build with a registered package family and the matching Entra application. Set `WickCentralWindowsPush=true` and `NextBlockWnsObjectId` to the public application object ID. The draft requests a channel. Package identity mapping, activation registration and signed installer verification are still pending. An unpackaged compile check does not verify closed-app delivery.
+Use the [Windows App SDK push setup guide](https://learn.microsoft.com/en-us/windows/apps/develop/notifications/push-notifications/push-quickstart) to map the MSIX package family to the Entra application. The service principal object ID is different from the application registration object ID. Use the application client ID for the push activator and the service principal object ID to request a channel. Keep the client secret on the server.
+
+The following PowerShell command creates an unsigned test package using the mapped IDs. Configure the package name and publisher to match the distribution certificate and sign the MSIX before installation.
+
+```powershell
+dotnet publish native/WickCentral.App/WickCentral.App.csproj -c Release `
+  -p:TargetFrameworksOverride=net8.0-windows10.0.19041.0 -f net8.0-windows10.0.19041.0 `
+  -p:RuntimeIdentifier=win-x64 -p:PublishAppxPackage=true -p:AppxPackageSigningEnabled=false `
+  -p:WickCentralWindowsPush=true "-p:NextBlockWnsClientId=$env:WNS_CLIENT_ID" `
+  "-p:NextBlockWnsObjectId=$env:WNS_OBJECT_ID" "-p:NextBlockWnsPackageName=$env:WNS_PACKAGE_NAME" `
+  "-p:NextBlockWnsPublisher=$env:WNS_PUBLISHER"
+```
+
+The build generates both COM activators from `Platforms/Windows/SchoolPush.xml`. The Windows push switch requires MSIX. The standard unpackaged installer continues to use local reminders.
 
 ## Verification
 

@@ -8,7 +8,15 @@ internal static class NativePushRegistration
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static WickCentralApi? api;
     private static string? provider, token;
+    private const string PendingDisable = "nextblock.push.pendingDisable";
     private static bool enabled;
+    private static int requesting;
+
+    public static Task RetryDisable(WickCentralApi client) =>
+        Preferences.Default.Get(PendingDisable, false)
+            ? Sync(client, false, client.SessionEnded)
+            : Task.CompletedTask;
+
     private static CancellationToken owner;
     private static string Installation()
     {
@@ -31,10 +39,19 @@ internal static class NativePushRegistration
         {
             if (session.IsCancellationRequested) return;
             owner = session; api = client; enabled = allow;
-            if (allow) await Register();
+            if (allow)
+            {
+                Preferences.Default.Remove(PendingDisable);
+                await Register();
+            }
             else if (client.RefreshToken is not null && Preferences.Default.ContainsKey(InstallationKey))
             {
-                try { await client.UnregisterNativePush(Installation(), session); }
+                Preferences.Default.Set(PendingDisable, true);
+                try
+                {
+                    await client.UnregisterNativePush(Installation(), session);
+                    Preferences.Default.Remove(PendingDisable);
+                }
                 catch (HttpRequestException) { }
                 catch (OperationCanceledException) { }
                 catch (WickCentralApiException) { }
@@ -42,6 +59,7 @@ internal static class NativePushRegistration
         }
         finally { Gate.Release(); }
         if (!allow || client.RefreshToken is null || session.IsCancellationRequested) return;
+        if (Interlocked.Exchange(ref requesting, 1) != 0) return;
         try
         {
 #if WICKCENTRAL_FCM && ANDROID
@@ -55,6 +73,7 @@ internal static class NativePushRegistration
             // Local reminders still work when the push provider is unavailable.
             System.Diagnostics.Debug.WriteLine($"School alerts unavailable ({ex.GetType().Name}).");
         }
+        finally { Interlocked.Exchange(ref requesting, 0); }
     }
     private static async Task Register()
     {

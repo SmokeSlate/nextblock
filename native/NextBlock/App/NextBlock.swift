@@ -104,6 +104,13 @@ struct Root: View {
             desktop(data)
           #endif
         }
+        #if NEXT_BLOCK_PUSH
+          .onChange(of: SchoolAlerts.shared.openInbox && store.sheet == nil, initial: true) { _, open in
+            guard open, SchoolAlerts.shared.available else { return }
+            SchoolAlerts.shared.openInbox = false
+            store.sheet = .schoolAlerts
+          }
+        #endif
         .sheet(item: $s.sheet) { item in
           Detail(item: item, data: data).environment(store).environment(\.timeZone, School.zone)
         }

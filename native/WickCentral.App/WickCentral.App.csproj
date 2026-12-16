@@ -17,6 +17,7 @@
     <WickCentralFirebaseMessagingVersion>124.1.1.2</WickCentralFirebaseMessagingVersion>
     <DefineConstants Condition="'$(WickCentralAndroidPush)' == 'true' and $(TargetFramework.Contains('-android'))">$(DefineConstants);WICKCENTRAL_FCM</DefineConstants>
     <DefineConstants Condition="'$(WickCentralWindowsPush)' == 'true' and $(TargetFramework.Contains('-windows'))">$(DefineConstants);WICKCENTRAL_WNS</DefineConstants>
+    <WindowsPackageType Condition="$(TargetFramework.Contains('-windows')) and '$(WickCentralWindowsPush)' == 'true'">MSIX</WindowsPackageType>
     <WindowsPackageType Condition="$(TargetFramework.Contains('-windows')) and '$(WickCentralWindowsPush)' != 'true'">None</WindowsPackageType>
     <AndroidSdkDirectory Condition="$(TargetFramework.Contains('-android')) and '$(AndroidSdkDirectory)' == '' and '$(ANDROID_HOME)' != ''">$(ANDROID_HOME)</AndroidSdkDirectory>
   </PropertyGroup>
@@ -31,8 +32,6 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Plugin.LocalNotification" Version="11.1.4" Condition="$(TargetFramework.Contains('-windows'))" />
-    <PackageReference Include="Xamarin.Firebase.Messaging" Version="$(WickCentralFirebaseMessagingVersion)" Condition="'$(WickCentralAndroidPush)' == 'true' and $(TargetFramework.Contains('-android'))" />
-    <GoogleServicesJson Include="Platforms/Android/google-services.json" Condition="Exists('Platforms/Android/google-services.json') and '$(WickCentralAndroidPush)' == 'true' and $(TargetFramework.Contains('-android'))" />
     <AssemblyMetadata Include="NextBlock.WnsObjectId" Value="$(NextBlockWnsObjectId)" Condition="'$(WickCentralWindowsPush)' == 'true' and $(TargetFramework.Contains('-windows'))" />
     <ProjectReference Include="..\WickCentral.Core\WickCentral.Core.csproj" />
     <MauiFont Include="Resources\Fonts\*.ttf" />
@@ -42,6 +41,35 @@
     <MauiImage Include="Resources\Images\daybook_campus.svg" BaseSize="350,172" />
     <MauiImage Include="Resources\Images\logo_mark.svg" BaseSize="116,116" />
   </ItemGroup>
+  <ItemGroup Condition="'$(WickCentralAndroidPush)' == 'true' and $(TargetFramework.Contains('-android'))">
+    <!-- Older MAUI defaults duplicate classes already included in Firebase's collection-jvm. -->
+    <PackageReference Include="Xamarin.AndroidX.Activity.Ktx" Version="1.10.1.2" />
+    <PackageReference Include="Xamarin.AndroidX.Collection.Ktx" Version="1.5.0.2" />
+    <PackageReference Include="Xamarin.AndroidX.Lifecycle.ViewModel.Ktx" Version="2.8.7.4" />
+    <PackageReference Include="Xamarin.AndroidX.Lifecycle.Runtime.Ktx" Version="2.8.7.4" />
+    <PackageReference Include="Xamarin.AndroidX.Lifecycle.LiveData.Core.Ktx" Version="2.8.7.4" />
+    <PackageReference Include="Xamarin.Firebase.Messaging" Version="$(WickCentralFirebaseMessagingVersion)" />
+    <GoogleServicesJson Include="Platforms/Android/google-services.json" Condition="Exists('Platforms/Android/google-services.json')" />
+  </ItemGroup>
+  <Target Name="PrepareSchoolPushManifest" BeforeTargets="MauiGeneratePackageAppxManifest"
+          Condition="'$(WickCentralWindowsPush)' == 'true' and $(TargetFramework.Contains('-windows'))">
+    <Error Condition="'$(WindowsPackageType)' == 'None'" Text="Windows push requires an MSIX package." />
+    <Error Condition="'$(NextBlockWnsClientId)' == '' or '$(NextBlockWnsObjectId)' == ''" Text="Supply NextBlockWnsClientId and NextBlockWnsObjectId for the mapped Entra application." />
+    <PropertyGroup>
+      <_PushManifest>$(IntermediateOutputPath)SchoolPush.appxmanifest</_PushManifest>
+      <_WnsClient>$([System.Guid]::Parse('$(NextBlockWnsClientId)'))</_WnsClient>
+      <_WnsObject>$([System.Guid]::Parse('$(NextBlockWnsObjectId)'))</_WnsObject>
+    </PropertyGroup>
+    <Copy SourceFiles="Platforms/Windows/SchoolPush.xml" DestinationFiles="$(_PushManifest)" />
+    <XmlPoke XmlInputPath="$(_PushManifest)" Query="//*[@DisplayName='Next Block push']/@Id" Value="$(_WnsClient)" />
+    <XmlPoke XmlInputPath="$(_PushManifest)" Query="//*[local-name()='Identity']/@Version" Value="$(ApplicationDisplayVersion).$(ApplicationVersion)" />
+    <XmlPoke XmlInputPath="$(_PushManifest)" Query="//*[local-name()='Identity']/@Publisher" Value="$(NextBlockWnsPublisher)" Condition="'$(NextBlockWnsPublisher)' != ''" />
+    <XmlPoke XmlInputPath="$(_PushManifest)" Query="//*[local-name()='Identity']/@Name" Value="$(NextBlockWnsPackageName)" Condition="'$(NextBlockWnsPackageName)' != ''" />
+    <ItemGroup>
+      <AppxManifest Remove="@(AppxManifest)" />
+      <AppxManifest Include="$(_PushManifest)" />
+    </ItemGroup>
+  </Target>
   <Target Name="RequireFirebaseConfig" BeforeTargets="Build;Publish" Condition="'$(WickCentralAndroidPush)' == 'true' and $(TargetFramework.Contains('-android')) and !Exists('Platforms/Android/google-services.json')">
     <Error Text="Push-enabled Android builds require Platforms/Android/google-services.json." />
   </Target>

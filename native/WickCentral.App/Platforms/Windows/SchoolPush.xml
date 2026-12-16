@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+    xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+    xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+    IgnorableNamespaces="uap com desktop rescap">
+  <Identity Name="gg.smke.wickcentral" Publisher="CN=WickCentral" Version="1.0.0.0" />
+  <Properties><DisplayName>Next Block</DisplayName><PublisherDisplayName>Next Block</PublisherDisplayName><Logo>Assets\StoreLogo.png</Logo></Properties>
+  <Dependencies><TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.19041.0" MaxVersionTested="10.0.22621.0" /></Dependencies>
+  <Resources><Resource Language="x-generate" /></Resources>
+  <Applications><Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="$targetentrypoint$"><uap:VisualElements DisplayName="Next Block" Description="School schedule and assignments" BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
+    <Extensions>
+      <desktop:Extension Category="windows.toastNotificationActivation">
+        <desktop:ToastNotificationActivation ToastActivatorCLSID="ee5257d7-18ac-446a-84c4-4834695153fd" />
+      </desktop:Extension>
+      <com:Extension Category="windows.comServer">
+        <com:ComServer>
+          <com:ExeServer Executable="WickCentral.App.exe" DisplayName="Next Block" Arguments="----AppNotificationActivated:">
+            <com:Class Id="ee5257d7-18ac-446a-84c4-4834695153fd" DisplayName="Next Block announcements" />
+          </com:ExeServer>
+          <com:ExeServer Executable="WickCentral.App.exe" DisplayName="Next Block" Arguments="----WindowsAppRuntimePushServer:">
+            <com:Class Id="00000000-0000-0000-0000-000000000000" DisplayName="Next Block push" />
+          </com:ExeServer>
+        </com:ComServer>
+      </com:Extension>
+    </Extensions>
+  </Application></Applications>
+  <Capabilities><rescap:Capability Name="runFullTrust" /></Capabilities>
+</Package>

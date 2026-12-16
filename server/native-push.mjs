@@ -17,7 +17,7 @@ export function validWnsChannel(raw){
 export function payload(provider,key){
  if(provider.startsWith('apns'))return {aps:{alert:{title,body},sound:'default'},eventId:tag(key)};
  if(provider==='fcm')return {notification:{title,body},data:{eventId:tag(key)},android:{ttl:'300s',priority:'high',notification:{tag:tag(key),channel_id:'school_alerts'}}};
- if(provider==='wns')return '<toast><visual><binding template="ToastGeneric"><text>'+title+'</text><text>'+body+'</text></binding></visual></toast>';
+ if(provider==='wns')return '<toast launch="school-alerts"><visual><binding template="ToastGeneric"><text>'+title+'</text><text>'+body+'</text></binding></visual></toast>';
  throw Error('Unsupported native provider');
 }
 const statusResult=s=>s===429||s>=500?'retry':'rejected';
@@ -114,13 +114,20 @@ export function createNativePush(db,env,{providers=createProviders(env.nativePus
   for(const row of devices)for(const event of events){
    if(!Object.hasOwn(providers,row.provider))continue;
    const key='announcement:'+event.id+':'+event.start_date+':'+event.end_date;
-   const current=db.prepare("SELECT d.* FROM native_push_devices d LEFT JOIN notification_preferences p ON p.user_id=d.user_id WHERE d.id=? AND d.enabled=1 AND d.token=? AND COALESCE(p.announcements,1)=1 AND "+live).get(row.id,row.token,clock());
+   const current=db.prepare("SELECT 1 FROM native_push_devices d LEFT JOIN notification_preferences p ON p.user_id=d.user_id WHERE d.id=? AND d.grant_id=? AND d.provider=? AND d.enabled=1 AND d.token=? AND COALESCE(p.announcements,1)=1 AND "+live).get(row.id,row.grant_id,row.provider,row.token,clock());
    if(!current)break;
    const claim=db.prepare("INSERT INTO native_push_deliveries(device_id,event_key,state,next_attempt,attempts) VALUES(?,?,'claimed',?,1) ON CONFLICT(device_id,event_key) DO UPDATE SET state='claimed',attempts=attempts+1 WHERE state='retry' AND next_attempt<=? AND attempts<5").run(row.id,key,now,now);
    if(!claim.changes)continue;
    let result;try{result=await providers[row.provider](row,key);}catch{result='uncertain';}
    if(!['sent','invalid','retry','rejected','uncertain'].includes(result))result='uncertain';
-   db.prepare('UPDATE native_push_deliveries SET state=?,next_attempt=? WHERE device_id=? AND event_key=?').run(result,clock()+5*60000,row.id,key);
+   // A registration can change while a provider request is in flight.
+   const latest=db.prepare('SELECT user_id,grant_id,provider,token FROM native_push_devices WHERE id=?').get(row.id);
+   if(latest?.user_id!==row.user_id)break;
+   if(result==='invalid'&&(latest.token!==row.token||latest.provider!==row.provider||latest.grant_id!==row.grant_id)){
+    db.prepare("DELETE FROM native_push_deliveries WHERE device_id=? AND event_key=? AND state='claimed'").run(row.id,key);
+    break;
+   }
+   db.prepare("UPDATE native_push_deliveries SET state=?,next_attempt=? WHERE device_id=? AND event_key=? AND state='claimed'").run(result,clock()+5*60000,row.id,key);
    if(result==='sent')count++;
    if(result==='invalid'){db.prepare('UPDATE native_push_devices SET enabled=0,token=NULL WHERE id=? AND token=?').run(row.id,row.token);break;}
    if(result!=='sent')logger.warn?.('Native school push '+row.provider+': '+result);

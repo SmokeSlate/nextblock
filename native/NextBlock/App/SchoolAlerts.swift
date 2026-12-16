@@ -8,7 +8,27 @@
   #endif
 
   @MainActor
-  final class SchoolAlertDelegate: NSObject {
+  final class SchoolAlertDelegate: NSObject, UNUserNotificationCenterDelegate {
+    override init() {
+      super.init()
+      UNUserNotificationCenter.current().delegate = self
+    }
+
+    nonisolated func userNotificationCenter(
+      _ center: UNUserNotificationCenter, willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+      guard notification.request.content.userInfo["eventId"] != nil else { return [] }
+      return await MainActor.run { SchoolAlerts.shared.enabled ? [.banner, .sound] : [] }
+    }
+
+    nonisolated func userNotificationCenter(
+      _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
+    ) async {
+      guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+        response.notification.request.content.userInfo["eventId"] != nil else { return }
+      await MainActor.run { SchoolAlerts.shared.openInbox = true }
+    }
+
     func registered(_ data: Data) {
       Task { await SchoolAlerts.shared.register(data) }
     }
@@ -40,12 +60,25 @@
     private let preference = "nextblock.schoolAlerts"
     private let installation = "nextblock.pushInstallation"
     private weak var session: SessionAccess?
+    private var pendingToken: Data?
     private(set) var enabled = false
     private(set) var busy = false
     private(set) var message: String?
+    var openInbox = false
+
+    func notices() async throws -> [SchoolNotice] {
+      guard let owner = session else { throw CancellationError() }
+      let rows: [SchoolNotice] = try await owner.perform { token in
+        try await API(token: token).list("announcements?date=" + School.key(.now))
+      }
+      guard owner === session else { throw CancellationError() }
+      return rows
+    }
+
     var available: Bool { session != nil }
 
     func connect(_ access: SessionAccess?) {
+      pendingToken = nil
       session = access
       enabled = access != nil && UserDefaults.standard.bool(forKey: preference)
       busy = false
@@ -54,6 +87,7 @@
     }
 
     func signOut() {
+      openInbox = false
       if enabled { stop() }
       UserDefaults.standard.removeObject(forKey: preference)
       connect(nil)
@@ -99,6 +133,7 @@
           }
           guard owner === session else { return }
           enabled = false
+          pendingToken = nil
           stop()
           UserDefaults.standard.removeObject(forKey: preference)
         }
@@ -108,7 +143,11 @@
     }
 
     func register(_ data: Data) async {
-      guard enabled, !busy, let owner = session else { return }
+      guard enabled, let owner = session else { return }
+      if busy {
+        pendingToken = data
+        return
+      }
       let defaults = UserDefaults.standard
       let id = defaults.string(forKey: installation) ?? UUID().uuidString
       defaults.set(id, forKey: installation)
@@ -119,7 +158,17 @@
       #endif
       let device = data.map { String(format: "%02x", $0) }.joined()
       busy = true
-      defer { if owner === session { busy = false } }
+      defer {
+        if owner === session {
+          busy = false
+          if let pendingToken {
+            self.pendingToken = nil
+            if pendingToken != data {
+              Task { if owner === session { await register(pendingToken) } }
+            }
+          }
+        }
+      }
       do {
         _ = try await owner.perform { token in
           try await API(token: token).request("notifications/native/register", "POST",
@@ -140,6 +189,48 @@
     }
   }
 
+  struct SchoolNotice: Decodable, Identifiable {
+    let id: String
+    let title: String
+    let body: String
+  }
+
+  struct SchoolNotices: View {
+    @State private var items: [SchoolNotice]?
+    @State private var failed = false
+
+    var body: some View {
+      Group {
+        if let items, !items.isEmpty {
+          List(items) { notice in
+            VStack(alignment: .leading, spacing: 8) {
+              Text(notice.title).font(.nextBlock(.headline))
+              Text(notice.body).font(.nextBlock(.body)).textSelection(.enabled)
+            }.padding(.vertical, 8)
+          }.refreshable { await load() }
+        } else if failed {
+          ContentUnavailableView {
+            Label("Couldn’t load announcements", systemImage: "wifi.exclamationmark")
+          } actions: {
+            Button("Retry") { Task { await load() } }
+          }
+        } else if items != nil {
+          ContentUnavailableView("No active announcements", systemImage: "bell")
+        } else {
+          ProgressView("Loading school announcements…")
+        }
+      }
+      .navigationTitle("School announcements")
+      .task { await load() }
+    }
+
+    private func load() async {
+      failed = false
+      do { items = try await SchoolAlerts.shared.notices() }
+      catch { if !Task.isCancelled { failed = true } }
+    }
+  }
+
   struct SchoolAlertSettings: View {
     var body: some View {
       let alerts = SchoolAlerts.shared
@@ -148,6 +239,7 @@
           Toggle("School announcements", isOn: Binding(get: { alerts.enabled }, set: { value in
             Task { await alerts.toggle(value) }
           })).disabled(alerts.busy)
+          NavigationLink("View school announcements") { SchoolNotices() }
           if let message = alerts.message {
             Text(message).font(.nextBlock(.footnote)).foregroundStyle(.secondary)
           }
