@@ -56,6 +56,10 @@ struct Preferences: Codable {
   var blockNames: [String: String]?
   var rooms: [String: String]?
   var courseBlocks: [String: String]?
+  var manualClasses: [ManualClass]?
+}
+struct ManualClass: Codable {
+  var id, name, block, room: String
 }
 struct Course: Codable, Identifiable {
   var id, name: String

@@ -132,7 +132,7 @@ struct ThemeEditor: View {
         ToolbarItem(placement: .confirmationAction) {
           Button("Save") {
             theme.name = theme.name.trimmingCharacters(in: .whitespacesAndNewlines)
-            s.themes.removeAll { $0.name == theme.name }
+            s.themes.removeAll { $0.name == original }
             s.themes.append(theme)
             s.look.theme = theme
             dismiss()

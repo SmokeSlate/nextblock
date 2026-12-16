@@ -3774,17 +3774,14 @@ public sealed class ClassesPage(WickCentralApi api) : DataPage("Classes", api)
             var actionViews = new List<View>();
             if (Uri.TryCreate(course.Url, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps)
                 actionViews.Add(Ui.ActionPill("Open", "arrow.up.right", "external", () => Ui.OpenExternalAppOrBrowser(url), compact: phone));
-            actionViews.Add(Ui.ActionPill("Classmates", "person.2", "users", async () =>
+            if (course.Source == "manual")
+                actionViews.Add(Ui.ActionPill("Edit class", "pencil", "edit", () =>
+                    Ui.OpenExternalAppOrBrowser(new Uri(WickCentralApi.ProductionOrigin, "#settings/classes")), compact: phone));
+            else
             {
-                try
-                {
-                    var people = await Api.Classmates(course.Id);
-                    await ShowError("Classmates", people.Count == 0 ? "No opted-in classmates are visible for this course." : string.Join("\n", people.Select(person => person.Name)));
-                }
-                catch (Exception error) { await ShowError("Classmates", error.Message); }
-            }, compact: phone));
-            var privateForMatching = settings.HiddenCourses?.Contains(course.Id) == true;
-            actionViews.Add(Ui.ActionPill("More", "ellipsis", "info", () => MoreCourseActions(course, privateForMatching, settings), compact: phone));
+                var privateForMatching = settings.HiddenCourses?.Contains(course.Id) == true;
+                actionViews.Add(Ui.ActionPill("More", "ellipsis", "info", () => MoreCourseActions(course, privateForMatching, settings), compact: phone));
+            }
 
             if (phone)
             {
@@ -3884,7 +3881,22 @@ public sealed class ClassesPage(WickCentralApi api) : DataPage("Classes", api)
         if (choice is null or "Cancel") return;
         var selected = choice == "Outside schedule" ? null : choice.StartsWith("Block ", StringComparison.Ordinal) ? choice[6..] : null;
         if (selected == course.Block) return;
-        try { await Api.SetCourseBlock(course.Id, selected); await Reload(); }
+        try
+        {
+            if (course.Source == "manual")
+            {
+                var settings = await Api.GetScheduleSettings();
+                if (settings.ManualClasses is not { } classes || !classes.Any(c => c.Id == course.Id))
+                {
+                    await ShowError("Schedule block", "Refresh your classes and try again.");
+                    return;
+                }
+                var manualClasses = classes.Select(c => c.Id == course.Id ? c with { Block = selected ?? "" } : c).ToList();
+                await Api.UpdateScheduleSettings(new { manualClasses });
+            }
+            else await Api.SetCourseBlock(course.Id, selected);
+            await Reload();
+        }
         catch (Exception error) { await ShowError("Schedule block", error.Message); }
     }
 
@@ -4766,10 +4778,8 @@ public sealed class SettingsPage(WickCentralApi api, NativeNotifications notific
             Ui.Detail("Check for a new version and install it on this device."),
             Ui.QuietAction("Check for updates", async (_, _) => await Navigation.PushModalAsync(new UpdatePage(updater)))));
         accountColumn.Children.Add(Ui.Heading("More tools"));
-        var clubs = Ui.ActionPill("Clubs", "person.3", "clubs", () => Navigation.PushModalAsync(new ClubsPage(Api, modal: true)));
-        var chat = Ui.ActionPill("Class chat", "bubble.left.and.bubble.right", "chat", () => Navigation.PushModalAsync(new ChatPage(Api, modal: true)));
         var alerts = Ui.ActionPill("Alerts inbox", "bell", "alerts", () => Navigation.PushModalAsync(new AlertsPage(Api, notifications, modal: true)));
-        accountColumn.Children.Add(Ui.Card(clubs, chat, alerts));
+        accountColumn.Children.Add(Ui.Card(alerts));
         var web = Ui.ActionPill("Open all Next Block tools", "globe", "globe", () => Browser.Default.OpenAsync(WickCentralApi.ProductionOrigin, BrowserLaunchMode.External));
         accountColumn.Children.Add(web);
         accountColumn.Children.Add(Ui.QuietAction("Disconnect this device", (_, _) => signOut()));

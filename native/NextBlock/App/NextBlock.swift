@@ -225,8 +225,6 @@ struct Login: View {
             VStack(alignment: .leading) {
               HStack(spacing: 12) {
                 Brand().font(.nextBlock(size: wide ? 28 : 22, weight: .semibold))
-                Text("Beta").font(.nextBlock(.caption, weight: .bold)).padding(.horizontal, 8).padding(.vertical, 4)
-                  .background(.white.opacity(0.16), in: Capsule())
               }
               Spacer()
               if wide {

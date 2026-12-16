@@ -156,6 +156,7 @@ final class Store {
     busy = true
     message = nil
     self.remember = remember
+    if !remember { publish() }
     let id = epoch
     pending = Task {
       do {
@@ -288,9 +289,9 @@ final class Store {
     await updateLive()
   }
   func publish() {
-    if let data, data.day(.now) == nil { return }
+    if remember, let data, data.day(.now) == nil { return }
     let theme = look.theme
-    snapshot = data?.snapshot([theme.name, theme.codes[3], theme.codes[14]].joined(separator: "|"))
+    snapshot = remember ? data?.snapshot([theme.name, theme.codes[3], theme.codes[14]].joined(separator: "|")) : nil
     do {
       try WidgetSync.publish(snapshot)
       widgetMessage = snapshot == nil ? "" : "Schedule and assignments updated"
@@ -299,7 +300,7 @@ final class Store {
   func updateLive(manual: Bool = false) async {
     #if os(iOS)
       do {
-        liveMessage = try await WidgetSync.update(snapshot, enabled: look.live, manual: manual)
+        liveMessage = try await WidgetSync.update(snapshot, enabled: remember && look.live, manual: manual)
       } catch { liveMessage = error.localizedDescription }
     #endif
   }
@@ -309,7 +310,10 @@ final class Store {
   )
     async -> Bool
   {
-    guard !saving, !busy else { return false }
+    guard !saving, !busy else {
+      message = "An update is in progress. Try saving again in a moment."
+      return false
+    }
     if preview {
       message = "Sample data is read-only."
       return false

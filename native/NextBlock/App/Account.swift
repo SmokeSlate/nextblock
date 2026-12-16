@@ -186,15 +186,12 @@ struct API {
   func load(_ date: Date) async throws -> SchoolData {
     let start = School.key(School.add(School.week(date)[0], -14))
     let range = "?start=" + start + "&days=49"
-    let dates =
-      "&dueFrom=" + School.key(School.add(.now, -30)) + "&dueThrough="
-      + School.key(School.add(.now, 90))
     async let person: Person = get("me")
     async let prefs: Preferences = get("settings")
     async let courses: [Course] = list("courses")
     async let days = schedule(date)
     async let meals: [Meal] = list("lunch" + range)
-    async let assignments: [Work] = list("assignments?status=all" + dates)
+    async let assignments: [Work] = list("assignments?status=all")
     async let tasks: [Work] = list("tasks")
     var data = try await SchoolData(
       person: person, prefs: prefs, courses: courses, days: days, meals: meals,

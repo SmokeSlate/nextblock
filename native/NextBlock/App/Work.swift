@@ -198,7 +198,7 @@ struct WorkEditor: View {
   }
   var personal: Bool { item?.personal ?? true }
   var valid: Bool {
-    title.nonempty != nil && title.count <= 300 && notes.count <= 2000
+    (!personal || (title.nonempty != nil && title.count <= 300 && notes.count <= 2000))
       && (estimate.isEmpty || (1...1440).contains(Int(estimate) ?? 0))
   }
   var body: some View {

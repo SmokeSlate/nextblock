@@ -80,7 +80,9 @@
       .navigationTitle(period == nil ? "Class" : "")
       .presentationBackground(.ultraThinMaterial)
       .sheet(isPresented: $edit) {
-        if let block { BlockSettings(data: data, block: block) }
+        if let course, course.source == "manual" {
+          ManualClassSettings(course: course)
+        } else if let block { BlockSettings(data: data, block: block) }
       }
     }
     func action(_ title: String, _ icon: String, _ i: Int, _ perform: @escaping () -> Void)
@@ -106,8 +108,9 @@
         Spacer()
         Rosette().frame(width: 85, height: 85)
       }.padding(18).foregroundStyle(fill.contrast).tile(fill, radius: 24)
-      if block != nil {
-        Button(c.id.hasPrefix("local-") ? "Link a class" : "Edit block", systemImage: "pencil") {
+      if block != nil || c.source == "manual" {
+        let action = c.source == "manual" ? "Edit class" : (c.id.hasPrefix("local-") ? "Link a class" : "Edit block")
+        Button(action, systemImage: "pencil") {
           edit = true
         }
       }
@@ -141,6 +144,60 @@
     }
   }
 
+  struct ManualClassSettings: View {
+    @Environment(Store.self) private var s
+    @Environment(\.dismiss) private var dismiss
+    let course: Course
+    @State private var name = ""
+    @State private var room = ""
+    @State private var block = ""
+
+    var body: some View {
+      NavigationStack {
+        Form {
+          TextField("Class name", text: $name)
+          TextField("Room", text: $room)
+          Picker("Block", selection: $block) {
+            Text("Outside schedule").tag("")
+            ForEach("ABCDEFG".map(String.init), id: \.self) { Text($0).tag($0) }
+          }
+          if let message = s.message { Text(message).foregroundStyle(.red) }
+        }
+        .navigationTitle("Edit class").navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+          name = course.name
+          room = course.room ?? ""
+          block = course.block ?? ""
+        }
+        .toolbar {
+          ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+          ToolbarItem(placement: .confirmationAction) {
+            Button("Save") { save() }.disabled(
+              s.busy || s.saving || name.nonempty == nil || name.count > 100 || room.count > 100)
+          }
+        }
+      }
+    }
+
+    func save() {
+      guard let classes = s.data?.prefs.manualClasses, classes.contains(where: { $0.id == course.id }) else {
+        s.message = "Refresh your classes and try again."
+        return
+      }
+      let updated = classes.map { c in
+        c.id == course.id
+          ? ["id": c.id, "name": name, "room": room, "block": block]
+          : ["id": c.id, "name": c.name, "room": c.room, "block": c.block]
+      }
+      Task {
+        if await s.saveChanges("settings", "PATCH", ["manualClasses": updated], close: false) {
+          dismiss()
+          s.sheet = nil
+        }
+      }
+    }
+  }
+
   struct BlockSettings: View {
     @Environment(Store.self) private var s
     @Environment(\.dismiss) private var dismiss
@@ -155,10 +212,10 @@
           Section("Block " + block) {
             TextField("Name", text: $name)
             TextField("Room", text: $room)
-            if data.courses.filter({ $0.block == block }).count <= 1 {
+            if data.course(block)?.source != "manual", data.courses.filter({ $0.block == block }).count <= 1 {
               Picker("Linked class", selection: $courseID) {
                 Text("None").tag("")
-                ForEach(data.courses.filter { !$0.id.hasPrefix("local-") }) { c in
+                ForEach(data.courses.filter { !$0.id.hasPrefix("local-") && $0.source != "manual" }) { c in
                   Text(c.name + (c.block?.nonempty.map { " · " + $0 } ?? "")).tag(c.id)
                 }
               }
@@ -177,7 +234,7 @@
         .onAppear {
           name = data.prefs.blockNames?[block] ?? ""
           room = data.prefs.rooms?[block] ?? ""
-          if let c = data.course(block), !c.id.hasPrefix("local-") {
+          if let c = data.course(block), !c.id.hasPrefix("local-"), c.source != "manual" {
             courseID = c.id
             original = c.id
           }
