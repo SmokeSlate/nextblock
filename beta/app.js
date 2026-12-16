@@ -690,8 +690,8 @@ function problem(e) {
       : e.name === 'TimeoutError'
         ? 'Next Block took too long. Retry in a moment.'
         : e.message;
-  if (data) render(true);
-  else disconnect(lastError, !client?.binding);
+  if (!data) disconnect(lastError, !client?.binding);
+  else if (!deferTaskRefresh()) render(true);
 }
 async function connect(token, mode) {
   if (loading) return;
@@ -749,6 +749,17 @@ async function refreshOffline(account,view) {
     registration.active?.postMessage({type:'SAVE_OFFLINE_SNAPSHOT',snapshot});
   } catch { /* Leave the previous valid snapshot intact on a failed refresh. */ }
 }
+function deferTaskRefresh() {
+  const dialog = $('dialog[open] .taskEditor')?.closest('dialog');
+  if (!dialog) return false;
+  // The editor's list index belongs to the current snapshot. Keep both until
+  // the draft closes, then fetch again unless saving already refreshed it.
+  const snapshot = data;
+  dialog.addEventListener('close', () => {
+    if (data === snapshot && !dialog.open) void refresh();
+  }, {once: true});
+  return true;
+}
 async function refresh(initial = false, remember = false) {
   if (loading || !client || writePending) return;
   const active = client;
@@ -767,6 +778,7 @@ async function refresh(initial = false, remember = false) {
       }
       if (active !== client) return;
     }
+    if (deferTaskRefresh()) return;
     const previousPosts = data?.stream?.data;
     const newAlerts = previousPosts && !data.stream.error && next.stream?.data.filter(post =>
       !post.dismissed && !previousPosts.some(old => old.id === post.id));
@@ -832,10 +844,10 @@ function rail() {
     ${btn(icon('logout') + 'Sign out', 'logout', 'flat')}
   </section>`;
 }
-function periods(d) {
+function periods(d, days = data.days) {
   const now = schoolMinutes();
   const today = d === schoolDate();
-  return ((data.days.get(d) || data.lookAhead?.find((day) => day.date === d))?.slots || []).map((s, i) => {
+  return ((days.get(d) || data.lookAhead?.find((day) => day.date === d))?.slots || []).map((s, i) => {
     const k = s.block,
       c =
         k &&
@@ -1671,7 +1683,7 @@ function classes() {
   const meetings = new Map();
   const today = schoolDate();
   const now = schoolMinutes();
-  for (const [day, info] of data.days) {
+  for (const [day, info] of data.meetingDays) {
     if (day < today) continue;
     for (const slot of info.slots) {
       if (!slot.block || meetings.has(slot.block) || (day === today && minutes(slot.end) <= now)) continue;
@@ -2285,10 +2297,10 @@ function detail(kind, k, n) {
   } else if (kind === 'class') {
     const c = data.courses[k];
     heading = esc(c.name);
-    const meetings = [...data.days.keys()]
+    const meetings = [...data.meetingDays.keys()]
       .filter((d) => d >= schoolDate())
       .flatMap((d) =>
-        periods(d)
+        periods(d, data.meetingDays)
           .filter((b) => b.k === c.block && !b.past)
           .map((b) =>
             item(pretty(d), meta(time(b.start) + ' – ' + time(b.end), b.room), 'day:' + d, icon('calendar')),
@@ -2522,7 +2534,7 @@ async function navigate(target, day = date) {
     app.classList.add('refreshing');
     try {
       const next = await active.load(day);
-      if (active !== client) return;
+      if (active !== client || deferTaskRefresh()) return;
       data = next;
     } catch (e) {
       if (active === client) problem(e);
@@ -2780,8 +2792,13 @@ app.addEventListener('submit', (e) => {
   e.preventDefault();
   if (e.target.id === 'themeForm') return;
   if (e.target.id === 'blockSettings') {
-    const fields = new FormData(e.target);
-    const values = key => Object.fromEntries(BLOCKS.map(b => [b, fields.get(key + '-' + b).trim()]));
+    const patch = {};
+    for (const [field, key] of [['name','blockNames'],['room','rooms']]) {
+      for (const block of BLOCKS) {
+        const input = e.target.elements.namedItem(field + '-' + block);
+        if (input.value !== input.defaultValue) (patch[key] ??= {})[block] = input.value.trim();
+      }
+    }
     const manualClasses = [...e.target.querySelectorAll('.manualRow')].map(row => ({
       id: row.dataset.manualId,
       name: row.querySelector('[name=manualName]').value.trim(),
@@ -2789,7 +2806,6 @@ app.addEventListener('submit', (e) => {
       room: row.querySelector('[name=manualRoom]').value.trim(),
     }));
     if (manualClasses.some(c => !c.name)) return notify('Enter a class name or remove the empty row.');
-    const patch = { blockNames: values('name'), rooms: values('room') };
     const saved = data.settings.manualClasses || [];
     if (saved.length !== manualClasses.length || manualClasses.some((row, i) =>
       Object.keys(row).some(key => row[key] !== (saved[i][key] ?? '')))) {
@@ -2797,6 +2813,7 @@ app.addEventListener('submit', (e) => {
     }
     const changed = [...e.target.querySelectorAll('[data-rename-course]')].filter(input=>input.value!==input.defaultValue);
     if (changed.length) patch.courseNames = Object.fromEntries(changed.map(input=>[input.dataset.renameCourse,input.value.trim()]));
+    if (!Object.keys(patch).length) return notify('No changes to save.');
     return mutate(() => client.request('settings', 'PATCH', patch), e.target.querySelector('[type=submit]'), null, 'Classes and blocks saved');
   }
   if (e.target.id === 'accountSettings') {

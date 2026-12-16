@@ -469,7 +469,25 @@ try {
   await p.locator('#app.refreshing').waitFor({ state: 'hidden' });
   await click('go:classes');
   assert.equal(await p.locator('.boardcard').count(), 7);
-  assert.match(await p.locator('.boardcard').filter({ hasText: 'Honors Chemistry' }).innerText(), /Now/);
+  const chemistry = p.locator('.boardcard').filter({hasText:'Honors Chemistry'});
+  assert.match(await chemistry.innerText(), /Now/);
+  for (const [step,selected] of [[7,'2026-10-20'],[-7,'2026-07-28']]) {
+    await click('go:day');
+    for(let i=0;i<6;i++) {
+      await click('shift:'+step);
+      await p.locator('#app.refreshing').waitFor({state:'hidden'});
+    }
+    await click('go:classes');
+    assert.match(await chemistry.innerText(),/Now/);
+    await chemistry.click();
+    assert.equal(await p.locator('dialog [data-action^="day:"]').first().getAttribute('data-action'),'day:2026-09-08');
+    await click('close');
+    await click('go:day');
+    assert.equal(await p.locator('.daybutton.active').getAttribute('data-action'),'date:'+selected);
+    await click('today');
+    await p.locator('.daybutton.active.today').waitFor();
+    await click('go:classes');
+  }
   await click('go:search');
   await p.fill('#query', 'chemistry');
   assert.equal(await p.locator('.results .panel').first().locator('.item').count(), 1);
@@ -498,6 +516,24 @@ try {
     await p.getByText('Task updated', { exact: true }).waitFor();
     await p.locator('#app.refreshing').waitFor({ state: 'hidden' });
   };
+  // Finish a refresh while either task editor has an unsaved draft.
+  for (const editing of [false,true]) {
+    let release;
+    const waiting = new Promise(resolve=>{release=resolve;});
+    await p.route('**/api/v1/tasks?*',async route=>{await waiting;await fixtureAPI(route);},{times:1});
+    const started=p.waitForRequest('**/api/v1/tasks?*');
+    await click('refresh');
+    await started;
+    if(editing)await editDeadline();else await click('add');
+    await p.fill('#taskname','Unsaved draft');
+    release();
+    await p.locator('#app.refreshing').waitFor({state:'hidden'});
+    assert.equal(await p.inputValue('#taskname'),'Unsaved draft');
+    const retried=p.waitForResponse('**/api/v1/tasks?*');
+    await p.keyboard.press('Escape');
+    await retried;
+    await p.locator('#app.refreshing').waitFor({state:'hidden'});
+  }
   await editDeadline();
   assert.equal(await p.inputValue('#taskname'), 'Beta test item');
   assert.equal(await p.inputValue('#estimate [name=notes]'), 'Bring notebook');
@@ -571,8 +607,30 @@ try {
     // Simulate the date-only backend and a deadline set in this browser before the upgrade.
     db.prepare('UPDATE task_details SET due_time=NULL WHERE task_id=?').run(id);
     await p.evaluate((key) => localStorage.setItem(key, '2026-09-08T14:55'), key);
+    let failures = 3;
+    await p.route('**/api/v1/tasks/'+id,async route=>{
+      if (route.request().postDataJSON()?.if_time_unset_on && failures>0) {
+        failures--;
+        return route.fulfill({status:503,headers:{'access-control-allow-origin':'*'},json:{error:'Temporary failure'}});
+      }
+      await fixtureAPI(route);
+    });
     await click('refresh');
     await personal.getByText(/2:55\sPM/).waitFor();
+    await editDeadline();
+    await p.fill('#taskMinutes','25');
+    await p.click('#estimate button.primary');
+    await p.locator('#app.refreshing').waitFor({state:'hidden'});
+    assert.equal(currentTime(), null);
+    assert.equal(await p.evaluate(key=>localStorage.getItem(key),key),'2026-09-08T14:55');
+    await editDeadline();
+    await p.fill('#dueDate','2026-09-09');
+    await saveDeadline();
+    assert.equal(await p.evaluate(key=>localStorage.getItem(key),key),'2026-09-09T14:55');
+    await editDeadline();
+    await p.fill('#taskMinutes','20');
+    await p.fill('#dueDate','2026-09-08');
+    await saveDeadline();
     assert.equal(currentTime(), '14:55');
     assert.equal(await p.evaluate((key) => localStorage.getItem(key), key), null);
 

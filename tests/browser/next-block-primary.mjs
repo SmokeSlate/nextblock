@@ -307,12 +307,15 @@ try {
   const roomSave=p.waitForRequest(req=>req.method()==='PATCH' && req.url().endsWith('/settings'));
   await p.click('#blockSettings [type=submit]');
   const roomPatch=(await roomSave).postDataJSON();
-  assert.deepEqual(Object.keys(roomPatch).sort(),['blockNames','rooms']);
-  assert.equal(roomPatch.rooms.A,'A-8');
+  assert.deepEqual(roomPatch,{rooms:{A:'A-8'}});
   await p.waitForFunction(()=>document.querySelector('#blockSettings [name=room-A]')?.defaultValue==='A-8');
+  db.prepare("UPDATE users SET settings=json_set(settings,'$.rooms.A','A-9') WHERE id='demo-user'").run();
   await p.locator('[data-rename-course="demo-A"]').fill('Creative writing');
+  const rename=p.waitForRequest(req=>req.method()==='PATCH' && req.url().endsWith('/settings'));
   await p.click('#blockSettings [type=submit]');
+  assert.deepEqual((await rename).postDataJSON(),{courseNames:{'demo-A':'Creative writing'}});
   await p.waitForFunction(()=>document.querySelector('[data-rename-course="demo-A"]')?.defaultValue==='Creative writing');
+  assert.equal(await p.inputValue('#blockSettings [name=room-A]'),'A-9');
   await p.click('[data-action="go:classes"]');
   await p.locator('.boardcard').filter({hasText:'Creative writing'}).waitFor();
   await p.locator('.boardcard').filter({hasText:'Study studio'}).click();

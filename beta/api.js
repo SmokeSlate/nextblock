@@ -130,7 +130,9 @@ export class Account {
   async load(date) {
     const start = addDays(monday(date), -14),
       range = 'start=' + start + '&days=49';
-    const [me, settings, courses, schedule, lunch, assignments, tasks, notices, stream] = await Promise.all([
+    const today = schoolDate();
+    const needsMeetings = today < start || addDays(today, 21) >= addDays(start, 49);
+    const [me, settings, courses, schedule, lunch, assignments, tasks, notices, stream, meetings] = await Promise.all([
       this.request('me'),
       this.request('settings'),
       this.list('courses'),
@@ -147,6 +149,7 @@ export class Account {
         if (error.status === 401) throw error;
         return [403,404].includes(error.status) ? null : {error:true,data:[],feeds:[]};
       }),
+      needsMeetings ? this.request('schedule?start=' + today + '&days=35') : null,
     ]);
     const visible = courses.filter((c) => !['hidden', 'removed'].includes(c.visibility));
     const presentation = schedulePresentation(settings.data, visible);
@@ -238,6 +241,7 @@ export class Account {
       pendingTimes,
       localTaskTimes: tasks.some((t) => !Object.hasOwn(t, 'due_time')),
       days,
+      meetingDays: meetings ? new Map(meetings.data.map(day => [day.date, day])) : days,
       meals,
       courses: [...visible, ...unlinked],
       presentation,
@@ -271,10 +275,13 @@ export class Account {
       id ? 'PATCH' : 'POST',
       fields,
     );
-    if (Object.hasOwn(task, 'due_time')) return this.#forgetTime(task.id);
-    // A date-only legacy server leaves the clock in this browser, keyed by day.
-    if (!Object.hasOwn(fields, 'due_time') && !Object.hasOwn(fields, 'due_date')) return;
-    const clock = Object.hasOwn(fields, 'due_time') ? fields.due_time : original?.dueTime;
+    // A null clock on an unrelated PATCH does not confirm a pending local import.
+    const editedTime = Object.hasOwn(fields, 'due_time');
+    if (task.due_time || !task.due_date || (editedTime && !fields.due_time)) return this.#forgetTime(task.id);
+    if (!editedTime && !Object.hasOwn(fields, 'due_date')) return;
+    // Re-key only a clock still stored for the previous date. A different device
+    // may already have cleared a previously synced time.
+    const clock = editedTime ? fields.due_time : this.#localTime({id, due_date: original?.date});
     try {
       const key = this.#timePrefix + task.id;
       if (clock && task.due_date) localStorage.setItem(key, task.due_date + 'T' + clock);
