@@ -71,6 +71,13 @@ function editManualClasses(current,edits){
 }
 function saveSettings(db,env,user,body){
  const before=settingsFor(db,user.id),profile=publicUser(user,env);
+ if(body.lunchOrderEdit!==undefined){
+  if(body.lunchOrderDays!==undefined)throw new HttpError(400,'Choose a single lunch edit or a full list');
+  const edit=object(body.lunchOrderEdit),day=date(edit.date),days={...before.lunchOrderDays};
+  if(edit.order===null)delete days[day];
+  else days[day]=edit.order;
+  body={...body,lunchOrderDays:days};
+ }
  if(body.manualClassEdits!==undefined){
   if(body.manualClasses!==undefined)throw new HttpError(400,'Choose either individual edits or a class list');
   body={...body,manualClasses:editManualClasses(before.manualClasses||[],body.manualClassEdits)};

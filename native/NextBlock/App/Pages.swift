@@ -1,5 +1,32 @@
 import SwiftUI
 
+struct LunchOrderPicker: View {
+  @Environment(Store.self) private var s
+  let data: SchoolData
+  let date: Date
+
+  var body: some View {
+    if data.day(date)?.slots.contains(where: \.lunch) == true {
+      let key = School.key(date)
+      let order = data.prefs.lunchOrderDays?[key] ?? ""
+      Picker("Lunch order for " + School.format(date, "MMM d"), selection: Binding(
+        get: { order },
+        set: { value in
+          guard value != order else { return }
+          let edit: [String: Any] = ["date": key, "order": value.isEmpty ? NSNull() : value]
+          Task {
+            await s.saveChanges("settings", "PATCH", ["lunchOrderEdit": edit], close: s.sheet != nil)
+          }
+        }
+      )) {
+        Text("Regular order").tag("")
+        Text("Eat then meet").tag("eat_then_meet")
+        Text("Meet then eat").tag("meet_then_eat")
+      }.pickerStyle(.menu).disabled(s.busy || s.saving || s.preview)
+    }
+  }
+}
+
 struct MenuPair: View {
   @Environment(Store.self) var s
   @Environment(\.colorScheme) var scheme
@@ -10,6 +37,7 @@ struct MenuPair: View {
     let layout =
       horizontal
       ? AnyLayout(HStackLayout(alignment: .top, spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
+    if !compact { LunchOrderPicker(data: data, date: date) }
     layout {
       menu("north", "North Campus", 16)
       menu("south", "South Campus", 15)
