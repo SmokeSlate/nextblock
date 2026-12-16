@@ -26,7 +26,7 @@ export function seedPlannerCalendar(db){
  if(imported(marker)&&imported(midtermMarker))return false;
  const current=getConfig(db);if(!current.startDate.startsWith('2026-'))return false;
  const now=Date.now();db.exec('BEGIN IMMEDIATE');try{
-  const finish=()=>{
+  const applyMidtermsAndCommit=()=>{
    if(!imported(midtermMarker)){
     for(const {date} of midterms){
      const original=validateException({date,label:'Upper School exams · no regular classes',kind:'special',countsForRotation:false,slots:[]});
@@ -41,7 +41,7 @@ export function seedPlannerCalendar(db){
    db.prepare('INSERT OR IGNORE INTO settings VALUES(?,?)').run(marker,'imported');
    db.exec('COMMIT');return true;
   };
-  if(imported(marker))return finish();
+  if(imported(marker))return applyMidtermsAndCommit();
   const film=validateException(plannerExceptions.find(item=>item.date==='2026-11-12'));
   const patchFilm=()=>{
    const oldFilm=structuredClone(film);
@@ -55,20 +55,20 @@ export function seedPlannerCalendar(db){
   };
   if(db.prepare("SELECT key FROM settings WHERE key='planner-calendar-2026-27-v3'").get()){
    patchFilm();
-   return finish();
+   return applyMidtermsAndCommit();
   }
   if(db.prepare("SELECT key FROM settings WHERE key='planner-calendar-2026-27-v2'").get()){
    const correction=validateException(plannerExceptions.find(item=>item.date==='2026-10-16'));
    db.prepare('INSERT OR REPLACE INTO exceptions VALUES(?,?,?)').run(correction.date,JSON.stringify(correction),now);
    patchFilm();
    db.prepare('INSERT INTO settings VALUES(?,?)').run('planner-calendar-2026-27-v3','imported');
-   return finish();
+   return applyMidtermsAndCommit();
   }
   db.prepare("UPDATE settings SET value=? WHERE key='school'").run(JSON.stringify(plannerConfig));
   for(const raw of plannerExceptions){const item=validateException(raw);db.prepare('INSERT OR REPLACE INTO exceptions VALUES(?,?,?)').run(item.date,JSON.stringify(item),now);}
   for(const item of plannerAnnouncements)db.prepare('INSERT OR REPLACE INTO announcements VALUES(?,?,?,?,?,?)').run(item.id,item.title,item.body,item.start_date,item.end_date,item.severity);
   db.prepare('DELETE FROM announcements WHERE id IN (?,?)').run('reference-early-2026-11-24','reference-early-2026-12-18');
   db.prepare('UPDATE feed_candidates SET status=? WHERE source=?').run('approved',SOURCE);
-  return finish();
+  return applyMidtermsAndCommit();
  }catch(error){db.exec('ROLLBACK');throw error;}
 }
