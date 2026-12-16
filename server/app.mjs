@@ -27,7 +27,7 @@ import {authenticateOAuthAccess,authorizationRequest,beginNativeAuthorization,co
 import {beginProviderLogin,completeProviderLogin,loginProviders,PROVIDER_LOGIN_TTL,takeProviderAttempt} from './provider-auth.mjs';
 import {appsScriptRuntime} from './apps-script-runtime.mjs';
 import {clubDirectory,clubDetail,createClub,updateClub,joinClub,leaveClub,clubRoster,manageClubMember} from './clubs.mjs';
-import {studentDirectory,updateStudentPolicy} from './student-admin.mjs';
+import {studentDirectory,studentDirectoryPage,updateStudentPolicy} from './student-admin.mjs';
 import {createDiagnostics,diagnosticRoute} from './diagnostics.mjs';
 import {adminConfigurationView} from './admin-configuration.mjs';
 import {runAccountDiagnostic} from './account-diagnostics.mjs';
@@ -354,6 +354,10 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
    if(pathname==='/api/admin/clubs'&&method==='POST'){const club=createClub(db,user.id,await readJson(req));audit(db,user.id,'club.create',club.name);return json(res,{club},201);}
    const adminClubMatch=pathname.match(/^\/api\/admin\/clubs\/([^/]+)$/);
    if(adminClubMatch&&method==='PATCH'){const club=updateClub(db,user.id,decodeURIComponent(adminClubMatch[1]),await readJson(req),{admin:true});audit(db,user.id,'club.update',club.name);return json(res,{club});}
+   if(pathname==='/api/admin/students'&&method==='GET'){
+    const {searchParams}=url;
+    return json(res,studentDirectoryPage(db,env,{search:searchParams.get('search'),limit:Number(searchParams.get('limit')??100),offset:Number(searchParams.get('offset')??0)}));
+   }
    const studentPolicyMatch=pathname.match(/^\/api\/admin\/students\/([^/]+)$/);
    if(studentPolicyMatch&&method==='PATCH'){const student=updateStudentPolicy(db,env,user.id,decodeURIComponent(studentPolicyMatch[1]),await readJson(req));audit(db,user.id,'student.policy',`${student.email}: ${student.status}, ${student.verificationOverride}`);return json(res,{student});}
    const studentDiagnosticMatch=pathname.match(/^\/api\/admin\/students\/([^/]+)\/diagnostics$/);

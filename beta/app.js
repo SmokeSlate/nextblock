@@ -1599,6 +1599,10 @@ function lunch() {
     stack(strip() + (prefs.mealLayout === 'Week first' ? week + menus : menus + week), 17)
   );
 }
+function isOverdue(t, today, now) {
+  return !t.done && (t.late || (t.date &&
+    (t.date < today || (t.date === today && t.dueMinute != null && t.dueMinute < now))));
+}
 function workRows(list, dashboard = false) {
   const today = schoolDate();
   const now = schoolMinutes();
@@ -1606,10 +1610,7 @@ function workRows(list, dashboard = false) {
     list
       .map((t) => {
         const i = data.work.indexOf(t);
-        const overdue =
-          !t.done &&
-          t.date &&
-          (t.date < today || (t.date === today && t.dueMinute != null && t.dueMinute < now));
+        const overdue = isOverdue(t, today, now);
         const mark = t.editable
           ? button(
               t.done ? icon('check', 'tiny') : '',
@@ -1658,16 +1659,18 @@ function work() {
   else {
     const byClass = prefs.workLayout === 'By class';
     const groups = new Map();
+    const today = schoolDate(), now = schoolMinutes();
     for (const t of list) {
-      const key = byClass ? t.course : t.date;
+      const key = byClass ? t.course : isOverdue(t, today, now) ? 'overdue' : t.date;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(t);
     }
-    const today = schoolDate();
     for (const [key, tasks] of groups) {
       const heading = byClass
         ? courseName(key)
-        : !key
+        : key === 'overdue'
+          ? 'Overdue'
+          : !key
           ? 'No due date'
           : key === today
             ? 'Today'

@@ -35,14 +35,14 @@ window.fetch=async(input,options={})=>{
  let payload;
  if(path==='/api/public/config')payload=FIXTURE.public;
  else if(path==='/api/bootstrap')payload=FIXTURE.bootstrap;
- else if(path==='/api/admin/students')payload={students:FIXTURE.admin.students,total:FIXTURE.admin.students.length,limit:50};
+ else if(path.startsWith('/api/admin/students?'))payload={students:FIXTURE.admin.students,total:FIXTURE.admin.students.length,limit:50};
  else if(path==='/api/admin/state'){FIXTURE.admin.exceptions=FIXTURE.bootstrap.exceptions;payload=FIXTURE.admin;}
  else if(path==='/api/automation')payload=FIXTURE.automation;
  else if(path==='/api/settings'){
   const b=JSON.parse(options.body);if(b.displayName)FIXTURE.bootstrap.user.name=b.displayName;
   Object.assign(FIXTURE.bootstrap.settings,b);payload={ok:true};
  }
- else if(path==='/api/tasks'&&options.method==='POST'){const b=JSON.parse(options.body);FIXTURE.bootstrap.tasks.push({id:'browser-test',...b,done:0});payload={id:'browser-test'};}
+ else if(path==='/api/tasks'&&options.method==='POST'){const b=JSON.parse(options.body);FIXTURE.bootstrap.tasks.push({id:'browser-test',...b,done:0});payload={task:FIXTURE.bootstrap.tasks.at(-1)};}
  else if(path.startsWith('/api/tasks/')){const id=path.split('/').pop();if(options.method==='DELETE')FIXTURE.bootstrap.tasks=FIXTURE.bootstrap.tasks.filter(t=>t.id!==id);else Object.assign(FIXTURE.bootstrap.tasks.find(t=>t.id===id),JSON.parse(options.body));payload={ok:true};}
  else if(path.endsWith('/classmates'))payload={members:FIXTURE.bootstrap.settings.discoverable?[{id:'fictional-jamie',name:'Jamie Rivera'},{id:'fictional-morgan',name:'Morgan Lee'}]:[],scope:'Fictional participating classmates for interface testing.'};
  else if(path.endsWith('/chat')&&(!options.method||options.method==='GET'))payload={course:FIXTURE.bootstrap.courses[0],messages:CHAT_MESSAGES};
@@ -78,10 +78,14 @@ def run():
         page.wait_for_selector('.hero')
         page.wait_for_timeout(200)
         page.screenshot(path=str(out/'desktop.png'),full_page=True)
+        def visit(tab):
+            if tab in ('help','settings','admin'):
+                page.locator('[data-action="profile-menu"]').first.click()
+            page.locator(f'[data-tab="{tab}"]:visible').first.click()
         for width in [320,393,768,1440]:
             page.set_viewport_size({'width':width,'height':852 if width<760 else 1050})
-            for tab in ['today','planner','classes','chat','lunch','settings','help']:
-                page.locator(f'[data-tab="{tab}"]:visible').first.click()
+            for tab in ['today','planner','classes','lunch','settings','help']:
+                visit(tab)
                 if tab=='settings': page.wait_for_selector('#classroom-sync')
                 page.wait_for_timeout(120)
                 overflow=page.evaluate('document.documentElement.scrollWidth>innerWidth+1')
@@ -122,7 +126,7 @@ def run():
         page.wait_for_timeout(120)
         assert 'The review sheet says through 18.' in page.locator('[data-chat-thread]').inner_text()
         report['checks'].append('Class chat loads messages and Enter sends through the persistent composer')
-        page.locator('[data-tab="settings"]:visible').first.click()
+        visit('settings')
         page.locator('#offline-schedule').check()
         page.wait_for_timeout(100)
         snapshot=page.evaluate("window.__offlineSnapshot")
@@ -137,7 +141,8 @@ def run():
         page.locator('#profile-form select[name=theme]').select_option('dark')
         page.locator('#profile-form [type=submit]').click()
         page.wait_for_timeout(150)
-        assert page.locator('html').get_attribute('data-theme')=='dark'
+        print(page.evaluate('[document.documentElement.dataset.theme,document.querySelector("#toast").textContent,window.__requests.slice(-4)]'),report['errors'])
+        page.wait_for_selector('html[data-theme=dark]')
         page.locator('[data-tab="today"]:visible').first.click()
         page.locator('[data-mode="month"]').click()
         assert page.locator('.calendar-day').count()==42
@@ -150,11 +155,11 @@ def run():
         report['checks'].append('A student can save Eat then meet on the selected date')
         page.screenshot(path=str(out/'dark.png'),full_page=True)
         report['checks'].append('Theme preference updates interface')
-        page.locator('[data-tab="settings"]:visible').first.click()
+        visit('settings')
         page.locator('#profile-form select[name=theme]').select_option('light')
         page.locator('#profile-form [type=submit]').click()
         page.wait_for_timeout(150)
-        page.locator('[data-tab="admin"]:visible').first.click()
+        visit('admin')
         page.wait_for_selector('.admin-overview-hero')
         assert page.locator('.admin-config-row').count()==7
         assert page.locator('.admin-action-row').count()>=1
