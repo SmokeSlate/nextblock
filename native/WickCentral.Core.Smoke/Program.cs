@@ -73,9 +73,56 @@ await api.SaveTaskDetails(task, task.Title, null, null, null, task.Done);
 if (!requestBodies.Last().Contains("\"estimate_minutes\":null") || !requestBodies.Last().Contains("\"due_time\":null")) throw new Exception("Clearing task details failed");
 var assignment = (await api.Assignments("all")).Single();
 if (assignment.EstimateMinutes != 35) throw new Exception("Assignment estimate missing");
+await api.SetAssignmentEstimate(assignment, 55);
+if (requestBodies.Last() != """{"estimate_minutes":55}""") throw new Exception("Changing assignment estimate failed");
 await api.SetAssignmentEstimate(assignment, null);
 if (requestBodies.Last() != """{"estimate_minutes":null}""") throw new Exception("Clearing assignment estimate failed");
 if (requests.Any(request => request.Headers.Authorization?.ToString() != "Bearer wc_pat_test")) throw new Exception("Missing bearer authentication");
+await api.SaveTaskDetails(task, task.Title, new DateOnly(2026, 11, 10), new TimeOnly(8, 30), 50, false, notes: "Review notes", notify: true);
+using (var update = JsonDocument.Parse(requestBodies.Last()))
+{
+    var data = update.RootElement;
+    if (data.GetProperty("due_time").GetString() != "08:30" || data.GetProperty("estimate_minutes").GetInt32() != 50 ||
+        !data.GetProperty("notify").GetBoolean() || data.GetProperty("notes").GetString() != "Review notes")
+        throw new Exception("Editing a timed reminder failed");
+}
+await api.SaveTaskDetails(task with { Notify = true }, task.Title, null, null, null, false);
+if (!requestBodies.Last().Contains("\"notify\":false")) throw new Exception("Removing a deadline should clear its reminder");
+
+var manualBlock = "A";
+var paged = new WickCentralApi(new HttpClient(new StubHandler(request =>
+{
+    var path = request.RequestUri!.PathAndQuery;
+    string body;
+    if (path == "/api/v1/courses?limit=500")
+        body = JsonSerializer.Serialize(new { data = new[] { new { id = "manual:1", name = "Studio", block = manualBlock, source = "manual" } } });
+    else if (path == "/api/v1/settings" && request.Method == HttpMethod.Patch)
+    {
+        using var update = JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+        manualBlock = update.RootElement.GetProperty("manualClasses")[0].GetProperty("block").GetString()!;
+        body = """{"data":{"blockNames":{},"rooms":{}}}""";
+    }
+    else if (path.StartsWith("/api/v1/assignments?") || path.StartsWith("/api/v1/tasks?"))
+    {
+        var offset = path.Contains("&offset=500") ? 500 : 0;
+        var rows = Enumerable.Range(offset, offset == 0 ? 500 : 1)
+            .Select(i => new { id = i.ToString(), title = "Item", course_id = "math", done = i < 500, state = i < 500 ? "RETURNED" : "NEW" });
+        body = JsonSerializer.Serialize(new { data = rows, meta = new { count = 501 } });
+    }
+    else throw new Exception("Unexpected page request " + path);
+    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+}))) { Token = "wc_pat_test" };
+await paged.Courses();
+foreach (var block in new[] { "B", "A" })
+{
+    if (!paged.TryCachedCourses(out _, out _)) throw new Exception("Expected warm course cache");
+    await paged.UpdateScheduleSettings(new { manualClasses = new[] { new ManualClass("manual:1", "Studio", "", block) } });
+    if (paged.TryCachedCourses(out _, out _) || (await paged.Courses()).Single().Block != block)
+        throw new Exception("A manual block edit left the old course cached");
+}
+if ((await paged.Assignments("all")).Single(item => item.State == "NEW").Id != "500" ||
+    (await paged.Tasks()).Single(item => !item.Done).Id != "500")
+    throw new Exception("The last work page is missing");
 var today = SchoolClock.Today();
 var weekStart = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
 var scheduleFetches = 0;

@@ -183,6 +183,7 @@ struct WorkEditor: View {
   @State private var due: Date
   @State private var dated: Bool
   @State private var timed: Bool
+  @State private var remind: Bool
   @State private var estimate: String
   @State private var done: Bool
   @State private var confirm = false
@@ -192,6 +193,7 @@ struct WorkEditor: View {
     _notes = State(initialValue: item?.notes ?? "")
     _due = State(initialValue: item?.deadline ?? School.instant(School.key(day), "16:00") ?? day)
     _dated = State(initialValue: item == nil || item?.deadline != nil)
+    _remind = State(initialValue: item?.notify == true)
     _timed = State(initialValue: item?.due_time != nil)
     _estimate = State(initialValue: item?.estimate_minutes.map(String.init) ?? "")
     _done = State(initialValue: item?.finished ?? false)
@@ -221,7 +223,10 @@ struct WorkEditor: View {
         }
         Section("Deadline · Eastern time") {
           deadlineRow("Due date", enabled: $dated, components: .date)
-          if dated { deadlineRow("Due time", enabled: $timed, components: .hourAndMinute) }
+          if dated {
+            deadlineRow("Due time", enabled: $timed, components: .hourAndMinute)
+            Toggle("Remind me on the due date", isOn: $remind)
+          }
         }
       } else if let item {
         Section {
@@ -394,6 +399,7 @@ struct WorkEditor: View {
     if personal {
       body["title"] = title.trimmingCharacters(in: .whitespacesAndNewlines)
       body["notes"] = notes
+      body["notify"] = dated && remind
       body["done"] = done
       body["due_date"] = dated ? School.key(due) as Any : NSNull()
       body["due_time"] = dated && timed ? School.format(due, "HH:mm") as Any : NSNull()

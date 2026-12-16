@@ -94,7 +94,7 @@ struct Work: Codable, Identifiable {
   var id, title: String
   var course_id, state, due_at, due_date, due_time, notes, description, url: String?
   var estimate_minutes: Int?
-  var manual_completion_allowed, done: Bool?
+  var manual_completion_allowed, done, notify: Bool?
   var key: String { (course_id ?? "task") + "/" + id }
   var personal: Bool { course_id == nil }
   var canToggle: Bool { personal || manual_completion_allowed == true }

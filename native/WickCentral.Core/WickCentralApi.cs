@@ -422,6 +422,7 @@ public sealed class WickCentralApi(HttpClient http)
     {
         var result = (await Send<Envelope<ScheduleSettings>>(HttpMethod.Patch, "api/v1/settings", patch, ct)).Data;
         StoreCache("settings", result, TimeSpan.FromMinutes(5));
+        RemoveCache("courses");
         InvalidateSchedule();
         return result;
     }
@@ -455,16 +456,33 @@ public sealed class WickCentralApi(HttpClient http)
         (await Send<Envelope<List<ClubMember>>>(HttpMethod.Get, $"api/v1/clubs/{Uri.EscapeDataString(id)}/members", cancellationToken: ct)).Data;
     public async Task ManageClubMember(string id, string userId, string status, string role, CancellationToken ct = default) =>
         await Send<Envelope<JsonElement>>(HttpMethod.Patch, $"api/v1/clubs/{Uri.EscapeDataString(id)}/members/{Uri.EscapeDataString(userId)}", new { status, role }, ct);
+    private sealed record PageMeta(int Count);
+    private sealed record WorkPage<T>(List<T> Data, PageMeta? Meta);
+
+    private async Task<List<T>> AllWork<T>(string route, CancellationToken ct)
+    {
+        var rows = new List<T>();
+        while (rows.Count <= 10000)
+        {
+            var path = rows.Count == 0 ? route : $"{route}&offset={rows.Count}";
+            var page = await Send<WorkPage<T>>(HttpMethod.Get, path, cancellationToken: ct);
+            rows.AddRange(page.Data);
+            if (page.Data.Count == 0 || (page.Meta is null ? page.Data.Count < 500 : rows.Count >= page.Meta.Count))
+                break;
+        }
+        return rows;
+    }
+
     public async Task<List<Assignment>> Assignments(CancellationToken ct = default) => await Assignments("upcoming", ct);
     public async Task<List<Assignment>> Assignments(string status, CancellationToken ct = default)
     {
-        var data = (await Send<Envelope<List<Assignment>>>(HttpMethod.Get, $"api/v1/assignments?status={Uri.EscapeDataString(status)}&limit=500", cancellationToken: ct)).Data;
+        var data = await AllWork<Assignment>($"api/v1/assignments?status={Uri.EscapeDataString(status)}&limit=500", ct);
         StoreCache($"assignments_{status}", data, TimeSpan.FromMinutes(3));
         return data;
     }
     public async Task<List<PersonalTask>> Tasks(CancellationToken ct = default)
     {
-        var data = (await Send<Envelope<List<PersonalTask>>>(HttpMethod.Get, "api/v1/tasks?limit=500", cancellationToken: ct)).Data;
+        var data = await AllWork<PersonalTask>("api/v1/tasks?limit=500", ct);
         StoreCache("tasks", data, TimeSpan.FromMinutes(3));
         return data;
     }
@@ -486,7 +504,7 @@ public sealed class WickCentralApi(HttpClient http)
         RemoveCache("tasks");
         return data;
     }
-    public async Task SaveTaskDetails(PersonalTask? original, string title, DateOnly? date, TimeOnly? time, int? estimate, bool done, CancellationToken ct = default)
+    public async Task SaveTaskDetails(PersonalTask? original, string title, DateOnly? date, TimeOnly? time, int? estimate, bool done, CancellationToken ct = default, string? notes = null, bool? notify = null)
     {
         var fields = new Dictionary<string, object?>();
         if (original?.Title != title) fields["title"] = title;
@@ -499,6 +517,9 @@ public sealed class WickCentralApi(HttpClient http)
         }
         if (original?.EstimateMinutes != estimate) fields["estimate_minutes"] = estimate;
         if (original?.Done != done) fields["done"] = done;
+        if (notes is not null && notes != (original?.Notes ?? "")) fields["notes"] = notes;
+        var reminder = date is not null && (notify ?? original?.Notify ?? false);
+        if (reminder != (original?.Notify ?? false)) fields["notify"] = reminder;
         if (fields.Count == 0) return;
         var route = original is null ? "api/v1/tasks" : $"api/v1/tasks/{Uri.EscapeDataString(original.Id)}";
         await Send<Envelope<PersonalTask>>(original is null ? HttpMethod.Post : HttpMethod.Patch, route, fields, ct);

@@ -136,7 +136,9 @@ public sealed record PersonalTask(
     [property: JsonPropertyName("due_date")] string? DueDate,
     [property: JsonPropertyName("done")] bool Done,
     [property: JsonPropertyName("due_time")] string? DueTime = null,
-    [property: JsonPropertyName("estimate_minutes")] int? EstimateMinutes = null);
+    [property: JsonPropertyName("estimate_minutes")] int? EstimateMinutes = null,
+    [property: JsonPropertyName("notify")] bool Notify = false,
+    [property: JsonPropertyName("notes")] string? Notes = null);
 
 public sealed record LunchMenu(
     [property: JsonPropertyName("date")] string Date,

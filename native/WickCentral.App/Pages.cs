@@ -3075,6 +3075,21 @@ public sealed class TodayPage : DataPage
 
 internal static class AssignmentUi
 {
+    public static Entry EstimateField(int? minutes)
+    {
+        var field = Ui.Input("Minutes (optional)");
+        field.Keyboard = Keyboard.Numeric;
+        field.Text = minutes?.ToString();
+        return field;
+    }
+
+    public static int? ReadEstimate(Entry field)
+    {
+        if (string.IsNullOrWhiteSpace(field.Text)) return null;
+        if (int.TryParse(field.Text, out var minutes) && minutes is >= 1 and <= 1440) return minutes;
+        throw new ArgumentException("Enter 1 to 1440 minutes or leave the estimate blank.");
+    }
+
     public static readonly string[] Buckets = ["missing", "today", "tomorrow", "week", "later", "completed"];
     public static readonly HashSet<string> Completed = ["TURNED_IN", "RETURNED", "EXCUSED", "MANUALLY_COMPLETED"];
 
@@ -3118,7 +3133,8 @@ internal static class AssignmentUi
         }
 
         var provider = item.Source == "canvas" ? "Canvas" : "Classroom";
-        var meta = Ui.Detail($"{item.CourseName} · {provider}");
+        var duration = item.EstimateMinutes is int minutes ? $" · {minutes} min" : "";
+        var meta = Ui.Detail($"{item.CourseName} · {provider}{duration}");
         meta.FontSize = 12.5;
         meta.MaxLines = 1;
         meta.LineBreakMode = LineBreakMode.TailTruncation;
@@ -3359,6 +3375,19 @@ internal static class AssignmentUi
             actions.Children.Add(openBtn);
         }
 
+        var estimate = EstimateField(item.EstimateMinutes);
+        var saveEstimate = Ui.QuietAction("Save estimate", async (_, _) =>
+        {
+            try
+            {
+                var minutes = ReadEstimate(estimate);
+                if (minutes != item.EstimateMinutes) await api.SetAssignmentEstimate(item, minutes);
+                await navigation.PopModalAsync();
+                await onChanged();
+            }
+            catch (Exception error) { await onError("Time estimate", error.Message); }
+        });
+        var estimateCard = Ui.Card(Ui.Eyebrow("Time estimate"), estimate, saveEstimate);
         var note = Ui.Detail("Submissions and teacher feedback stay in your learning system.");
         note.FontSize = 13;
         note.Margin = new Thickness(2, 2, 2, 0);
@@ -3367,7 +3396,7 @@ internal static class AssignmentUi
         {
             Spacing = 14,
             Padding = phone ? new Thickness(18, 14, 18, 36) : new Thickness(28, 18, 28, 42),
-            Children = { titleLabel, metaCard, instructionsCard, actions, note }
+            Children = { titleLabel, metaCard, instructionsCard, estimateCard, actions, note }
         };
 
         var root = new Grid
@@ -3666,7 +3695,22 @@ public sealed class WorkPage : DataPage
         title.MaxLength = 300;
         var hasDue = new Switch { IsToggled = task?.DueDate is not null };
         var due = new DatePicker { Date = DateTime.TryParse(task?.DueDate, out var parsed) ? parsed : DateTime.Today, IsVisible = hasDue.IsToggled };
-        hasDue.Toggled += (_, args) => due.IsVisible = args.Value;
+        var notes = new Editor { Placeholder = "Notes", Text = task?.Notes, MaxLength = 2000, MinimumHeightRequest = 76, AutoSize = EditorAutoSizeOption.TextChanges };
+        notes.SetDynamicResource(Editor.TextColorProperty, "Text");
+        var estimate = AssignmentUi.EstimateField(task?.EstimateMinutes);
+        var hasTime = new Switch { IsToggled = task?.DueTime is not null };
+        var clock = new TimePicker { Time = TimeOnly.TryParse(task?.DueTime, out var time) ? time.ToTimeSpan() : TimeSpan.FromHours(16) };
+        var remind = new Switch { IsToggled = task?.Notify == true };
+        var timeRow = new HorizontalStackLayout { Spacing = 12, Children = { Ui.Label("Due time (Eastern)"), hasTime } };
+        var reminderRow = new HorizontalStackLayout { Spacing = 12, Children = { Ui.Label("Remind me on the due date"), remind } };
+        void ShowDeadline()
+        {
+            due.IsVisible = timeRow.IsVisible = reminderRow.IsVisible = hasDue.IsToggled;
+            clock.IsVisible = hasDue.IsToggled && hasTime.IsToggled;
+        }
+        hasDue.Toggled += (_, _) => ShowDeadline();
+        hasTime.Toggled += (_, _) => ShowDeadline();
+        ShowDeadline();
         var dueRow = new HorizontalStackLayout { Spacing = 12, Children = { Ui.Label("Due date"), hasDue } };
         var save = Ui.Action("Save task", async (_, _) =>
         {
@@ -3674,14 +3718,29 @@ public sealed class WorkPage : DataPage
             try
             {
                 var dueDate = hasDue.IsToggled ? DateOnly.FromDateTime(Convert.ToDateTime(due.Date)) : (DateOnly?)null;
-                if (task is null) await Api.AddTask(title.Text.Trim(), dueDate);
-                else await Api.EditTask(task.Id, title.Text.Trim(), dueDate);
+                TimeOnly? dueTime = clock.IsVisible ? TimeOnly.FromTimeSpan(clock.Time) : null;
+                await Api.SaveTaskDetails(task, title.Text.Trim(), dueDate, dueTime, AssignmentUi.ReadEstimate(estimate),
+                    task?.Done ?? false, notes: notes.Text?.Trim() ?? "", notify: remind.IsToggled);
                 await Navigation.PopModalAsync();
                 await Reload();
             }
             catch (Exception error) { await ShowError("Task", error.Message); }
         });
-        page.Content = new VerticalStackLayout { Spacing = 14, Children = { Ui.PageHeader(task is null ? "New task" : "Edit task", "A reminder just for you."), Ui.Card(Ui.Eyebrow("Title"), title, dueRow, due), save, Ui.QuietAction("Cancel", async (_, _) => await Navigation.PopModalAsync()) } };
+        page.Content = new ScrollView
+        {
+            Content = new VerticalStackLayout
+            {
+                Spacing = 14,
+                Children =
+                {
+                    Ui.PageHeader(task is null ? "New task" : "Edit task", "Personal task"),
+                    Ui.Card(Ui.Eyebrow("Title"), title, notes),
+                    Ui.Card(dueRow, due, timeRow, clock, reminderRow),
+                    Ui.Card(Ui.Eyebrow("Time estimate"), estimate),
+                    save, Ui.QuietAction("Cancel", async (_, _) => await Navigation.PopModalAsync())
+                }
+            }
+        };
         await Navigation.PushModalAsync(page);
     }
 
