@@ -97,7 +97,7 @@ async function api(url,{method='GET',body,raw=false}={}){
  if(!['GET','HEAD'].includes(method)&&data?.csrf)options.headers['X-CSRF-Token']=data.csrf;
  const response=await fetch(url,options);
  if(!response.ok){let result;try{result=await response.json();}catch{}const error=new Error(result?.error||`Request failed (${response.status})`);error.status=response.status;throw error;}
- if(management&&!['GET','HEAD'].includes(method))management.updated();
+ if(management&&!['GET','HEAD'].includes(method)&&url!=='/api/notifications/device')management.updated();
  return raw?response:response.json();
 }
 async function nativeSignIn(provider){

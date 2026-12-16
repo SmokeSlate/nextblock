@@ -412,6 +412,7 @@ function accountFields() {
 function notificationPage(hash = location.hash) {
   if (hash === '#planner' || hash === '#reminders') return 'work';
   if (hash === '#lunch') return 'lunch';
+  if (hash === '#today') return 'day';
 }
 function returnPath(value) {
   if (!value || !value.startsWith('/')) return '';
@@ -2495,7 +2496,7 @@ window.addEventListener('hashchange', () => {
     if (settingsHash() && $('#tokenMode')) login();
     return;
   }
-  if (notificationPage()) navigate(notificationPage());
+  if (notificationPage()) navigate(notificationPage(), schoolDate());
   else if (settingsHash()) navigate('settings');
   else if (location.hash === '#admin') location.assign('/manage#admin');
   else if (page === 'settings') navigate('day');
@@ -2532,7 +2533,7 @@ async function navigate(target, day = date) {
   if (day !== date) selectedPeriod = null;
   date = day;
   if (firstParty && target === 'settings' && !settingsHash()) history.pushState({}, '', '#settings');
-  if (firstParty && target !== 'settings' && (settingsHash() || (notificationPage() && notificationPage() !== target))) {
+  if (firstParty && target !== 'settings' && (settingsHash() || (notificationPage() && (notificationPage() !== target || day !== schoolDate())))) {
     history.replaceState({}, '', location.pathname);
   }
   page = target;

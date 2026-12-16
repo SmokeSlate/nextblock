@@ -192,7 +192,48 @@ try {
     }
   }
   assert.equal(context.pages().length,2);
+  // A status POST must not cause two Devices tabs to refresh each other.
+  const devices=[await context.newPage(),await context.newPage()];
+  const checks=[0,0];
+  for(const [i,tab] of devices.entries()){
+    tab.setDefaultTimeout(8000);
+    await tab.addInitScript(()=>{
+      PushManager.prototype.getSubscription=async()=>({
+        endpoint:'https://push.example/test', unsubscribe:async()=>true
+      });
+    });
+    await tab.route('**/api/notifications',r=>r.fulfill({json:{available:true,deviceCount:1,preferences:{}}}));
+    await tab.route('**/api/notifications/device',r=>{
+      checks[i]++;
+      return r.fulfill({json:{enabled:true}});
+    });
+    await tab.route('**/api/notifications/subscriptions',r=>r.fulfill({json:{removed:true,deviceCount:0}}));
+    await tab.goto(origin+'/#settings/devices');
+    await tab.waitForSelector('[data-action="disable-notifications"]');
+  }
+  await devices[1].waitForTimeout(450);
+  assert.deepEqual(checks,[1,1]);
+  const recheck=devices[1].waitForRequest('**/api/notifications/device');
+  await devices[0].click('[data-action="disable-notifications"]');
+  await recheck;
+  await devices[1].waitForTimeout(450);
+  assert.deepEqual(checks,[1,2]);
+  await Promise.all(devices.map(tab=>tab.close()));
   const heading = text => p.locator('.pagehead').getByText(text,{exact:true}).first().waitFor();
+  await p.goto(origin+'/#today');
+  await p.waitForSelector('.dashboard.kit');
+  await p.click('[data-action="shift:7"]');
+  await p.waitForSelector('.daybutton.active:not(.today)');
+  await p.click('[data-action="go:classes"]');
+  await heading('Classes');
+  await p.evaluate(()=>location.hash='today');
+  await p.waitForSelector('.dashboard.kit');
+  await p.waitForSelector('.daybutton.active.today');
+  await p.click('[data-action="shift:7"]');
+  await p.waitForSelector('.daybutton.active:not(.today)');
+  await p.evaluate(()=>location.hash='lunch');
+  await heading('Lunch');
+  await p.waitForSelector('.daybutton.active.today');
   await p.goto(origin+'/#planner');
   await heading('Work');
   await p.evaluate(()=>location.hash='lunch');
