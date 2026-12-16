@@ -1,5 +1,6 @@
 import test from 'node:test';
 import {EventEmitter} from 'node:events';
+import {readFileSync} from 'node:fs';
 import {generateKeyPairSync} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {openDatabase} from '../server/db.mjs';
@@ -144,4 +145,14 @@ test('FCM and WNS messages carry native inbox activation and handle provider res
  const providers=createProviders(config,{fetcher});
  assert.equal(await providers.fcm(input,'event'),'invalid');
  assert.equal(await providers.wns({token:channel},'event'),'retry');
+});
+
+test('Windows subscribes to foreground and toast events before registering and reading activation',()=>{
+ const source=readFileSync(new URL('../native/WickCentral.App/Platforms/Windows/WindowsRemotePush.cs',import.meta.url),'utf8');
+ const activation=source.indexOf('AppInstance.GetCurrent().GetActivatedEventArgs()');
+ for(const [manager,event] of [['PushNotificationManager','PushReceived'],['AppNotificationManager','NotificationInvoked']]){
+  const listen=source.indexOf(manager+'.Default.'+event+' +=');
+  const register=source.indexOf(manager+'.Default.Register()');
+  assert.ok(listen>=0 && listen<register && register<activation,manager+' registration order');
+ }
 });
