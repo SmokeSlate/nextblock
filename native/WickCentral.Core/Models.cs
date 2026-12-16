@@ -80,7 +80,10 @@ public sealed record Assignment(
     [property: JsonPropertyName("completion_url")] string? CompletionUrl,
     [property: JsonPropertyName("late")] bool Late,
     [property: JsonPropertyName("course_visibility")] string? CourseVisibility,
-    [property: JsonPropertyName("estimate_minutes")] int? EstimateMinutes = null);
+    [property: JsonPropertyName("estimate_minutes")] int? EstimateMinutes = null)
+{
+    [JsonIgnore] public bool Visible => CourseVisibility is not ("hidden" or "removed");
+}
 
 public sealed record Classmate(
     [property: JsonPropertyName("id")] string Id,

@@ -226,7 +226,96 @@ if (surrogateLunch.Summary != "🍲 Soup, 🥪 Sandwich, … +2 more" || surroga
     throw new Exception($"Lone surrogate lunch payload failed to sanitize: {surrogateLunch.Summary}");
 if (WickCentralApi.SanitizeJsonSurrogates("""{"text":"\\ud83e"}""") != """{"text":"\\ud83e"}""")
     throw new Exception("Escaped backslash before surrogate text was corrupted");
+static HttpResponseMessage Response(string json) => new(HttpStatusCode.OK)
+{
+    Content = new StringContent(json, Encoding.UTF8, "application/json")
+};
+
+foreach (var pauseAt in new[] { 0, 1 })
+{
+    var paused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var reads = 0;
+    var client = new WickCentralApi(new HttpClient(new DelayedHandler(async request =>
+    {
+        var index = reads++;
+        if (index == pauseAt)
+        {
+            paused.SetResult();
+            await resume.Task; // Simulate a transport that ignores cancellation.
+        }
+        return Response("""{"data":[{"id":"old","title":"Private","notes":"A"}],"meta":{"count":2}}""");
+    }))) { Token = "account-a" };
+    var original = client.Tasks();
+    await paused.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    if (pauseAt == 0) client.ClearTokens();
+    client.Token = "account-b";
+    resume.SetResult();
+    try { await original; throw new Exception("A previous account's tasks crossed a sign-in"); }
+    catch (OperationCanceledException) { }
+    if (reads != pauseAt + 1 || client.TryCachedTasks(out _, out _))
+        throw new Exception("A stale load fetched another page or committed data");
+}
+
+var writes = new Queue<Action>();
+var directory = Directory.CreateTempSubdirectory("nb-work-");
+try
+{
+    var delayedDisk = new WickCentralApi(new HttpClient(new StubHandler(_ =>
+        Response("""{"data":[{"id":"old","title":"Private","notes":"A"}]}"""))), writes.Enqueue)
+        { Token = "account-a", CacheDirectory = directory.FullName };
+    await delayedDisk.Tasks();
+    if (writes.Count != 1) throw new Exception("Expected one deferred write");
+    delayedDisk.ClearTokens();
+    delayedDisk.Token = "account-b";
+    writes.Dequeue()();
+    if (directory.GetFiles().Length != 0 || delayedDisk.TryCachedTasks(out _, out _))
+        throw new Exception("A deferred cache write survived sign-out");
+}
+finally { directory.Delete(true); }
+
+var rotation = new WickCentralApi(new HttpClient(new StubHandler(req =>
+    Response(req.RequestUri!.AbsolutePath == "/oauth/token"
+        ? """{"access_token":"new","refresh_token":"rotated","expires_in":900,"token_type":"Bearer"}"""
+        : """{"data":[]}"""))));
+rotation.SetOAuthTokens(new OAuthTokens("old", "refresh", 0, "Bearer"));
+var generation = rotation.SessionEnded;
+await rotation.Tasks();
+if (generation != rotation.SessionEnded || rotation.Token != "new" || !rotation.TryCachedTasks(out _, out _))
+    throw new Exception("Token rotation ended the signed-in session");
+
+var disposition = "visible";
+var visibilityApi = new WickCentralApi(new HttpClient(new StubHandler(req =>
+{
+    if (req.Method == HttpMethod.Patch)
+    {
+        using var payload = JsonDocument.Parse(req.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+        disposition = payload.RootElement.GetProperty("disposition")!.GetString()!;
+        return Response("""{"data":{}}""");
+    }
+    var last = req.RequestUri!.Query.Contains("offset=1");
+    return Response(JsonSerializer.Serialize(new {
+        data = new[] { new { id = last ? "second" : "first", course_id = last ? "math" : "art",
+            course_visibility = last ? disposition : "visible" } }, meta = new { count = 2 }
+    }));
+}))) { Token = "test" };
+foreach (var state in new[] { "visible", "hidden", "visible", "removed" })
+{
+    await visibilityApi.SetCourseVisibility("math", state);
+    foreach (var status in new[] { "all", "upcoming" })
+    {
+        if (visibilityApi.TryCachedAssignments(status, out _, out _)) throw new Exception("Stale assignment cache");
+        var visible = await visibilityApi.Assignments(status);
+        if (visible.Count != (state == "visible" ? 2 : 1) || !visible.All(item => item.Visible))
+            throw new Exception("Wrong visibility on the second page");
+    }
+}
 Console.WriteLine("Native API client protocol checks passed.");
+
+sealed class DelayedHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> respond) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => respond(request);
+}
 
 sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
 {

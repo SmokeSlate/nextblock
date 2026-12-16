@@ -1559,7 +1559,7 @@ public sealed class HomeShell : Shell
         [
             ("Today", "today", () => new TodayPage(api)),
             ("Work", "work", () => new WorkPage(api)),
-            ("Classes", "classes", () => new ClassesPage(api)),
+            ("Classes", "classes", () => new ClassesPage(api, notifications)),
             ("Lunch", "lunch", () => new LunchPage(api)),
             ("Settings", "settings", () => new SettingsPage(api, notifications, updater, signOut))
         ];
@@ -2173,6 +2173,7 @@ public sealed class TodayPage : DataPage
     private List<Course>? savedCourses;
     private ScheduleSettings? savedSettings;
     private List<Assignment>? savedAssignments;
+    private int displayedVisibility = -1;
     private List<LunchMenu> savedLunch = [];
     private readonly Dictionary<DateOnly, List<Announcement>> savedNotices = new();
     private readonly Grid dayScenesHost = new();
@@ -2250,6 +2251,14 @@ public sealed class TodayPage : DataPage
 
     protected override bool RenderFromCache()
     {
+        if (displayedVisibility != Api.VisibilityVersion)
+        {
+            displayedVisibility = Api.VisibilityVersion;
+            savedAssignments = [];
+            activeDayScene = null;
+            dayScenes.Clear();
+            dayScenesHost.Children.Clear();
+        }
         var selectedDate = date;
         if (!Api.TryCachedDays(selectedDate, 1, out var days, out _) ||
             !Api.TryCachedCourses(out var courses, out _) ||
@@ -3420,6 +3429,7 @@ public sealed class WorkPage : DataPage
 {
     private string filter = "upcoming";
     private List<Assignment>? savedAssignments;
+    private int displayedVisibility = -1;
     private List<PersonalTask>? savedTasks;
     private readonly SegmentedSwitch filterSwitch;
 
@@ -3456,10 +3466,16 @@ public sealed class WorkPage : DataPage
 
     protected override bool RenderFromCache()
     {
+        if (displayedVisibility != Api.VisibilityVersion)
+        {
+            displayedVisibility = Api.VisibilityVersion;
+            savedAssignments = null;
+            Body.Children.Clear();
+        }
         if (!Api.TryCachedAssignments("all", out var assignments, out _) ||
             !Api.TryCachedTasks(out var tasks, out _))
             return false;
-        savedAssignments = assignments.Where(item => item.CourseVisibility != "hidden" && item.CourseVisibility != "removed").ToList();
+        savedAssignments = assignments;
         savedTasks = tasks;
         DrawWork(savedAssignments, savedTasks, animate: false);
         return true;
@@ -3475,7 +3491,7 @@ public sealed class WorkPage : DataPage
         var assignmentsRequest = hasFreshAssignments ? Task.FromResult(cachedA) : Api.Assignments("all");
         var tasksRequest = hasFreshTasks ? Task.FromResult(cachedT) : Api.Tasks();
         await Task.WhenAll(assignmentsRequest, tasksRequest);
-        savedAssignments = (await assignmentsRequest).Where(item => item.CourseVisibility != "hidden" && item.CourseVisibility != "removed").ToList();
+        savedAssignments = await assignmentsRequest;
         savedTasks = await tasksRequest;
         DrawWork(savedAssignments, savedTasks, animate: false);
     }
@@ -3702,7 +3718,15 @@ public sealed class WorkPage : DataPage
         var clock = new TimePicker { Time = TimeOnly.TryParse(task?.DueTime, out var time) ? time.ToTimeSpan() : TimeSpan.FromHours(16) };
         var remind = new Switch { IsToggled = task?.Notify == true };
         var timeRow = new HorizontalStackLayout { Spacing = 12, Children = { Ui.Label("Due time (Eastern)"), hasTime } };
-        var reminderRow = new HorizontalStackLayout { Spacing = 12, Children = { Ui.Label("Remind me on the due date"), remind } };
+        var reminderRow = new VerticalStackLayout
+        {
+            Spacing = 6,
+            Children =
+            {
+                new HorizontalStackLayout { Spacing = 12, Children = { Ui.Label("Browser reminder"), remind } },
+                Ui.Detail("On the due date, alerts go to browsers where you enabled notifications at nextblock.fyi under Settings → App & notifications.")
+            }
+        };
         void ShowDeadline()
         {
             due.IsVisible = timeRow.IsVisible = reminderRow.IsVisible = hasDue.IsToggled;
@@ -3754,7 +3778,7 @@ public sealed class WorkPage : DataPage
     }
 }
 
-public sealed class ClassesPage(WickCentralApi api) : DataPage("Classes", api)
+public sealed class ClassesPage(WickCentralApi api, NativeNotifications notifications) : DataPage("Classes", api)
 {
     private string search = "";
     private CourseList? savedCollection;
@@ -3768,7 +3792,7 @@ public sealed class ClassesPage(WickCentralApi api) : DataPage("Classes", api)
             return false;
         savedCollection = collection;
         savedSettings = settings;
-        savedAssignments = Api.TryCachedAssignments("upcoming", out var a, out _) ? a : savedAssignments ?? [];
+        savedAssignments = Api.TryCachedAssignments("upcoming", out var a, out _) ? a : [];
         DrawClasses(savedCollection, savedAssignments, savedSettings);
         return true;
     }
@@ -3989,7 +4013,13 @@ public sealed class ClassesPage(WickCentralApi api) : DataPage("Classes", api)
 
     private async Task ChangeVisibility(string id, string visibility)
     {
-        try { await Api.SetCourseVisibility(id, visibility); await Reload(); }
+        try
+        {
+            await Api.SetCourseVisibility(id, visibility);
+            var refreshAlerts = notifications.RefreshAfterVisibilityChange();
+            await Reload();
+            await refreshAlerts;
+        }
         catch (Exception error) { await ShowError("Classes", error.Message); }
     }
 
@@ -4596,8 +4626,7 @@ public sealed class AlertsPage(WickCentralApi api, NativeNotifications notificat
 {
     protected override async Task Render()
     {
-        var items = await notifications.Inbox();
-        await notifications.Sync(items);
+        var items = await notifications.SyncedInbox();
         Body.Children.Clear();
         SetPinnedHeader("Alerts", "School updates");
         if (items.Count == 0)

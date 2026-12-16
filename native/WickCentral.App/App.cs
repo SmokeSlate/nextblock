@@ -9,6 +9,7 @@ public sealed class App : Application
     private readonly NativeNotifications notifications;
     private readonly NativeUpdater updater;
     private readonly CredentialStore secrets;
+    private readonly SemaphoreSlim credentialWrites = new(1, 1);
     private Window? window;
     private bool connected;
     private bool sessionResolved;
@@ -60,7 +61,7 @@ public sealed class App : Application
                 MainThread.BeginInvokeOnMainThread(ShowHome);
                 try { await api.Profile(); api.PrefetchAll(); return; }
                 catch (HttpRequestException) { return; }
-                catch (TaskCanceledException) { return; }
+                catch (OperationCanceledException) { return; }
                 catch (WickCentralApiException error) when (error.StatusCode != 401) { return; }
                 catch
                 {
@@ -73,6 +74,7 @@ public sealed class App : Application
             var token = await secrets.GetAsync("wickcentral.apiToken");
             if (string.IsNullOrWhiteSpace(token))
             {
+                api.ClearTokens();
                 sessionResolved = true;
                 MainThread.BeginInvokeOnMainThread(ShowConnect);
                 return;
@@ -90,7 +92,7 @@ public sealed class App : Application
                 MainThread.BeginInvokeOnMainThread(ShowConnect);
             }
             catch (HttpRequestException) { }
-            catch (TaskCanceledException) { }
+            catch (OperationCanceledException) { }
         }
         catch
         {
@@ -110,10 +112,16 @@ public sealed class App : Application
 
     private async Task SaveOAuthTokens(OAuthTokens tokens)
     {
-        await secrets.SetAsync("wickcentral.oauthRefresh", tokens.RefreshToken);
-        await secrets.SetAsync("wickcentral.oauthAccess", tokens.AccessToken);
-        await secrets.SetAsync("wickcentral.oauthExpiresAt", DateTimeOffset.UtcNow.AddSeconds(tokens.ExpiresIn).ToUnixTimeSeconds().ToString());
-        secrets.Remove("wickcentral.apiToken");
+        await credentialWrites.WaitAsync();
+        try
+        {
+            if (api.RefreshToken != tokens.RefreshToken) throw new OperationCanceledException();
+            await secrets.SetAsync("wickcentral.oauthRefresh", tokens.RefreshToken);
+            await secrets.SetAsync("wickcentral.oauthAccess", tokens.AccessToken);
+            await secrets.SetAsync("wickcentral.oauthExpiresAt", DateTimeOffset.UtcNow.AddSeconds(tokens.ExpiresIn).ToUnixTimeSeconds().ToString());
+            secrets.Remove("wickcentral.apiToken");
+        }
+        finally { credentialWrites.Release(); }
     }
 
     private void ClearOAuthStorage()
@@ -133,15 +141,22 @@ public sealed class App : Application
         LiveActivityService.SyncFromCache(api, force: true);
     }
 
-    private void SignOut()
+    private async void SignOut()
     {
+        if (!connected) return;
+        connected = false;
         _ = notifications.DisableDeviceAlerts();
         LiveActivityService.ClearAllOnSignOut();
         var refresh = api.RefreshToken;
         api.ClearTokens();
-        secrets.Remove("wickcentral.apiToken");
-        ClearOAuthStorage();
-        connected = false;
+        // A refresh may already be writing credentials when sign-out is tapped.
+        await credentialWrites.WaitAsync();
+        try
+        {
+            secrets.Remove("wickcentral.apiToken");
+            ClearOAuthStorage();
+        }
+        finally { credentialWrites.Release(); }
         if (window is not null) window.Page = new NavigationPage(new ConnectPage(api, oauth, secrets, ShowHome));
         if (refresh is not null) _ = Revoke(refresh);
     }

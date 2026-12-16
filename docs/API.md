@@ -91,7 +91,7 @@ For a timed deadline, send `due_date` as YYYY-MM-DD and `due_time` as 24-hour HH
 
 Personal tasks and imported assignments return `estimate_minutes`. Send a whole number from 1 to 1440 to set it or `null` to remove it. Use the task POST or PATCH endpoint for personal tasks and the assignment estimate endpoint for imported work. Estimates stay private to the account and do not change the assignment in Canvas or Classroom.
 
-Tasks accept optional `notes` of up to 2,000 characters and a boolean `notify`, which defaults to false. Notifications require a due date and a registered push device. An incomplete task is eligible for one push per device starting at 8 a.m. Eastern on its due date. PATCH leaves omitted fields as saved. Clearing a due date also clears its notification.
+Tasks accept optional `notes` of up to 2,000 characters and a boolean `notify`, which defaults to false. Personal reminders use Web Push. They require a due date and a browser registered under **Settings → App & notifications**. Native device alerts do not deliver these reminders. An incomplete task is eligible for one push per device starting at 8 a.m. Eastern on its due date. PATCH leaves omitted fields as saved. Clearing a due date also clears its notification.
 
 ## Security
 
