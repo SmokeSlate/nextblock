@@ -1,0 +1,55 @@
+@font-face{font-family:NB;src:url('/fonts/NextBlockDisplay-Regular.woff2') format('woff2');font-display:swap}
+:root[data-account-site]{--font:NB,Arial,sans-serif;--radius:18px;--shadow:none;--sidebar:0px;scrollbar-gutter:stable}
+:root[data-account-site]:not([data-theme=dark]){--bg:#f8f7f2;--surface:#fffefa;--ink:#1e342f;--green:#214c42;--green-soft:#e6efeb;--line:#dfe4dc;--muted:#65766f}
+[data-account-site] :is(h1,h2,h3,h4,.btn,input,select,textarea,button){font-family:var(--font)}
+[data-account-site] :is(h1,h2){letter-spacing:-.035em;text-wrap:balance}
+[data-account-site] h1{font-size:clamp(28px,3vw,40px);line-height:1.12}
+[data-account-site] h2{font-size:21px}
+[data-account-site] section.card{border:1px solid var(--line);padding:clamp(16px,2.2vw,26px);box-shadow:none;border-radius:var(--radius)}
+[data-account-site] #main{width:min(100%,1360px);padding:clamp(16px,3vw,38px);margin:auto;min-height:0;max-width:none}
+.manageBar{background:var(--surface);border-bottom:1px solid var(--line)}
+.manageBar>div{max-width:1360px;margin:auto;padding:14px clamp(16px,3vw,38px);display:flex;align-items:center;gap:20px}
+.manageBar nav,.accountNav{display:flex;gap:4px}
+.manageBar a,.accountNav a{display:flex;align-items:center;gap:6px;border-radius:11px;padding:10px 13px;font-size:14px;font-weight:600;color:var(--muted);line-height:1.3;white-space:nowrap;text-decoration:none}
+.manageBar a:hover,.accountNav a:hover{background:var(--surface2);text-decoration:none}
+.manageBar .homeLink{padding-left:0;font-size:18px;color:var(--ink);letter-spacing:-.04em}
+.manageBar .owner{margin-left:auto;color:var(--muted);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.manageBar a[aria-current],.accountNav a[aria-current]{background:var(--green-soft);color:var(--green)}
+[data-account-site] .settings-grid{display:grid;grid-template-columns:205px minmax(0,1fr);align-items:start;gap:24px}
+.accountNav{flex-direction:column;position:sticky;top:16px}
+.accountCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(355px,100%),1fr));gap:16px;align-items:start;min-width:0}
+.accountCards>.card{margin:0;min-width:0;overflow-wrap:anywhere}
+.accountCards>.card:only-child{max-width:900px}
+.accountCards>.card>p{color:var(--muted);margin:10px 0 15px}
+.accountCards>.card:has(.api-token-row){grid-column:1/-1}
+[data-account-site] .admin-toolbar{flex-wrap:wrap;gap:12px;margin-bottom:20px}
+@media(min-width:801px){
+ [data-account-site] .adminWorkspace{min-height:100dvh}
+}
+[data-account-site] .admin-toolbar .tabs{display:flex;flex-wrap:wrap;gap:4px;border-radius:14px}
+[data-account-site] .admin-toolbar .filter{border-radius:10px;min-height:38px;padding-inline:13px}
+[data-account-site] .admin-layout>*{min-width:0}
+[data-account-site] footer{text-align:center;color:var(--muted);padding:24px;font-size:13px}
+.unlock{min-height:90dvh;display:grid;place-items:center;padding:22px;margin:auto}
+.unlock>.card{display:grid;gap:16px;padding:30px;max-width:450px}
+.unlock [role=alert]:empty{display:none}
+.unlock [role=alert]{color:var(--red)}
+@media(max-width:800px){
+ .manageBar>div{flex-wrap:wrap;gap:8px}
+ [data-account-site] .admin-toolbar{margin-inline:0;padding-inline:0;position:static}
+ [data-account-site] .page-heading{justify-content:flex-start;align-items:flex-start;text-align:left;gap:10px}
+ [data-account-site] .admin-toolbar .tabs{overflow:visible;mask-image:none}
+ [data-account-site] .admin-toolbar .filter:last-child:nth-child(3n+1){grid-column:1/-1}
+ .manageBar nav{order:3;width:100%;overflow:auto}
+ .manageBar nav a,.accountNav a{padding:11px;font-size:13px}
+ [data-account-site] .settings-grid{grid-template-columns:minmax(0,1fr);gap:14px}
+ .accountNav{position:static;flex-direction:row;flex-wrap:wrap}
+ .manageBar .owner{flex:1;font-size:12px}
+ [data-account-site] .admin-toolbar .tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(102px,1fr));width:100%}
+ [data-account-site] .admin-toolbar .filter{font-size:13px;padding-inline:6px}
+ [data-account-site] input:not([type=checkbox]),[data-account-site] select,[data-account-site] textarea{font-size:16px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .accountCards,.admin-layout{animation:appear .18s ease-out}
+ @keyframes appear{from{opacity:.3;transform:translateY(3px)}}
+}

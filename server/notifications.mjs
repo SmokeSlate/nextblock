@@ -89,7 +89,7 @@ export function createNotificationService(db,env,{send,clock=Date.now,logger=con
  async function sendTest(userId){
   if(!available||!deliver)throw new HttpError(503,'Push notifications are not configured');
   const rows=db.prepare('SELECT * FROM push_subscriptions WHERE user_id=? ORDER BY created_at LIMIT 20').all(userId);if(!rows.length)throw new HttpError(400,'Turn on notifications on this device first');
-  let sent=0,removed=0;for(const row of rows){const result=await attempt(row,{kind:'test',title:'WickCentral notifications are on',body:'Assignment reminders, lunch menus, and school alerts can reach this device.',url:'/#settings',tag:'wickcentral-test'});if(result==='sent')sent++;if(result==='removed')removed++;}return {sent,removed};
+  let sent=0,removed=0;for(const row of rows){const result=await attempt(row,{kind:'test',title:'Next Block notifications are on',body:'Assignment reminders, lunch menus, and school alerts can reach this device.',url:'/#settings',tag:'wickcentral-test'});if(result==='sent')sent++;if(result==='removed')removed++;}return {sent,removed};
  }
  async function tick(){
   if(!available||!deliver)return 0;const now=clock();db.prepare('DELETE FROM notification_deliveries WHERE sent_at<?').run(now-90*86400000);let sent=0;

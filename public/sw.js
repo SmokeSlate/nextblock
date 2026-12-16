@@ -1,15 +1,26 @@
 /* Public app shell only. Never intercept or cache authentication or API data. */
-const CACHE='wickcentral-shell-v65';
+const CACHE=self.accountShell?'nextblock-shell-v3':'nextblock-shell-classic-v69';
 const PRIVATE_CACHE='wickcentral-private-v1';
 const PRIVATE_SNAPSHOT='/__wickcentral_private_snapshot__';
-const ASSETS=['/','/index.html','/app.js?v=65','/style.css?v=65','/pairing.js?v=12','/icons.js?v=65','/core/schedule.js?v=65','/core/schedule-presentation.js?v=65','/core/student-tools.js?v=65','/core/assignments.js?v=65','/core/offline-data.js?v=65','/core/release-notes.js?v=65','/core/onboarding.js?v=65','/core/admin-overview.js?v=65','/core/lunch-menu.js?v=65','/icons/icon.svg?v=3','/icons/brand-mark.svg','/icons/icon-192.png','/icons/icon-512.png','/icons/maskable-512.png','/icons/next-block-wordmark.svg','/icons/google-sign-in.png','/icons/canvas-sign-in.svg','/fonts/Inter-Variable.woff2'];
+const ASSETS=self.accountShell||['/','/index.html','/app.js?v=68','/style.css?v=68','/pairing.js?v=12','/icons.js?v=68','/core/schedule.js?v=68','/core/schedule-presentation.js?v=68','/core/student-tools.js?v=68','/core/assignments.js?v=68','/core/offline-data.js?v=68','/core/release-notes.js?v=68','/core/onboarding.js?v=68','/core/admin-overview.js?v=68','/core/lunch-menu.js?v=68','/icons/icon.svg?v=3','/icons/brand-mark.svg','/icons/icon-192.png','/icons/icon-512.png','/icons/maskable-512.png','/icons/next-block-wordmark.svg','/icons/google-sign-in.png','/icons/canvas-sign-in.svg','/fonts/Inter-Variable.woff2','/fonts/NextBlockDisplay-Regular.woff2','/icons/campus.svg'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
-self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith('wickcentral-shell-')&&key!==CACHE)await caches.delete(key);await self.clients.claim();})()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys())if((key.startsWith('wickcentral-shell-')||key.startsWith('nextblock-shell-'))&&key!==CACHE)await caches.delete(key);await self.clients.claim();})()));
 self.addEventListener('fetch',event=>{
  const url=new URL(event.request.url);
  if(event.request.method!=='GET'||url.origin!==self.location.origin||url.pathname.startsWith('/api/')||url.pathname.startsWith('/auth/')||url.pathname.startsWith('/oauth/'))return;
- if(event.request.mode==='navigate'&&['/','/privacy','/index.html'].includes(url.pathname)){
-  event.respondWith(fetch(event.request).catch(()=>caches.match('/index.html')));return;
+ if(event.request.mode==='navigate'&&['/','/index.html'].includes(url.pathname)){
+  event.respondWith(fetch(event.request).catch(()=>caches.match(self.accountShell?'/manage':'/index.html')));return;
+ }
+ if(self.accountShell && (url.pathname==='/manage'||ASSETS.includes(url.pathname+url.search))){
+  const key=url.pathname==='/manage'?'/manage':event.request;
+  // Return modules to the browser as soon as they arrive. Slow storage must not block imports.
+  const response=fetch(event.request).then(result=>{
+    const copy=result.ok?result.clone():null;
+    return {result,copy};
+  },async()=>({result:await caches.match(key)}));
+  event.respondWith(response.then(({result})=>result));
+  event.waitUntil(response.then(({copy})=>copy&&caches.open(CACHE).then(cache=>cache.put(key,copy))).catch(()=>{}));
+  return;
  }
  if(ASSETS.includes(url.pathname+url.search))event.respondWith(caches.match(event.request).then(hit=>hit||fetch(event.request)));
 });
@@ -33,7 +44,7 @@ self.addEventListener('message',event=>{
 });
 self.addEventListener('push',event=>{
  let payload={};try{payload=event.data?.json()||{};}catch{}
- const title=String(payload.title||'WickCentral').slice(0,110),body=String(payload.body||'You have a new update.').slice(0,180),url=typeof payload.url==='string'&&payload.url.startsWith('/')?payload.url:'/';
+ const title=String(payload.title||'Next Block').slice(0,110),body=String(payload.body||'You have a new update.').slice(0,180),url=typeof payload.url==='string'&&payload.url.startsWith('/')?payload.url:'/';
  event.waitUntil(self.registration.showNotification(title,{body,icon:'/pwa/icon-192.png',badge:'/icons/icon-192.png',tag:String(payload.tag||'wickcentral-update').slice(0,160),renotify:false,data:{url},...(payload.urgent?{requireInteraction:true}: {})}));
 });
 self.addEventListener('notificationclick',event=>{

@@ -16,7 +16,9 @@ function pngFromDataUrl(value,size){
 
 export function pwaState(db,user){
  const row=user?db.prepare('SELECT digest,updated_at FROM user_pwa_icons WHERE user_id=?').get(user.id):null;
- const appName=user?(JSON.parse(user.settings).appName||DEFAULT_PWA_NAME):DEFAULT_PWA_NAME;
+ // Older accounts stored the original default name as a preference.
+ const savedName=user && JSON.parse(user.settings).appName;
+ const appName=!savedName || /^wick\s?central$/i.test(savedName.trim()) ? DEFAULT_PWA_NAME : savedName;
  return {appName,hasCustomIcon:!!row,revision:row?.digest||'default',updatedAt:row?.updated_at||null};
 }
 

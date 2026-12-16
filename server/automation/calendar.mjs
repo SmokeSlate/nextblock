@@ -59,7 +59,7 @@ export function calendarIcs(db,env,userId,category='all',{now=Date.now()}={}){
  if(!['all','class','lunch','assignment'].includes(category))throw new HttpError(404,'Calendar feed not found');
  const p=profile(db,env,userId),today=schoolDate(new Date(now));
  const rows=db.prepare('SELECT * FROM auto_events WHERE user_id=? AND date>=? AND date<=? ORDER BY date,uid').all(userId,addDays(today,-30),addDays(today,90)).filter(e=>category==='all'||e.category===category);
- const out=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//WickCentral//Automatic Schedule//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:WickCentral - '+category,'X-WR-TIMEZONE:'+ZONE,'REFRESH-INTERVAL;VALUE=DURATION:PT15M'];
+ const out=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Next Block//Automatic Schedule//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:Next Block - '+category,'X-WR-TIMEZONE:'+ZONE,'REFRESH-INTERVAL;VALUE=DURATION:PT15M'];
  for(const row of rows){const b=JSON.parse(row.body);out.push('BEGIN:VEVENT','UID:'+hash(p.owner_tag+'|'+row.uid)+'@wickcentral.local','SEQUENCE:'+row.sequence,'DTSTAMP:'+stamp(row.changed_at),'LAST-MODIFIED:'+stamp(row.changed_at),'DTSTART:'+stamp(b.start.dateTime),'DTEND:'+stamp(b.end.dateTime),'SUMMARY:'+esc(b.summary),'DESCRIPTION:'+esc(b.description),'LOCATION:'+esc(b.location),'CATEGORIES:'+row.category.toUpperCase(),'STATUS:'+row.status.toUpperCase(),'TRANSP:'+(b.transparency==='transparent'?'TRANSPARENT':'OPAQUE'),'END:VEVENT');}
  out.push('END:VCALENDAR');return out.map(fold).join('\r\n')+'\r\n';
 }

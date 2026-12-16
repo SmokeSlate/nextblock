@@ -6,8 +6,8 @@ async function check(){
  try{
   const response=await fetch('/auth/apps-script/status?state='+encodeURIComponent(page.dataset.state),{credentials:'same-origin',cache:'no-store'});
   if(response.status===202){status.textContent='Waiting for Google…';timer=setTimeout(check,1200);return;}
-  if(!response.ok){let message='This sign-in expired. Return to WickCentral and try again.';try{message=(await response.json()).error||message;}catch{}throw new Error(message);}
-  stopped=true;status.textContent='Connected. Opening WickCentral…';location.replace('/');
+  if(!response.ok){let message='This sign-in expired. Return to Next Block and try again.';try{message=(await response.json()).error||message;}catch{}throw new Error(message);}
+  stopped=true;status.textContent='Connected. Opening Next Block…';location.replace('/');
  }catch(error){stopped=true;status.textContent=error.message;page.classList.add('pairing-error');}
 }
 button.addEventListener('click',()=>{if(stopped){location.href='/';return;}status.textContent='Checking…';void check();});

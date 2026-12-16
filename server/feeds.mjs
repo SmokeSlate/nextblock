@@ -18,7 +18,7 @@ export async function fetchFeed(url,redirects=0){
  const records=await dns.lookup(u.hostname,{all:true});if(!records.length||records.some(r=>!publicAddress(r.address)))throw new HttpError(400,'Feed address is not a public internet host');
  // Pin the validated DNS address to the TLS request; prevents DNS rebinding.
  return new Promise((resolve,reject)=>{
-  const req=https.get(u,{headers:{'User-Agent':'WickCentral/1.0 calendar reader','Accept':'text/calendar'},lookup:(_h,opts,cb)=>opts.all?cb(null,[records[0]]):cb(null,records[0].address,records[0].family)},res=>{
+  const req=https.get(u,{headers:{'User-Agent':'Next Block/1.0 calendar reader','Accept':'text/calendar'},lookup:(_h,opts,cb)=>opts.all?cb(null,[records[0]]):cb(null,records[0].address,records[0].family)},res=>{
    if(res.statusCode>=300&&res.statusCode<400){res.resume();const next=new URL(res.headers.location||'',u);if(redirects>=2||next.hostname!==u.hostname){reject(new HttpError(502,'Unexpected feed redirect'));return;}fetchFeed(next.href,redirects+1).then(resolve,reject);return;}
    if(res.statusCode!==200){res.resume();reject(new HttpError(502,`Calendar source returned HTTP ${res.statusCode}`));return;}
    const chunks=[];let size=0;

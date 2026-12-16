@@ -34,7 +34,7 @@ test('deprecated clubs and class chat are hidden from main navigation and gated 
  const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const nav=source.match(/const nav=\[([\s\S]*?)\];/)[1];
  assert.doesNotMatch(nav,/id:'(?:clubs|chat)'/);
- assert.match(source,/const items=nav;/);
+ assert.match(source,/const tabs=nav\.filter\(item=>item\.mobile\)/);
  assert.match(source,/const pages=\[\.\.\.nav,/);
  assert.match(source,/const availableLegacyNav=\(\)=>\{\s*const access=navigationAccess/);
  assert.match(source,/const legacyLinks=availableLegacyNav\(\)\.map/);

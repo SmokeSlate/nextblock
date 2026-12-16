@@ -49,7 +49,7 @@ export function replaceLunchRange(db,school,rows,start,end,updatedAt=Date.now(),
 
 async function fetchSouthWeek(monday,{fetchFn=fetch,baseUrl=SOUTH_LUNCH_API}={}){
  const sunday=addDays(monday,6),url=`${baseUrl.replace(/\/+$/,'')}/${monday.slice(0,4)}/${monday.slice(5,7)}/${monday.slice(8,10)}/`;
- const response=await fetchFn(url,{headers:{Accept:'application/json','User-Agent':'WickCentral/1.0 dining reader'},redirect:'error',signal:AbortSignal.timeout(15000)});
+ const response=await fetchFn(url,{headers:{Accept:'application/json','User-Agent':'Next Block/1.0 dining reader'},redirect:'error',signal:AbortSignal.timeout(15000)});
  if(!response.ok)throw new Error(`South Campus dining returned HTTP ${response.status}.`);
  const length=Number(response.headers?.get?.('content-length')||0);if(length>2*1024*1024)throw new Error('South Campus dining response is too large.');
  let payload;if(response.text){const raw=await response.text();if(raw.length>2*1024*1024)throw new Error('South Campus dining response is too large.');try{payload=JSON.parse(raw);}catch{throw new Error('South Campus dining returned unreadable JSON.');}}else payload=await response.json();

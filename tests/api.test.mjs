@@ -2,6 +2,16 @@ import test from 'node:test';import assert from 'node:assert/strict';import {onc
 import {openDatabase,defaultSettings} from '../server/db.mjs';import {createApp} from '../server/app.mjs';import {seedDemo} from '../server/demo.mjs';import {hash} from '../server/security.mjs';
 const png192=readFileSync(new URL('../public/icons/icon-192.png',import.meta.url)),png512=readFileSync(new URL('../public/icons/icon-512.png',import.meta.url));
 const pngData=png=>`data:image/png;base64,${png.toString('base64')}`;
+test('old saved defaults display Next Block in the app settings and install manifest',async t=>{
+ const {db,call}=await start(t);
+ for(const name of ['WickCentral','Wick Central']){
+  db.prepare("UPDATE users SET settings=json_set(settings,'$.appName',?) WHERE id='demo-user'").run(name);
+  assert.equal((await (await call('/api/bootstrap')).json()).pwa.appName,'Next Block');
+  const manifest=await (await call('/manifest.webmanifest')).json();
+  assert.equal(manifest.name,'Next Block');
+  assert.equal(manifest.short_name,'Next Block');
+ }
+});
 async function start(t,{demo=true,canvas=null,notifications=null,envOverrides={}}={}){const db=openDatabase(':memory:');seedDemo(db);const env={demo,secure:false,key:randomBytes(32),origin:'http://localhost:0',domains:['north.example'],admins:['student@example.invalid'],verifiedStudents:[],clientId:'',clientSecret:'',schoolFeed:'',lunchFeed:'',...envOverrides};const server=createApp(db,env,{canvas,notifications});server.listen(0,'127.0.0.1');await once(server,'listening');env.origin='http://127.0.0.1:'+server.address().port;t.after(async()=>{server.closeAllConnections();await new Promise(r=>server.close(r));db.close();});function session(id){const raw='session-'+id;db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(hash(raw),id,'csrf-'+id,Date.now()+3600000);return{cookie:'wickcentral_session='+raw,csrf:'csrf-'+id};}const auth=session('demo-user');const call=async(path,{method='GET',body,who=auth,csrf=true,origin=env.origin,headers={}}={})=>fetch(env.origin+path,{method,headers:{...(who?{Cookie:who.cookie}:{}),...(!['GET','HEAD'].includes(method)?{Origin:origin,...(csrf&&who?{'X-CSRF-Token':who.csrf}:{})}:{}),...(body!==undefined?{'Content-Type':'application/json'}:{}),...headers},body:body===undefined?undefined:JSON.stringify(body),redirect:'manual'});return{db,env,call,session};}
 test('anonymous requests cannot read private bootstrap, assignments or exports',async t=>{const {call}=await start(t);for(const path of ['/api/bootstrap','/api/account/export','/api/courses/demo-A/classmates'])assert.equal((await call(path,{who:null})).status,401);assert.equal((await call('/healthz',{who:null})).status,200);});
 test('Apps Script runtime endpoint serves the versioned source with a valid bridge signature',async t=>{const secret='s'.repeat(48),{call}=await start(t,{envOverrides:{appsScriptSecret:secret}}),response=await call('/bridge/v1/runtime',{who:null}),source=await response.text();assert.equal(response.status,200);assert.match(source,/^\/\* WICKCENTRAL_RUNTIME:\d+\.\d+\.\d+ \*\//);assert.equal(response.headers.get('x-wickcentral-runtime-signature'),createHmac('sha256',secret).update(source).digest('hex'));assert.equal(response.headers.get('cache-control'),'no-store');});
@@ -52,3 +62,27 @@ test('real account deletion requires confirmation and clears own records only',a
 test('demo login is unavailable in non-demo deployments',async t=>{const{call}=await start(t,{demo:false});assert.equal((await call('/api/demo',{method:'POST',body:{},who:null})).status,404);});
 test('Apps Script authorization redirects directly to the deployed script',async t=>{const{call,db}=await start(t,{demo:false,envOverrides:{appsScriptUrl:'https://script.google.com/macros/s/deployment/exec',appsScriptSecret:'s'.repeat(48)}});const started=await call('/auth/apps-script',{who:null}),cookies=started.headers.get('set-cookie'),destination=new URL(started.headers.get('location')),state=destination.searchParams.get('state'),pair=cookies.match(/wickcentral_pair=[^;,]+/)[0];assert.equal(started.status,302);assert.equal(destination.origin,'https://script.google.com');assert.equal(destination.pathname,'/macros/s/deployment/exec');assert.equal(destination.searchParams.get('mode'),'pair');assert.match(state,/^[A-Za-z0-9_-]{32,}$/);assert.equal(await started.text(),'');db.prepare('UPDATE apps_script_pairings SET user_id=? WHERE id=?').run('demo-user',hash(state));const completed=await call('/auth/apps-script/callback?state='+state,{who:{cookie:pair}});assert.equal(completed.status,302);assert.equal(completed.headers.get('location'),'/');assert.match(completed.headers.get('set-cookie'),/wickcentral_session=/);});
 test('Apps Script new-tab authorization reports completion to the original app tab',async t=>{const{call,db}=await start(t,{demo:false,envOverrides:{appsScriptUrl:'https://script.google.com/macros/s/deployment/exec',appsScriptSecret:'s'.repeat(48)}});const started=await call('/auth/apps-script?mode=sync&newtab=1',{who:null}),cookies=started.headers.get('set-cookie'),destination=new URL(started.headers.get('location')),state=destination.searchParams.get('state'),pair=cookies.match(/wickcentral_pair=[^;,]+/)[0],popup=cookies.match(/wickcentral_pair_popup=[^;,]+/)[0];assert.equal(started.status,302);assert.equal(destination.searchParams.get('mode'),'sync');assert.equal(popup,'wickcentral_pair_popup=1');db.prepare('UPDATE apps_script_pairings SET user_id=? WHERE id=?').run('demo-user',hash(state));const completed=await call('/auth/apps-script/callback?state='+state,{who:{cookie:pair+'; '+popup}}),completeHtml=await completed.text();assert.equal(completed.status,200);assert.match(completeHtml,/data-pairing-result="success"/);assert.match(completeHtml,/pairing-complete\.js\?v=12/);assert.match(completeHtml,/close automatically/);assert.equal(completed.headers.get('location'),null);assert.match(completed.headers.get('set-cookie'),/wickcentral_session=/);});
+
+test('manual classes and private names survive imports without changing school records',async t=>{
+ const {call,db,session}=await start(t,{envOverrides:{nextBlock:true}});
+ const {replaceAcademicSnapshot}=await import('../server/academic-store.mjs');
+ const manual={id:'manual:ab22ed94-a38b-4f51-bede-71bf1cd1af67',name:'Studio',block:'B',room:'101'};
+ const save=(body,path='/api/settings')=>call(path,{method:'PATCH',body});
+ assert.equal((await save({courseNames:{'demo-A':'Writing'}})).status,200);
+ assert.equal((await save({manualClasses:[manual]},'/api/site/v1/settings')).status,200);
+ assert.equal((await save({courseNames:{'another-account':'Math'}})).status,403);
+ assert.equal((await save({manualClasses:[manual,manual]})).status,400);
+ assert.equal((await save({manualClasses:[{...manual,block:'Z'}]})).status,400);
+ assert.equal((await save({manualClasses:[{...manual,name:'  '}]})).status,400);
+ const schoolCourse={id:'demo-A',externalId:'demo-A',name:'English 10',section:'A',url:'https://classroom.google.com/'};
+ replaceAcademicSnapshot(db,'demo-user','classroom',{courses:[schoolCourse],assignments:[]});
+ replaceAcademicSnapshot(db,'demo-user','canvas',{courses:[],assignments:[]});
+ const courses=async who=>(await (await call('/api/site/v1/courses',{who})).json()).data;
+ const items=await courses();
+ assert.equal(items.find(c=>c.id==='demo-A').name,'Writing');
+ assert.equal(items.find(c=>c.id===manual.id).room,'101');
+ assert.equal(db.prepare("SELECT name FROM courses WHERE user_id='demo-user' AND id='demo-A'").get().name,'English 10');
+ assert.equal((await courses(session('demo-jamie'))).some(c=>c.name==='Writing'||c.id===manual.id),false);
+ assert.equal((await save({courseNames:{'demo-A':''},manualClasses:[]})).status,200);
+ assert.deepEqual((await courses()).map(c=>c.name),['English 10']);
+});

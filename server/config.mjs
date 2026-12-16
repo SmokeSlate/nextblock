@@ -33,7 +33,7 @@ export function environment(overrides={}) {
  if(pushParts.some(Boolean)&&!pushParts.every(Boolean))throw new Error('Configure both VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY');
  if(pushPublicKey&&(!/^[A-Za-z0-9_-]{80,100}$/.test(pushPublicKey)||!/^[A-Za-z0-9_-]{35,60}$/.test(pushPrivateKey)))throw new Error('Use valid base64url VAPID keys');
  if(pushPublicKey&&!/^(mailto:|https:\/\/)/.test(pushSubject))throw new Error('VAPID_SUBJECT must be a mailto: address or HTTPS URL');
- return {port:Number(env.PORT||3000),origin:url.origin,secure:url.protocol==='https:',key,demo,beta,
+ return {port:Number(env.PORT||3000),nextBlock:env.NEXT_BLOCK_SITE==='true'||url.origin==='https://nextblock.fyi',origin:url.origin,secure:url.protocol==='https:',key,demo,beta,
    host:env.HOST||(demo?'127.0.0.1':'0.0.0.0'), dbPath:env.DATABASE_PATH||path.resolve('data/wickcentral.db'),
    appsScriptUrl:appsScriptUrl?.href||'',appsScriptSecret,domains,
    canvasReady:!!canvasOrigin,canvasOrigin,googleOAuth,canvasOAuth,
