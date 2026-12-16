@@ -66,9 +66,12 @@ export function importFeed(db,kind,raw,source='upload',options={}){
   if(kind==='lunch'){
    // Preserve today and past menus so historical lunches remain viewable after rolling off the live feed.
    // Manual uploads only govern their own date span so historical backfills do not wipe upcoming menus.
+   // A same-day closure is an explicit correction, unlike a rolling feed omission.
+   const today=schoolDate(clock);
+   if(lunchClosedDates.has(today))db.prepare("DELETE FROM lunch WHERE school='north' AND date=?").run(today);
    const rangeStart=source==='upload'?lunchMinDate:config.startDate;
    const rangeEnd=source==='upload'?lunchMaxDate:config.endDate;
-   count=upsertLunchRange(db,'north',lunchRows,rangeStart,rangeEnd,now,{preserveThrough:schoolDate(clock)});
+   count=upsertLunchRange(db,'north',lunchRows,rangeStart,rangeEnd,now,{preserveThrough:today});
   }else{
    for(const e of events){
     if(options.significantOnly&&!schoolCalendarSignal(e))continue;

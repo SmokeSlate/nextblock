@@ -4,6 +4,7 @@ import {fixture,NOW,ID,prefs} from './automation-fixture.mjs';
 import {profile,saveProfile} from '../server/automation/store.mjs';
 import {desiredEvents,reconcileLocal,calendarIcs,fold} from '../server/automation/calendar.mjs';
 import {createAutomationWorker} from '../server/automation/engine.mjs';
+import {readiness} from '../server/automation/validation.mjs';
 import {getConfig} from '../server/db.mjs';
 
 test('calendar publication refuses unverified setup',t=>{const{db,env}=fixture(t);prefs(db,env,{scheduleConfirmed:false});assert.throws(()=>desiredEvents(db,env,ID,{now:NOW}),/Confirm/);prefs(db,env,{scheduleConfirmed:true});const config=getConfig(db);config.verified=false;db.prepare("UPDATE settings SET value=? WHERE key='school'").run(JSON.stringify(config));assert.throws(()=>desiredEvents(db,env,ID,{now:NOW}),/administrator/);});
@@ -15,3 +16,12 @@ test('calendar generation contains classes, lunch and assignments but no bus eve
 test('calendar ledger is idempotent and category feeds stay separate',t=>{const{db,env}=fixture(t);reconcileLocal(db,env,ID,{now:NOW,days:2});assert.equal(reconcileLocal(db,env,ID,{now:NOW+1000,days:2}).changed,0);const lunch=calendarIcs(db,env,ID,'lunch',{now:NOW});assert.match(lunch,/BEGIN:VCALENDAR/);assert.doesNotMatch(lunch,/CATEGORIES:CLASS/);assert.throws(()=>calendarIcs(db,env,ID,'bus',{now:NOW}),/not found/);for(const line of fold('DESCRIPTION:'+('🍎'.repeat(100))).split('\r\n'))assert.ok(Buffer.byteLength(line)<=74);});
 
 test('calendar worker only reconciles local calendar state',async t=>{const{db,env}=fixture(t),worker=createAutomationWorker(db,env);await worker.tick();assert.equal(profile(db,env,ID).status.calendar.ok,true);assert.ok(db.prepare('SELECT COUNT(*) n FROM auto_events').get().n>0);assert.equal(worker.busy,false);await worker.stop();});
+
+test('calendar checks manual blocks against other manual and linked classes',()=>{
+ const check=(courseBlocks,manual)=>readiness({verified:true},{
+  lunchVariant:'early',courseBlocks,manualClasses:manual.map(block=>({block})),
+ },{scheduleConfirmed:true});
+ assert.deepEqual(check({math:'A'},['B','','']),[]);
+ assert.match(check({math:'A'},['A']).join(),/multiple courses/);
+ assert.match(check({},['B','B']).join(),/multiple courses/);
+});
