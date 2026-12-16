@@ -33,6 +33,10 @@ export function exception(v){object(v);const out={date:date(v.date),label:text(v
  if(v.blocks){if(!Array.isArray(v.blocks)||v.blocks.length!==5||new Set(v.blocks).size!==5||v.blocks.some(b=>!BLOCKS.includes(b)))fail('Provide five different blocks');out.blocks=v.blocks;}
  if(v.omittedBlocks!==undefined){if(!Array.isArray(v.omittedBlocks)||new Set(v.omittedBlocks).size!==v.omittedBlocks.length||v.omittedBlocks.some(b=>!BLOCKS.includes(b)))fail('Choose each omitted block once from A through G');out.omittedBlocks=v.omittedBlocks;}
  if(v.slots)out.slots=slots(v.slots);
+ if(v.midterms!==undefined){
+  if(out.kind!=='special'||out.slots?.length!==0||v.variants||out.countsForRotation!==false||!Array.isArray(v.midterms)||v.midterms.length!==2)fail('Midterms require two sessions and no regular classes');
+  out.midterms=v.midterms.map(session=>{object(session);return {label:text(session.label,80),time:text(session.time,30)};});
+ }
  if(v.variants){object(v.variants);out.variants={};for(const key of ['variant1','variant2'])if(v.variants[key])out.variants[key]=slots(v.variants[key]);}
  if(out.kind==='closed'&&(out.slots||out.variants||out.lunchOrder||out.omittedBlocks||out.notBefore||out.dismissal||out.rotationIndex!==undefined))fail('Closed days cannot contain periods or reset the rotation');
  return out;

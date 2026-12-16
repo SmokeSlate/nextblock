@@ -226,6 +226,7 @@
       let slots = data.day(s.date)?.slots ?? []
       let lunch = slots.first(where: \.lunch)
       if let lunch {
+        LunchOrderPicker(data: data, date: s.date)
         let color = s.look.shade(14, scheme)
         Button {
           s.sheet = .period(lunch, s.date)

@@ -6,7 +6,9 @@ import {desiredEvents,reconcileLocal,calendarIcs,fold} from '../server/automatio
 import {createAutomationWorker} from '../server/automation/engine.mjs';
 import {replaceAcademicSnapshot,setCourseDisposition} from '../server/academic-store.mjs';
 import {readiness} from '../server/automation/validation.mjs';
-import {getConfig} from '../server/db.mjs';
+
+import {getConfig,getExceptions} from '../server/db.mjs';
+import {daySchedule} from '../public/core/schedule.js';
 
 test('calendar publication refuses unverified setup',t=>{const{db,env}=fixture(t);prefs(db,env,{scheduleConfirmed:false});assert.throws(()=>desiredEvents(db,env,ID,{now:NOW}),/Confirm/);prefs(db,env,{scheduleConfirmed:true});const config=getConfig(db);config.verified=false;db.prepare("UPDATE settings SET value=? WHERE key='school'").run(JSON.stringify(config));assert.throws(()=>desiredEvents(db,env,ID,{now:NOW}),/administrator/);});
 
@@ -63,4 +65,18 @@ test('assignment calendar deadlines use the course name independently of the sch
   assert.ok(feed.includes(expected));
   if(!name)assert.ok(!feed.includes('Chem lab'));
  }
+});
+test('combined Study Hall and lunch appears in the lunch feed with its menu',t=>{
+ const {db,env}=fixture(t),date='2026-09-08';
+ const {settings:raw}=db.prepare('SELECT settings FROM users WHERE id=?').get(ID);
+ const settings=JSON.parse(raw);
+ settings.lunchOrderDays={[date]:'eat_then_meet'};
+ const day=daySchedule(date,getConfig(db),getExceptions(db),settings);
+ settings.blockNames[day.blocks[3]]='Study Hall';
+ db.prepare('UPDATE users SET settings=? WHERE id=?').run(JSON.stringify(settings),ID);
+ const event=desiredEvents(db,env,ID,{now:NOW}).events.find(event=>event.date===date&&event.body.summary==='Free');
+ assert.equal(event.category,'lunch');
+ assert.match(event.body.description,/Lemon herb chicken/);
+ reconcileLocal(db,env,ID,{now:NOW});
+ assert.match(calendarIcs(db,env,ID,'lunch',{now:NOW}),/SUMMARY:Free/);
 });

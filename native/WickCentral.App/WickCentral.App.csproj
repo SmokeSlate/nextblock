@@ -20,6 +20,10 @@
     <WindowsPackageType Condition="$(TargetFramework.Contains('-windows')) and '$(WickCentralWindowsPush)' != 'true'">None</WindowsPackageType>
     <AndroidSdkDirectory Condition="$(TargetFramework.Contains('-android')) and '$(AndroidSdkDirectory)' == '' and '$(ANDROID_HOME)' != ''">$(ANDROID_HOME)</AndroidSdkDirectory>
   </PropertyGroup>
+  <ItemGroup Condition="$(TargetFramework.Contains('-windows'))">
+    <AssemblyMetadata Include="WickCentral.DisplayVersion" Value="$(ApplicationDisplayVersion)" />
+    <AssemblyMetadata Include="WickCentral.Build" Value="$(ApplicationVersion)" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" Version="8.0.100" />
     <MauiIcon Include="Resources\AppIcon\icon.png" Color="#254B42" />

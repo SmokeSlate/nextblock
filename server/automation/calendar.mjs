@@ -23,9 +23,9 @@ export function desiredEvents(db,env,userId,{now=Date.now(),days=60}={}){
   const day=daySchedule(date,config,exceptions,settings),occurrences=new Map();
   for(const slot of presentation.displaySlots(day.slots)){
    const title=slot.block?presentation.nameForBlock(slot.block):slot.label,location=slot.block?presentation.roomForBlock(slot.block):'';
-   const type=slot.type==='lunch'?'lunch':'class',key=slot.type+':'+(slot.block||slot.type),occurrence=occurrences.get(key)||0;occurrences.set(key,occurrence+1);
+   const isLunch=slot.type==='lunch'||slot.containsLunch,type=isLunch?'lunch':'class',key=slot.type+':'+(slot.block||slot.type),occurrence=occurrences.get(key)||0;occurrences.set(key,occurrence+1);
    const menu=menus.get(date);let description=[slot.block?'Block '+slot.block:'',day.reason||'Verified configured school timetable.'].filter(Boolean).join('\n');
-   if(slot.type==='lunch')description+='\n\n'+(menu?'Official school menu:\n'+JSON.parse(menu.items).join('\n'):'The school has not published a menu for this date in the available feed.')+'\nSource: '+(env.lunchFeed||'North official dining calendar');
+   if(isLunch)description+='\n\n'+(menu?'Official school menu:\n'+JSON.parse(menu.items).join('\n'):'The school has not published a menu for this date in the available feed.')+'\nSource: '+(env.lunchFeed||'North official dining calendar');
    add(date+':'+key+':'+occurrence,type,date,title,zonedInstant(date,slot.start),zonedInstant(date,slot.end),description,location);
   }
  }
@@ -45,7 +45,7 @@ export function reconcileLocal(db,env,userId,options={}){
  transaction(db,()=>{
   for(const e of events){
    const body=JSON.stringify(e.body),fingerprint=hash('confirmed|'+body),old=db.prepare('SELECT * FROM auto_events WHERE user_id=? AND uid=?').get(userId,e.uid);
-   if(old?.fingerprint===fingerprint&&old.status==='confirmed')continue;
+   if(old?.fingerprint===fingerprint&&old.status==='confirmed'&&old.category===e.category)continue;
    const epoch=(old?.epoch||0)+(old?.status==='cancelled'?1:0),googleId='ac'+hash(p.owner_tag+'|'+e.uid+'|'+epoch);
    db.prepare(`INSERT INTO auto_events(user_id,uid,category,date,body,fingerprint,sequence,changed_at,status,epoch,google_id,remote_hash,last_verified) VALUES(?,?,?,?,?,?,?,?,'confirmed',?,?,NULL,0)
     ON CONFLICT(user_id,uid) DO UPDATE SET category=excluded.category,date=excluded.date,body=excluded.body,fingerprint=excluded.fingerprint,sequence=excluded.sequence,changed_at=excluded.changed_at,status=excluded.status,epoch=excluded.epoch,google_id=excluded.google_id,remote_hash=NULL,last_verified=0`).run(userId,e.uid,e.category,e.date,body,fingerprint,(old?.sequence??-1)+1,now,epoch,googleId);changed++;

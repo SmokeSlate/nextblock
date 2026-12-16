@@ -12,3 +12,11 @@ docs/**
 *.db*
 test-results
 playwright-report
+native-releases/
+native/**/bin/
+native/**/obj/
+native/visual-tests/artifacts/
+src-tauri/gen/
+.audit/
+.playwright-mcp/
+**/__pycache__/

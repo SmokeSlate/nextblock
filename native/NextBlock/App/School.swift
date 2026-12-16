@@ -60,6 +60,7 @@ struct Person: Codable {
 }
 struct Preferences: Codable {
   var grade, lunchVariant: String?
+  var lunchOrderDays: [String: String]?
   var discoverable: Bool?
   var blockNames: [String: String]?
   var rooms: [String: String]?
@@ -107,6 +108,7 @@ struct Day: Codable, Identifiable {
   var open: Bool
   var reason: String?
   var rotationIndex: Int?
+  var fixedLunchOrder: Bool?
   var slots: [Period]
   var id: String { date }
 }

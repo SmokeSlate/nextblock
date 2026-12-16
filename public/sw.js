@@ -1,6 +1,8 @@
 /* Public app shell only. Never intercept or cache authentication or API data. */
-const CACHE=self.accountShell?'nextblock-shell-v4':'nextblock-shell-classic-v70';
+const CACHE=self.accountShell?'nextblock-shell-v6':'nextblock-shell-classic-v72';
 const PRIVATE_CACHE='wickcentral-private-v1';
+const PUSH_STATE_CACHE='wickcentral-push-state-v1';
+const PUSH_MUTED='/__wickcentral_push_muted__';
 const PRIVATE_SNAPSHOT='/__wickcentral_private_snapshot__';
 const ASSETS=self.accountShell||['/','/index.html','/core/device.js?v=68','/core/native-login.js?v=68','/app.js?v=68','/style.css?v=68','/pairing.js?v=12','/icons.js?v=68','/core/schedule.js?v=68','/core/schedule-presentation.js?v=68','/core/student-tools.js?v=68','/core/assignments.js?v=68','/core/offline-data.js?v=68','/core/release-notes.js?v=68','/core/onboarding.js?v=68','/core/admin-overview.js?v=68','/core/lunch-menu.js?v=68','/icons/icon.svg?v=3','/icons/brand-mark.svg','/icons/icon-192.png','/icons/icon-512.png','/icons/maskable-512.png','/icons/next-block-wordmark.svg','/icons/google-sign-in.png','/icons/canvas-sign-in.svg','/fonts/Inter-Variable.woff2','/fonts/NextBlockDisplay-Regular.woff2','/icons/campus.svg'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
@@ -38,14 +40,29 @@ self.addEventListener('message',event=>{
    if(event.data?.type==='CLEAR_OFFLINE_SNAPSHOT'){
     await caches.delete(PRIVATE_CACHE);reply({ok:true});return;
    }
-   reply({ok:false,error:'Unknown offline request'});
+   if(event.data?.type==='MUTE_PUSH'){
+    const cache=await caches.open(PUSH_STATE_CACHE);await cache.put(PUSH_MUTED,new Response('1'));
+    const visible=await self.registration.getNotifications?.();
+    visible?.forEach(notification=>notification.close());
+    reply({ok:true});return;
+   }
+   if(event.data?.type==='UNMUTE_PUSH'){
+    await caches.delete(PUSH_STATE_CACHE);reply({ok:true});return;
+   }
+   if(event.data?.type==='PUSH_IS_MUTED'){
+    reply({ok:true,muted:!!await caches.match(PUSH_MUTED)});return;
+   }
+   reply({ok:false,error:'Unknown service worker request'});
   }catch(error){reply({ok:false,error:String(error?.message||error)});}
  })());
 });
 self.addEventListener('push',event=>{
  let payload={};try{payload=event.data?.json()||{};}catch{}
  const title=String(payload.title||'Next Block').slice(0,110),body=String(payload.body||'You have a new update.').slice(0,180),url=typeof payload.url==='string'&&payload.url.startsWith('/')?payload.url:'/';
- event.waitUntil(self.registration.showNotification(title,{body,icon:'/pwa/icon-192.png',badge:'/icons/icon-192.png',tag:String(payload.tag||'wickcentral-update').slice(0,160),renotify:false,data:{url},...(payload.urgent?{requireInteraction:true}: {})}));
+ event.waitUntil((async()=>{
+  if(await caches.match(PUSH_MUTED))return;
+  await self.registration.showNotification(title,{body,icon:'/pwa/icon-192.png',badge:'/icons/icon-192.png',tag:String(payload.tag||'wickcentral-update').slice(0,160),renotify:false,data:{url},...(payload.urgent?{requireInteraction:true}: {})});
+ })());
 });
 self.addEventListener('notificationclick',event=>{
  event.notification.close();

@@ -150,3 +150,11 @@ test('sign-out during a delivery stops the rest of the batch',async t=>{
  assert.equal(service.view('demo-user').deviceCount,0);
  assert.equal(db.prepare('SELECT count(*) n FROM notification_deliveries').get().n,0);
 });
+test('background delivery reaches devices beyond its first batch',async t=>{
+ const reached=new Set(),{service}=fixture(t,{send:async device=>reached.add(device.endpoint)});
+ service.updatePreferences('demo-user',{assignments:false,lunch:false});
+ for(let index=0;index<501;index++)await service.subscribe('demo-user',subscription('https://fcm.googleapis.com/fcm/send/device-'+index));
+ assert.equal(await service.tick(),501);
+ assert.equal(reached.size,501);
+ assert.equal(await service.tick(),0);
+});

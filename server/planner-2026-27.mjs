@@ -20,6 +20,19 @@ const noRegular=(date,label)=>({date,label,kind:'special',countsForRotation:fals
 
 export const plannerConfig={schoolName:'North Campus',timeZone:'America/New_York',startDate:'2026-09-08',endDate:'2027-06-08',anchorDate:'2026-09-14',anchorIndex:0,verified:true,sourceNote:'2026–27 bell times, grade lunch groups, closures, exams, special schedules, and Day 1 anchor transcribed from the North Campus Daily Planner supplied by the operator on September 11, 2026.',gradeLunchMap:{'9':'variant1','10':'variant1','11':'variant2','12':'variant2'},resourceLinks:[{title:'Google Classroom',url:'https://classroom.google.com/'}]};
 
+// Nov 17 Upper School update changed the subjects. Times come from the printed planner.
+export const midterms=[
+ ['2027-01-12','History','Modern Languages & Classics'],
+ ['2027-01-13','English','Conflicts'],
+ ['2027-01-14','Math','Computer Science'],
+ ['2027-01-15','Science','Conflicts']
+].map(([date,am,pm])=>{
+ const friday=date==='2027-01-15';
+ const midterms=[{label:am,time:'9:00 AM'},{label:pm,time:friday?'1:00–3:00 PM':'1:00 PM'}];
+ const summary=midterms.map(({label,time})=>label+(time.includes('–')?' from ':' at ')+time.toLowerCase()).join(', ');
+ return {date,summary,midterms};
+});
+
 export const plannerExceptions=[
  {date:'2026-09-08',label:'Opening Ceremony',kind:'special',countsForRotation:false,slots:[s('All-School Assembly at North Campus','08:15','09:45','assembly'),advisory('09:45','10:00'),s('Class meetings','10:00','10:20'),c('A','10:30','10:50'),c('B','11:00','11:20'),c('C','11:30','11:50'),c('D','12:00','12:20'),s('Lunch','12:30','13:20','lunch'),c('E','13:30','13:50'),c('F','14:00','14:20'),c('G','14:30','14:50')]},
  {date:'2026-09-09',label:'All Periods A–G · delayed opening',kind:'special',countsForRotation:false,variants:{variant1:[c('A','09:10','09:40'),c('B','09:50','10:20'),c('C','10:30','11:00'),c('D','11:10','11:40'),s('Lunch','11:40','12:10','lunch'),c('E','12:20','12:50'),c('F','13:00','13:30'),c('G','13:40','14:10')],variant2:[c('A','09:10','09:40'),c('B','09:50','10:20'),c('C','10:30','11:00'),s('Lunch','11:00','11:30','lunch'),c('D','11:40','12:10'),c('E','12:20','12:50'),c('F','13:00','13:30'),c('G','13:40','14:10')]}},
@@ -39,7 +52,7 @@ export const plannerExceptions=[
  {date:'2026-12-18',label:'All-School Holiday Assembly · early dismissal',kind:'special',countsForRotation:true,variants:{variant1:[advisory(),s('All-School Holiday Assembly at North Campus','08:15','10:00','assembly'),c('F','10:00','10:25'),c('G','10:35','11:00'),c('A','11:10','11:35'),s('Lunch','11:35','12:00','lunch'),c('B','12:00','12:25'),c('C','12:35','13:00')],variant2:[advisory(),s('All-School Holiday Assembly at North Campus','08:15','10:00','assembly'),c('F','10:00','10:25'),c('G','10:35','11:00'),s('Lunch','11:00','11:25','lunch'),c('A','11:25','11:50'),c('B','12:00','12:25'),c('C','12:35','13:00')]}} ,
  ...['2026-12-21','2026-12-22','2026-12-23','2026-12-24','2026-12-25','2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01'].map(date=>closed(date,'Winter Break · no school')),
  examReview('2027-01-07','Exam Review Day A–G',['A','B','C','D','E','F','G']),examReview('2027-01-08','Exam Review Day G–A',['G','F','E','D','C','B','A']),closed('2027-01-11','Upper School Reading Day · no school'),
- ...['2027-01-12','2027-01-13','2027-01-14','2027-01-15'].map(date=>noRegular(date,'Upper School exams · no regular classes')),closed('2027-01-18','Martin Luther King Jr. Day · no school'),
+ ...midterms.map(({date,summary,midterms})=>({...noRegular(date,`Midterms · ${summary}`),midterms})),closed('2027-01-18','Martin Luther King Jr. Day · no school'),
  {date:'2027-01-19',label:'Exam Return Day A–G',kind:'special',countsForRotation:false,slots:[advisory(),c('A','08:10','08:25'),c('B','08:35','08:50'),c('C','09:00','09:15'),c('D','09:25','09:40'),c('E','09:50','10:05'),c('F','10:15','10:30'),c('G','10:40','10:55'),s('Lunch','11:00','11:50','lunch'),s('One-on-one advisee meetings','12:00','14:00','advisory')]},
  {date:'2027-01-20',label:'Day 1 · planner rotation reset',kind:'special',rotationIndex:0},
  {date:'2027-01-21',label:'Martin Luther King Jr. Assembly · adjusted schedule',kind:'special',variants:{variant1:[advisory(),s('Assembly','08:15','09:30','assembly'),c('F','09:40','10:25'),c('G','10:35','11:20'),c('A','11:30','12:15'),s('Lunch','12:15','12:45','lunch'),c('B','12:55','13:40'),c('C','13:50','14:35')],variant2:[advisory(),s('Assembly','08:15','09:30','assembly'),c('F','09:40','10:25'),c('G','10:35','11:20'),s('Lunch','11:20','11:50','lunch'),c('A','12:00','12:45'),c('B','12:55','13:40'),c('C','13:50','14:35')]}},
@@ -77,7 +90,7 @@ export const plannerAnnouncements=[
  ['planner-2026-12-14-latin-carol','Latin Carol Concert','6:30 pm at the Lake Avenue Campus.','2026-12-14','2026-12-14'],
  ['planner-2026-12-18-holiday-assembly','North All-School Holiday Assembly','8:15 am at North Campus; early dismissal follows the special schedule.','2026-12-18','2026-12-18'],
  ['planner-2027-01-08','End of 2nd Quarter','Exam Review Day G–A.','2027-01-08','2027-01-08'],
- ['planner-2027-01-exams','Upper School Exams','Jan 12: History at 9:00 am, Computer Science at 1:00 pm. Jan 13: Modern Language & Classics at 9:00 am, conflicts at 1:00 pm. Jan 14: Math at 9:00 am, English at 1:00 pm. Jan 15: Science at 9:00 am, conflicts from 1:00–3:00 pm.','2027-01-12','2027-01-15'],
+ ['planner-2027-01-exams','Upper School Exams',midterms.map(({date,summary})=>`Jan ${date.slice(-2)}: ${summary}.`).join(' '),'2027-01-12','2027-01-15'],
  ['planner-2027-01-19-college-night','North College Night','6:30 pm in the auditorium Theater. Attendance is mandatory for all juniors.','2027-01-19','2027-01-19'],
  ['planner-2027-01-21-mlk-assembly','Martin Luther King Jr. Assembly','The school day follows the special assembly schedule.','2027-01-21','2027-01-21'],
  ['planner-2027-01-28-service-study','Community Service / Off-Campus Study Night','6:00–7:00 pm.','2027-01-28','2027-01-28'],

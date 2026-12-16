@@ -494,6 +494,18 @@ async function schoolLogin() {
 }
 async function restoreSchool() {
   const session = await siteSession();
+  // An offline sign-out can originate in the cached account shell.
+  let deferred;
+  try { deferred = localStorage.getItem('wickcentral-pending-logout'); } catch {}
+  if (deferred) {
+    let endpoint;
+    try { endpoint = JSON.parse(deferred)?.endpoint; } catch {}
+    if (session) await siteLogout(session.csrf, endpoint);
+    await forgetToken().catch(() => {});
+    localStorage.removeItem('wickcentral-pending-logout');
+    loginChanged();
+    return login();
+  }
   if (settingsHash()) page = 'settings';
   else if (notificationPage()) page = notificationPage();
   if (session) {
@@ -715,7 +727,7 @@ async function connect(token, mode) {
 }
 function nextDay(d) {
   return [...data.days.values(), ...(data.lookAhead || [])].find(
-    (day) => day.date > d && day.open && day.slots.length,
+    (day) => day.date > d && day.open && (day.slots.length || day.exception?.midterms),
   )?.date;
 }
 // Search past long breaks without making the initial page or its lunch data wait.
@@ -967,6 +979,14 @@ function timetable(days, rows = false) {
     rows ? 'weekRows' : 'timetable',
     days
       .map((d) => {
+        const exams = data.days.get(d)?.exception?.midterms;
+        if (exams) {
+          const cards = exams.map(({ label, time }) =>
+            button(small(esc(time)) + '<b>' + esc(label) + '</b>', 'day:' + d,
+              'tile examTile' + (label === 'Conflicts' ? ' conflict' : '')),
+          ).join('');
+          return D('weekDay', dayButton(d, 'day') + cards);
+        }
         const slots = periods(d);
         const tiles = slots
           .map((b) =>
@@ -991,7 +1011,7 @@ function timetable(days, rows = false) {
     '--days:' +
       days.length +
       ';--periods:' +
-      Math.max(0, ...days.map((d) => data.days.get(d)?.slots.length || 0)),
+      Math.max(0, ...days.map((d) => data.days.get(d)?.exception?.midterms?.length || data.days.get(d)?.slots.length || 0)),
   );
 }
 const orbit =
@@ -1087,9 +1107,6 @@ function tileKit(slots, blocks) {
   const next = slots[first.i + 1];
   const last = slots.at(-1);
   const mealSlot = slots.find((b) => b.lunch);
-  const today = date === schoolDate();
-  const dueNow = activeWork().filter((t) => t.date === date);
-  const task = dueNow[0];
   const tiles = [
     [
       'current',
@@ -1109,6 +1126,26 @@ function tileKit(slots, blocks) {
       'book',
       next.action,
     ]);
+  tiles.push(...dailyTiles(mealSlot));
+  tiles.push(['bell', 'Last bell', time(last.end), last.name, 'bell', 'agenda']);
+  const cards = tiles.map(([key, label, name, info, symbol, action], i) =>
+    button(
+      row(D('kitLabel', label), icon(symbol)) +
+        (i ? '' : orbit) +
+        D('kitText', D('kitTitle', name) + D('kitInfo', info)) +
+        (i ? '' : D('kitOpen', periodProgress(first) + 'Open ' + icon('arrow', 'tiny'))),
+      action,
+      'kitTile kit-' + key + (i ? '' : ' featured'),
+    ),
+  );
+  return D('kitGrid', cards[0] + kitBlocks(blocks) + D('kitOther', cards.slice(1).join('')));
+}
+
+function dailyTiles(mealSlot) {
+  const tiles = [];
+  const today = date === schoolDate();
+  const dueNow = activeWork().filter((t) => t.date === date);
+  const task = dueNow[0];
   if (prefs.meal)
     tiles.push([
       'lunch',
@@ -1133,18 +1170,28 @@ function tileKit(slots, blocks) {
       'check',
       task ? 'task:' + data.work.indexOf(task) : 'due:' + date,
     ]);
-  tiles.push(['bell', 'Last bell', time(last.end), last.name, 'bell', 'agenda']);
-  const cards = tiles.map(([key, label, name, info, symbol, action], i) =>
+  return tiles;
+}
+
+function examKit(exams) {
+  const sessions = exams.map(({ label, time }, i) =>
     button(
-      row(D('kitLabel', label), icon(symbol)) +
+      row(D('kitLabel', i ? 'Midterms · Afternoon' : 'Midterms · Morning'), icon(i ? 'book' : 'clock')) +
         (i ? '' : orbit) +
-        D('kitText', D('kitTitle', name) + D('kitInfo', info)) +
-        (i ? '' : D('kitOpen', periodProgress(first) + 'Open ' + icon('arrow', 'tiny'))),
-      action,
-      'kitTile kit-' + key + (i ? '' : ' featured'),
+        D('kitText', D('kitTitle', esc(label)) + D('kitInfo', esc(time))) +
+        D('kitOpen', 'View week ' + icon('arrow', 'tiny')),
+      'go:week',
+      'kitTile featured ' + (i ? 'kit-next' : 'kit-current'),
     ),
   );
-  return D('kitGrid', cards[0] + kitBlocks(blocks) + D('kitOther', cards.slice(1).join('')));
+  const extras = dailyTiles().map(([key, label, name, info, symbol, action]) =>
+    button(
+      row(D('kitLabel', label), icon(symbol)) + D('kitText', D('kitTitle', name) + D('kitInfo', info)),
+      action,
+      'kitTile kit-' + key,
+    ),
+  );
+  return D('kitGrid examGrid', sessions.join('') + extras.join(''));
 }
 
 function homeBase(blocks) {
@@ -1240,6 +1287,13 @@ function nextDayPreview(day) {
         : 'Checking the calendar…';
     return D('nextPreview pendingDay', small('Next school day') + message);
   }
+  const exams = (data.days.get(day) || data.lookAhead?.find((entry) => entry.date === day))?.exception?.midterms;
+  if (exams) {
+    return D('nextPreview', button(
+      small('Midterms · ' + pretty(day)) + '<b>' + esc(exams[0].label) + ' · ' + esc(exams[0].time) + '</b>',
+      'day:' + day, 'previewDate',
+    ));
+  }
   const slots = periods(day);
   const hours = time(slots[0].start) + ' – ' + time(slots.at(-1).end);
   return D(
@@ -1298,9 +1352,9 @@ document.addEventListener('keydown', (e) => {
 app.addEventListener('pointerdown', (e) => {
   if (!e.target.closest('.previewClass')) expandPeriod(null);
 });
-function dashboard(slots, blocks, note, after) {
+function dashboard(slots, blocks, note, after, exams) {
   const kit = prefs.layout === 'Tile Kit';
-  const main = !slots.length
+  const main = exams ? examKit(exams) : !slots.length
     ? D(
         'noSchool',
         feature(
@@ -1431,18 +1485,30 @@ function schedule() {
   if (week) {
     const grid = timetable(days, prefs.weekLayout === 'Rows');
     const side = (prefs.meal ? mealBox(date) : '') + (prefs.due ? upcoming() : '');
-    return header + stack(grid + (side ? D('twocol', side) : ''));
+    const notice = days.some((d) => data.days.get(d)?.exception?.midterms)
+      ? panel('Midterms · The rotation pauses for exam week.', 'soft tip')
+      : '';
+    return header + stack(notice + grid + (side ? D('twocol', side) : ''));
   }
   const slots = periods(date),
     live = slots.find((b) => b.live),
     after = nextDay(date);
   const blocks = prefs.earlier || slots.every((b) => b.past) ? slots : slots.filter((b) => !b.past);
   const note = info?.reason && slots.length ? panel(esc(info.reason), 'soft tip') : '';
-  if (prefs.layout === 'Tile Kit' || prefs.layout === 'Home Base')
-    return header + dashboard(slots, blocks, note, after);
+  const exams = info?.exception?.midterms;
+  if (prefs.layout === 'Tile Kit' || (!exams && prefs.layout === 'Home Base'))
+    return header + dashboard(slots, blocks, note, after, exams);
   const side = daySide(date);
   let content = '';
-  if (!slots.length) {
+  if (exams) {
+    const rows = exams.map(({ label, time }) =>
+      D('item', small(esc(time)) + '<b>' + esc(label) + '</b>'),
+    ).join('');
+    content = stack(
+      feature('Midterms · Morning', esc(exams[0].label), esc(exams[0].time)) +
+      panel('<h3>Schedule</h3>' + rows),
+    );
+  } else if (!slots.length) {
     content = feature('School calendar', esc(info?.reason || 'No classes'), dayName(date));
   } else if (prefs.layout === 'Planner') {
     content = timetable(Array.from({ length: 3 }, (_, i) => addDays(date, i)));
@@ -1519,6 +1585,14 @@ function schedule() {
     D('dayGrid' + (side ? ' split' : ''), stack(strip() + note + content, 18) + side + nextDayPreview(after))
   );
 }
+function lunchOrder(d) {
+  const day = data.days.get(d) || data.lookAhead?.find(day => day.date === d);
+  if (day?.fixedLunchOrder || !periods(d).some(slot => slot.lunch)) return '';
+  const order = data.settings.lunchOrderDays?.[d] || 'regular';
+  return D('lunchOrder', h('Lunch order for ' + pretty(d), 3) +
+    segment({ regular: 'Regular order', eat_then_meet: 'Eat then meet', meet_then_eat: 'Meet then eat' },
+      order, 'lunchOrder:' + d));
+}
 function lunchTime(d) {
   return periods(d)
     .filter((b) => b.lunch)
@@ -1568,7 +1642,7 @@ function lunch() {
   const slots = periods(date);
   const menus = D(
     'lunchDay',
-    schools.map((_, i) => diningCard(date, i)).join('') + (slots.length ? lunchSchedule(slots) : ''),
+    lunchOrder(date) + schools.map((_, i) => diningCard(date, i)).join('') + (slots.length ? lunchSchedule(slots) : ''),
   );
   const cell = (d, i) => {
     const items = meal(d, i)?.items;
@@ -1599,6 +1673,10 @@ function lunch() {
     stack(strip() + (prefs.mealLayout === 'Week first' ? week + menus : menus + week), 17)
   );
 }
+function isOverdue(t, today, now) {
+  return !t.done && (t.late || (t.date &&
+    (t.date < today || (t.date === today && t.dueMinute != null && t.dueMinute < now))));
+}
 function workRows(list, dashboard = false) {
   const today = schoolDate();
   const now = schoolMinutes();
@@ -1606,10 +1684,7 @@ function workRows(list, dashboard = false) {
     list
       .map((t) => {
         const i = data.work.indexOf(t);
-        const overdue =
-          !t.done &&
-          t.date &&
-          (t.date < today || (t.date === today && t.dueMinute != null && t.dueMinute < now));
+        const overdue = isOverdue(t, today, now);
         const mark = t.editable
           ? button(
               t.done ? icon('check', 'tiny') : '',
@@ -1658,16 +1733,18 @@ function work() {
   else {
     const byClass = prefs.workLayout === 'By class';
     const groups = new Map();
+    const today = schoolDate(), now = schoolMinutes();
     for (const t of list) {
-      const key = byClass ? t.course : t.date;
+      const key = byClass ? t.course : isOverdue(t, today, now) ? 'overdue' : t.date;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(t);
     }
-    const today = schoolDate();
     for (const [key, tasks] of groups) {
       const heading = byClass
         ? courseName(key)
-        : !key
+        : key === 'overdue'
+          ? 'Overdue'
+          : !key
           ? 'No due date'
           : key === today
             ? 'Today'
@@ -2289,13 +2366,13 @@ function detail(kind, k, n) {
   } else if (kind === 'menus') {
     heading = 'Lunch';
     body =
-      tag(meta(dayName(k), lunchTime(k))) +
+      tag(meta(dayName(k), lunchTime(k))) + lunchOrder(k) +
       D('menuPair', schools.map((_, i) => diningCard(k, i, true)).join(''));
   } else if (kind === 'menu') {
     heading = schools[n][1];
     const record = meal(k, n);
     body =
-      tag(meta(dayName(k), lunchTime(k))) +
+      tag(meta(dayName(k), lunchTime(k))) + lunchOrder(k) +
       D(
         '',
         record?.items.map((t) => D('mealentry', esc(t))).join('') ||
@@ -2644,6 +2721,12 @@ app.addEventListener('click', (e) => {
   const target = e.target.closest('[data-action]');
   if (!target || !data) return;
   const [a, k, n] = target.dataset.action.split(':');
+  if (a === 'lunchOrder') {
+    if (target.getAttribute('aria-pressed') === 'true') return;
+    const lunchOrderEdit = { date: k, order: n === 'regular' ? null : n };
+    return mutate(() => client.request('settings', 'PATCH', { lunchOrderEdit }), target, null,
+      'Lunch order saved for ' + pretty(k));
+  }
   if (a === 'dismissPost') return dismissPosts(k,target);
   if (a === 'profile') return;
   if (a === 'deleteTask') {
