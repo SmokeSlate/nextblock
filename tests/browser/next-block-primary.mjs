@@ -301,6 +301,12 @@ try {
   await p.click('[data-retry]');
   await p.waitForSelector('#course-search');
   assert.equal(await p.inputValue('#manualRows [name=manualName]'),'Study studio');
+  await p.route('**/api/site/v1/settings',route=>route.abort('failed'),{times:1});
+  await p.click('#blockSettings [type=submit]');
+  await p.waitForSelector('#blockSettings .error:not(:empty)');
+  assert.equal(await p.inputValue('#manualRows [name=manualName]'),'Study studio');
+  assert.equal(await p.inputValue('#manualRows [name=manualRoom]'),'A-123');
+  assert.equal(await p.inputValue('#blockSettings [name=room-A]'),'A-7');
   await p.click('#blockSettings [type=submit]');
   await p.getByText('Classes and blocks saved').waitFor();
   await p.fill('#blockSettings [name=room-A]','A-8');

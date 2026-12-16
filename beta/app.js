@@ -385,6 +385,7 @@ function blockSettings() {
       ${small('Add a class without Google Classroom or Canvas. Choose a block to include it on your schedule.')}
       <div id="manualRows">${(data.settings.manualClasses||[]).map(manualRow).join('')}</div>
     </section>
+    <div class="error" role="alert"></div>
     <button class="btn primary" type="submit">Save changes</button>
   </form>`;
 }
@@ -404,6 +405,7 @@ function accountFields() {
     <label>Grade<select class="field" name="grade">${options('grade', [['','Unspecified'], ...['9','10','11','12'].map(g=>[g,'Grade '+g])])}</select></label>
     <label>Lunch period<select class="field" name="lunchVariant">${options('lunchVariant', [['','Use school schedule'],['variant1','Later lunch · Grades 9–10'],['variant2','Earlier lunch · Grades 11–12']])}</select></label>
     ${(!firstParty || !client.csrf) && (data.person.studentVerified || s.discoverable) ? `<label class="flex"><input type="checkbox" name="discoverable" ${s.discoverable?'checked':''}> Visible to verified classmates</label>` : ''}
+    <div class="error" role="alert"></div>
     <button class="btn primary" type="submit">Save account settings</button>
     ${small('Changes sync across your devices. Appearance stays on this device.')}
 
@@ -2568,6 +2570,8 @@ async function mutate(action, button, task, message = 'Task added') {
   if (loading || writePending) return notify('Please wait for the current update to finish.');
   const active = client;
   const owner = button.closest('dialog');
+  const formError = button.closest('#blockSettings, #accountSettings')?.querySelector('.error');
+  if (formError) formError.textContent = '';
   const editor = button.closest('.taskEditor, #estimate, .deletePrompt');
   if (editor) {
     $('dialog .error').textContent = '';
@@ -2593,6 +2597,10 @@ async function mutate(action, button, task, message = 'Task added') {
     }
   } catch (e) {
     if (active !== client) return;
+    if (formError?.isConnected && e.status !== 401) {
+      formError.textContent = e.status === 403 ? e.message : 'Could not save your changes. Check your connection and try saving again.';
+      return;
+    }
     if (owner?.open && owner.contains(button) && e.status !== 401)
       owner.querySelector('.error').textContent = owner.querySelector('.deletePrompt')
         ? 'Could not delete this task. Please try again.'
