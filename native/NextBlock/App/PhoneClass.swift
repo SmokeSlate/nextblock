@@ -15,7 +15,7 @@
     var block: String? { School.validBlock(period?.block ?? course?.block) }
     var title: String {
       if let period { return data.name(period) }
-      return block.flatMap { data.prefs.blockNames?[$0]?.nonempty } ?? course?.name ?? "Class"
+      return course?.name ?? "Class"
     }
     var room: String {
       block.flatMap { data.prefs.rooms?[$0]?.nonempty } ?? course?.room ?? ""
@@ -178,10 +178,12 @@
           ? ["id": c.id, "name": name, "room": room, "block": block]
           : ["id": c.id, "name": c.name, "room": c.room, "block": c.block]
       }
+      let owner = s.sheetID
       Task {
         if await s.saveChanges("settings", "PATCH", ["manualClasses": updated], close: false) {
+          guard owner == s.sheetID else { return }
           dismiss()
-          s.sheet = nil
+          s.closeSheet(owner)
         }
       }
     }
@@ -237,10 +239,12 @@
       guard let initialPrefs else { return }
       let fields = initialPrefs.blockChanges(block, name: name, room: room, from: original, to: courseID)
       guard !fields.isEmpty else { dismiss(); return }
+      let owner = s.sheetID
       Task {
         if await s.saveChanges("settings", "PATCH", fields, close: false) {
+          guard owner == s.sheetID else { return }
           dismiss()
-          s.sheet = nil
+          s.closeSheet(owner)
         }
       }
     }

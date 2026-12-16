@@ -173,6 +173,17 @@ struct SchoolData: Codable {
     let period: Period
     var id: Date { start }
   }
+  func nextClass(at now: Date) -> Meeting? {
+    let today = School.key(now)
+    for day in days where day.date >= today && day.open {
+      for period in day.slots where School.validBlock(period.block) != nil {
+        if let start = School.instant(day.date, period.start), start > now {
+          return Meeting(start: start, period: period)
+        }
+      }
+    }
+    return nil
+  }
   func upcomingMeetings(_ block: String?, at now: Date) -> [Meeting] {
     guard let block = School.validBlock(block) else { return [] }
     let today = School.key(now)

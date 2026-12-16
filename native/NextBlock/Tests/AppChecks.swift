@@ -76,6 +76,11 @@ struct AppChecks {
     precondition(calendar.upcomingMeetings("B", at: friday.addingTimeInterval(-60)).first?.period.id == afternoon.id)
     let monday = School.instant("2026-12-14", "08:00")!
     precondition(calendar.upcomingMeetings("B", at: friday).first?.start == monday)
+    precondition(calendar.nextClass(at: friday)?.start == monday)
+    precondition(calendar.nextClass(at: friday.addingTimeInterval(-3600))?.start == monday)
+    precondition(calendar.nextClass(at: friday.addingTimeInterval(-3660))?.period.id == afternoon.id)
+    calendar.prefs.blockNames = ["B": "Science"]
+    precondition(calendar.course("B")?.name == "Other" && calendar.name(morning) == "Science")
     let preview = WickScheduleResolver.resolve(snapshot: calendar.snapshot("Evergreen"), at: friday)
     precondition(preview.mode == .nextDay && preview.activeSlot?.startDate == monday)
     let cache = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -99,6 +104,14 @@ struct AppChecks {
     let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: url) }
     let store = Store(remember: false)
+    store.sheet = .work(nil)
+    let oldDraft = store.sheetID
+    store.sheet = nil
+    store.sheet = .work(nil)
+    store.closeSheet(oldDraft)
+    precondition(store.sheet != nil && store.sheetID != oldDraft)
+    store.closeSheet(store.sheetID)
+    precondition(store.sheet == nil)
     store.data = Sample.school()
     try Data("previous widget".utf8).write(to: url)
     store.publish { snapshot in

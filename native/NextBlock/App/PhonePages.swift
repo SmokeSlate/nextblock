@@ -152,17 +152,18 @@
           courseTile(course)
         }
       }
-      if let p = data.day(s.date)?.slots.first(where: {
-        (School.instant(School.key(s.date), $0.start) ?? .distantPast) > s.now && $0.block != nil
-      }) {
-        Text("Coming up").font(.nextBlock(.headline)).frame(maxWidth: .infinity, alignment: .leading)
+      if let meeting = data.nextClass(at: s.now) {
+        let p = meeting.period
+        let upcoming = School.key(meeting.start) == School.key(s.now)
+          ? "Coming up" : "Coming up · " + School.format(meeting.start, "EEE, MMM d")
+        Text(upcoming).font(.nextBlock(.headline)).frame(maxWidth: .infinity, alignment: .leading)
         let color = s.look.phoneColor(p, scheme)
         Button {
-          s.sheet = .period(p, s.date)
+          s.sheet = .period(p, meeting.start)
         } label: {
           HStack {
             PhoneBadge(period: p)
-            Text(data.name(p)).font(.nextBlock(.subheadline, weight: .bold))
+            Text(p.block.flatMap { data.course($0)?.name } ?? data.name(p)).font(.nextBlock(.subheadline, weight: .bold))
             Spacer()
             Text(p.hours).font(.nextBlock(.caption))
           }
@@ -195,7 +196,7 @@
             Image(systemName: local ? "link.badge.plus" : classIcon(c.name))
           }
           Spacer(minLength: 0)
-          Text(c.block.flatMap { data.prefs.blockNames?[$0]?.nonempty } ?? c.name)
+          Text(c.name)
             .font(.nextBlock(.headline)).lineLimit(2).minimumScaleFactor(0.8)
           Text(
             local

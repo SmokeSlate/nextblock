@@ -51,7 +51,11 @@ final class Store {
   var date = Date()
   var now = Date()
   var week = false
-  var sheet: Sheet?
+  private(set) var sheetID = UUID()
+  var sheet: Sheet? { didSet { sheetID = UUID() } }
+  func closeSheet(_ owner: UUID) {
+    if sheetID == owner { sheet = nil }
+  }
   var message: String?
   var busy = false
   var saving = false
@@ -321,6 +325,7 @@ final class Store {
       return false
     }
     let id = epoch
+    let owner = sheetID
     saving = true
     defer { if id == epoch { saving = false } }
     do {
@@ -329,7 +334,7 @@ final class Store {
         try await API(token: token).request(path, method, body)
       }
       guard id == epoch else { return false }
-      if close { sheet = nil }
+      if close { closeSheet(owner) }
       await reload()
       return true
     } catch {
