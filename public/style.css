@@ -775,3 +775,8 @@
  .week-overview:not(.all-days) .planner-day-detail{display:block;text-align:center;font:500 11px/1.35 var(--font);color:var(--muted);margin:-2px 0 9px;letter-spacing:0}
 }
 @media print{.content .week-overview{grid-template-columns:repeat(7,minmax(0,1fr));overflow:visible}.planner-layout{display:block}}
+
+.planner-slot.exam-slot{background:var(--green-soft);min-height:80px;justify-content:flex-start;gap:6px}
+.planner-slot.exam-slot.conflict{background:var(--surface2)}
+.exam-row{display:flex;align-items:center;gap:16px;padding:16px;background:var(--surface);border-radius:12px;margin-bottom:6px}
+.exam-row span{min-width:65px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}

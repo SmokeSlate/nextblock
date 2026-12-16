@@ -4381,3 +4381,25 @@ a {
 #app dialog.nativeApproval p {line-height:1.55;margin:16px 0}
 #app .nativeApproval .btn {width:100%}
 #app .nativeApproval .btn.flat {margin-top:8px}
+
+#app .tile.examTile {
+  background: var(--mint);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+#app .tile.examTile.conflict {
+  background: color-mix(in srgb, var(--dim) 10%, var(--card));
+}
+
+#app .kitGrid.examGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#app .examGrid .kit-next .kitText {
+  width: 100%;
+  margin-top: 0;
+}
+@media (max-width: 760px) {
+  #app .examGrid .featured {
+    grid-column: 1 / -1;
+  }
+}

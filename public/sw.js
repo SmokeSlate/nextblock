@@ -1,5 +1,5 @@
 /* Public app shell only. Never intercept or cache authentication or API data. */
-const CACHE=self.accountShell?'nextblock-shell-v5':'nextblock-shell-classic-v71';
+const CACHE=self.accountShell?'nextblock-shell-v6':'nextblock-shell-classic-v72';
 const PRIVATE_CACHE='wickcentral-private-v1';
 const PUSH_STATE_CACHE='wickcentral-push-state-v1';
 const PUSH_MUTED='/__wickcentral_push_muted__';
