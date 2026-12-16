@@ -15,7 +15,11 @@ import {
 
 import { settingsHash, currentSection, settingsMenu, bindMenu, mountSection } from './settings.js';
 
-let panelLifetime, accountChanged = false;
+let panelLifetime, accountChanged = false, savingSettings = false;
+function lockSettings(locked) {
+  savingSettings = locked;
+  app.querySelectorAll('.settingsContent, #blockSettings, #accountSettings').forEach(el => { el.inert = locked; });
+}
 const $ = (q) => document.querySelector(q),
   app = $('#app'),
   loadingScreen = $('.loading');
@@ -664,6 +668,7 @@ async function signOut(message = '') {
 function disconnect(message = '', tokenMode = false) {
   panelLifetime?.abort();
   accountChanged = false;
+  savingSettings = false;
   if (settingsHash() || notificationPage()) history.replaceState({}, '', '/');
   selectedPeriod = null;
   assignmentView = 'upcoming';
@@ -2472,6 +2477,7 @@ function render(keep = false) {
     content +
     '</main><dialog class="panel" aria-label="Details"></dialog>';
   if (firstParty && page === 'settings') bindSettings();
+  if (savingSettings) lockSettings(true);
   dateResize.disconnect();
   const dateTitle = $('.dateHeading')?.parentElement;
   if (dateTitle) {
@@ -2573,7 +2579,7 @@ async function mutate(action, button, task, message = 'Task added') {
   const form = button.closest('#blockSettings, #accountSettings');
   const formError = form?.querySelector('.error');
   if (formError) formError.textContent = '';
-  if (form) form.inert = true;
+  if (form) lockSettings(true);
   const editor = button.closest('.taskEditor, #estimate, .deletePrompt');
   if (editor) {
     $('dialog .error').textContent = '';
@@ -2611,7 +2617,7 @@ async function mutate(action, button, task, message = 'Task added') {
     else problem(e);
   } finally {
     clearTimeout(busy);
-    if (form) form.inert = false;
+    if (form && active === client) lockSettings(false);
     if (editor) editor.inert = false;
     button.removeAttribute('aria-busy');
     if (active === client) writePending = false;
@@ -2840,9 +2846,17 @@ app.addEventListener('submit', (e) => {
   if (e.target.id === 'accountSettings') {
     const form = e.target;
     const fields = new FormData(form);
-    const patch = { displayName: fields.get('displayName').trim(), grade: fields.get('grade'), lunchVariant: fields.get('lunchVariant') };
-    if (!patch.displayName) return notify('Enter a display name.');
-    if (form.elements.discoverable) patch.discoverable = fields.has('discoverable');
+    const patch = {};
+    const name = fields.get('displayName').trim();
+    if (!name) return notify('Enter a display name.');
+    if (name !== form.elements.displayName.defaultValue) patch.displayName = name;
+    for (const key of ['grade','lunchVariant']) {
+      const initial = [...form.elements[key].options].find(option => option.defaultSelected)?.value ?? '';
+      if (fields.get(key) !== initial) patch[key] = fields.get(key);
+    }
+    const discoverable = form.elements.discoverable;
+    if (discoverable && discoverable.checked !== discoverable.defaultChecked) patch.discoverable = discoverable.checked;
+    if (!Object.keys(patch).length) return notify('No changes to save.');
     return mutate(() => client.request('settings', 'PATCH', patch), form.querySelector('button'), null, 'Account settings saved');
   }
   if (e.target.matches('.taskEditor')) {

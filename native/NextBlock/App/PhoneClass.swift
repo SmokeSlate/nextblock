@@ -158,6 +158,7 @@
           }
           if let message = s.message { Text(message).foregroundStyle(.red) }
         }
+        .disabled(s.saving)
         .navigationTitle("Edit class").navigationBarTitleDisplayMode(.inline)
         .onAppear {
           name = course.name
@@ -219,6 +220,7 @@
           }
           if let message = s.message { Text(message).foregroundStyle(.red) }
         }
+        .disabled(s.saving)
         .navigationTitle("Edit block").navigationBarTitleDisplayMode(.inline)
         .toolbar {
           ToolbarItem(placement: .cancellationAction) { Button("Cancel") { finish(nil) } }

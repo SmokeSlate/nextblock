@@ -3,6 +3,8 @@ import SwiftUI
 struct EditAccount: View {
   @Environment(Store.self) private var s
   let data: SchoolData
+  @State private var original: Preferences
+  @State private var originalName: String
   @State private var name: String
   @State private var grade: String
   @State private var lunch: String
@@ -10,6 +12,8 @@ struct EditAccount: View {
 
   init(data: SchoolData) {
     self.data = data
+    _original = State(initialValue: data.prefs)
+    _originalName = State(initialValue: data.person.name ?? "")
     _name = State(initialValue: data.person.name ?? "")
     _grade = State(initialValue: data.prefs.grade ?? "")
     _lunch = State(initialValue: data.prefs.lunchVariant ?? "")
@@ -35,12 +39,15 @@ struct EditAccount: View {
       }
       Section {
         Button(s.saving ? "Saving…" : "Save changes") {
-          var fields: [String: Any] = ["grade": grade, "lunchVariant": lunch]
+          var fields: [String: Any] = [:]
+          if grade != (original.grade ?? "") { fields["grade"] = grade }
+          if lunch != (original.lunchVariant ?? "") { fields["lunchVariant"] = lunch }
           let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-          if trimmed != data.person.name { fields["displayName"] = trimmed }
-          if discoverable != (data.prefs.discoverable ?? false) {
+          if trimmed != originalName { fields["displayName"] = trimmed }
+          if discoverable != (original.discoverable ?? false) {
             fields["discoverable"] = discoverable
           }
+          guard !fields.isEmpty else { s.sheet = nil; return }
           Task { await s.saveChanges("settings", "PATCH", fields) }
         }.disabled(name.nonempty == nil || name.count > 80 || s.saving || s.busy)
         if let message = s.message { Text(message).font(.nextBlock(.footnote)).foregroundStyle(.red) }
@@ -51,6 +58,6 @@ struct EditAccount: View {
         Link("Access tokens and OAuth apps", destination: URL(string: API.origin + "#settings/access")!)
         Button("Connections") { s.sheet = .connections }
       }
-    }.formStyle(.grouped).navigationTitle("Account settings")
+    }.disabled(s.saving).formStyle(.grouped).navigationTitle("Account settings")
   }
 }
