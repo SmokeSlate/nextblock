@@ -2460,6 +2460,8 @@ function bindSettings() {
   });
 }
 function render(keep = false) {
+  // Keep the submitted form mounted until the write succeeds, even on theme changes.
+  if (savingSettings && writePending) return;
   panelLifetime?.abort();
   if (!data) return;
   const scroll = keep ? $('.workarea')?.scrollTop : 0;
@@ -2515,7 +2517,11 @@ function savePrefs() {
     if (input?.type === 'checkbox' && canAnimate()) input.classList.add('switched');
   }
 }
-window.addEventListener('hashchange', () => {
+window.addEventListener('hashchange', (event) => {
+  if (event.newURL !== location.href || savingSettings) return;
+  followHash();
+});
+function followHash() {
   if (!firstParty) return;
   if (!data) {
     if (notificationPage()) page = notificationPage();
@@ -2526,13 +2532,14 @@ window.addEventListener('hashchange', () => {
   else if (settingsHash()) navigate('settings');
   else if (location.hash === '#admin') location.assign('/manage#admin');
   else if (page === 'settings') navigate('day');
-});
+}
 function openSection(id) {
   const hash = '#settings/' + id;
   if (location.hash === hash) return navigate('settings');
   location.hash = hash;
 }
 async function navigate(target, day = date) {
+  if (savingSettings) return notify('Saving your changes…');
   const needsDays = target !== 'settings' && (weekDates(day).some((d) => !data.days.has(d)) || !data.days.has(addDays(day, 2)));
   if (needsDays && writePending) return notify('Saving your changes…');
   if (needsDays) {
@@ -2577,6 +2584,7 @@ async function mutate(action, button, task, message = 'Task added') {
   const active = client;
   const owner = button.closest('dialog');
   const form = button.closest('#blockSettings, #accountSettings');
+  const originalHash = location.hash;
   const formError = form?.querySelector('.error');
   if (formError) formError.textContent = '';
   if (form) lockSettings(true);
@@ -2606,6 +2614,10 @@ async function mutate(action, button, task, message = 'Task added') {
   } catch (e) {
     if (active !== client) return;
     if (formError?.isConnected && e.status !== 401) {
+      if (firstParty) {
+        if (location.hash !== originalHash) history.replaceState(history.state, '', originalHash);
+        $('.settingsSelect select').value = currentSection();
+      }
       formError.textContent = e.status === 409 ? 'This class changed on another device. Copy your edits before refreshing.' :
         e.status === 403 ? e.message : 'Could not save your changes. Check your connection and try saving again.';
       return;
@@ -2617,7 +2629,11 @@ async function mutate(action, button, task, message = 'Task added') {
     else problem(e);
   } finally {
     clearTimeout(busy);
-    if (form && active === client) lockSettings(false);
+    if (form && active === client) {
+      lockSettings(false);
+      // The successful refresh already renders the latest settings section.
+      if (firstParty && !settingsHash() && location.hash !== originalHash) followHash();
+    }
     if (editor) editor.inert = false;
     button.removeAttribute('aria-busy');
     if (active === client) writePending = false;

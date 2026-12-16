@@ -307,6 +307,24 @@ try {
   assert.equal(await p.inputValue('#manualRows [name=manualName]'),'Study studio');
   assert.equal(await p.inputValue('#manualRows [name=manualRoom]'),'A-123');
   assert.equal(await p.inputValue('#blockSettings [name=room-A]'),'A-7');
+  // Changing sections during a rejected save must leave the original draft editable.
+  const conflict=Promise.withResolvers();
+  await p.route('**/api/site/v1/settings',async route=>{
+    await conflict.promise;
+    await route.fulfill({status:409,json:{error:'Class changed'}});
+  },{times:1});
+  const saving=p.waitForRequest(req=>req.method()==='PATCH' && req.url().endsWith('/settings'));
+  await p.click('#blockSettings [type=submit]');
+  await saving;
+  await p.click('.settingsMenu a[href="#settings/profile"]');
+  await p.waitForURL('**/#settings/profile');
+  await p.click('[data-action="go:work"]');
+  conflict.resolve();
+  await p.locator('#blockSettings .error').filter({hasText:'Copy your edits'}).waitFor();
+  assert.equal(new URL(p.url()).hash,'#settings/classes');
+  assert.equal(await p.inputValue('#manualRows [name=manualName]'),'Study studio');
+  assert.equal(await p.inputValue('#blockSettings [name=room-A]'),'A-7');
+  assert.equal(await p.locator('#blockSettings').evaluate(el=>el.inert),false);
   await p.click('#blockSettings [type=submit]');
   await p.getByText('Classes and blocks saved').waitFor();
   let finishRoom;
@@ -317,8 +335,11 @@ try {
   await p.click('#blockSettings [type=submit]');
   const roomPatch=(await roomSave).postDataJSON();
   assert.equal(await p.locator('#blockSettings').evaluate(el=>el.inert),true);
+  await p.evaluate(()=>{location.hash='settings/profile';});
   finishRoom();
   assert.deepEqual(roomPatch,{rooms:{A:'A-8'}});
+  await p.waitForSelector('#accountSettings');
+  await p.click('.settingsMenu a[href="#settings/classes"]');
   await p.waitForFunction(()=>document.querySelector('#blockSettings [name=room-A]')?.defaultValue==='A-8');
   db.prepare("UPDATE users SET settings=json_set(settings,'$.rooms.A','A-9') WHERE id='demo-user'").run();
   await p.locator('[data-rename-course="demo-A"]').fill('Creative writing');
