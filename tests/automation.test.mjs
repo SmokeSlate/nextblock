@@ -47,3 +47,20 @@ test('imports reserve manual blocks and calendar publication only counts visible
  setCourseDisposition(db,ID,'new','visible');
  assert.throws(publish,/multiple courses/);
 });
+
+test('assignment calendar deadlines use the course name independently of the schedule label',t=>{
+ const {db,env}=fixture(t);
+ const settings=JSON.parse(db.prepare('SELECT settings FROM users WHERE id=?').get(ID).settings);
+ settings.blockNames.B='Science';
+ for(const name of ['Chem lab','']){
+  settings.courseNames=name?{'demo-B':name}:{};
+  db.prepare('UPDATE users SET settings=? WHERE id=?').run(JSON.stringify(settings),ID);
+  const event=desiredEvents(db,env,ID,{now:NOW,days:7}).events.find(e=>e.uid==='assignment:demo-B:1');
+  const expected=name||'Honors Chemistry';
+  assert.equal(event.body.description.split('\n')[1],expected);
+  reconcileLocal(db,env,ID,{now:NOW,days:7});
+  const feed=calendarIcs(db,env,ID,'assignment',{now:NOW}).replaceAll('\r\n ','');
+  assert.ok(feed.includes(expected));
+  if(!name)assert.ok(!feed.includes('Chem lab'));
+ }
+});

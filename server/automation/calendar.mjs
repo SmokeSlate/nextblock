@@ -1,5 +1,6 @@
 /** Materialized local calendar with stable logical UIDs and monotonic revisions. */
 import {hash} from '../security.mjs';
+import {applyAssignmentNames} from '../academic-store.mjs';
 import {getConfig,getExceptions,transaction} from '../db.mjs';
 import {HttpError} from '../validation.mjs';
 import {profile} from './store.mjs';
@@ -30,6 +31,7 @@ export function desiredEvents(db,env,userId,{now=Date.now(),days=60}={}){
  }
  if(p.prefs.includeAssignments){
   const rows=db.prepare("SELECT a.*,c.name AS course_name,c.source FROM assignments a JOIN courses c ON c.user_id=a.user_id AND c.id=a.course_id LEFT JOIN course_preferences p ON p.user_id=c.user_id AND p.canonical_id=c.id LEFT JOIN assignment_overrides o ON o.user_id=a.user_id AND o.course_id=a.course_id AND o.assignment_id=a.id WHERE a.user_id=? AND COALESCE(p.disposition,'visible')<>'hidden' AND a.due_at IS NOT NULL AND a.state NOT IN ('TURNED_IN','RETURNED','EXCUSED') AND o.completed_at IS NULL").all(userId);
+  applyAssignmentNames(db,userId,rows);
   for(const a of rows){const due=new Date(a.due_at);if(Number.isNaN(due.getTime()))continue;const date=schoolDate(due);if(date<start||date>end)continue;
    add('assignment:'+a.course_id+':'+a.id,'assignment',date,'Due: '+a.title,due,new Date(due.getTime()+60000),(a.source==='canvas'?'Canvas':'Classroom')+' deadline (not a class meeting).\n'+a.course_name+'\n'+a.url+'\n'+a.description.slice(0,4000));
   }
