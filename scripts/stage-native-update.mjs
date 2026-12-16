@@ -1,4 +1,5 @@
-import {createHash,createPrivateKey,createPublicKey,sign} from 'node:crypto';
+import {createHash,createPrivateKey,createPublicKey} from 'node:crypto';
+import {signedManifests} from './native-manifests.mjs';
 import {createReadStream} from 'node:fs';
 import {copyFile,mkdir,readFile,rename,stat,writeFile} from 'node:fs/promises';
 import path from 'node:path';
@@ -33,9 +34,9 @@ for(const entry of entries){
 }
 if(Object.keys(platforms).length!==entries.length)throw new Error('An installer for each named platform is required');
 const manifest={version,build,notes,platforms};
-const payload=Buffer.from(JSON.stringify(manifest));
-const envelope={payload:payload.toString('base64'),signature:sign('sha256',payload,key).toString('base64')};
-const temporary=path.join(outputDirectory,'stable.json.new');
-await writeFile(temporary,JSON.stringify(envelope,null,2)+'\n');
-await rename(temporary,path.join(outputDirectory,'stable.json'));
+for(const [name,envelope] of signedManifests(manifest,key)){
+ const target=path.join(outputDirectory,name);
+ await writeFile(target+'.new',JSON.stringify(envelope,null,2)+'\n');
+ await rename(target+'.new',target);
+}
 console.log(`Staged ${version} (${build}) with ${entries.length} installer(s) in ${outputDirectory}`);

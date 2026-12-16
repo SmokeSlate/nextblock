@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
-import {randomBytes} from 'node:crypto';
+import {signedManifests} from '../scripts/native-manifests.mjs';
+import {releaseFile} from '../server/native-releases.mjs';
+import {randomBytes,generateKeyPairSync,verify} from 'node:crypto';
 import {mkdir,writeFile,rm} from 'node:fs/promises';
 import {openDatabase} from '../server/db.mjs';
 import {createApp} from '../server/app.mjs';
@@ -25,4 +27,19 @@ test('native release files stream publicly with stable cache rules',async t=>{
  assert.equal(response.status,200);assert.equal(response.headers.get('content-length'),String(bytes.length));
  response=await fetch(`${origin}/native-releases/stable.json.new`);
  assert.equal(response.status,404);
+});
+
+test('both native updater generations get a signed installer on their pinned host',()=>{
+ const {privateKey,publicKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+ const installer={url:'https://nextblock.fyi/native-releases/test.exe',size:11,sha256:'abc'};
+ const feeds=new Map(signedManifests({version:'2.0.2',build:27,platforms:{windows:installer}},privateKey));
+ assert.equal(feeds.size,2);
+ for(const host of ['wc.smke.gg','nextblock.fyi']){
+  const {payload,signature}=feeds.get(releaseFile('stable.json',host));
+  const bytes=Buffer.from(payload,'base64');
+  assert(verify('sha256',bytes,publicKey,Buffer.from(signature,'base64')));
+  assert.deepEqual(JSON.parse(bytes).platforms.windows,{...installer,url:'https://'+host+'/native-releases/test.exe'});
+ }
+ assert.equal(releaseFile('stable.json','wc.smke.gg.example'),'stable.json');
+ assert.equal(releaseFile('test.exe','wc.smke.gg'),'test.exe');
 });

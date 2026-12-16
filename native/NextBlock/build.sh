@@ -40,7 +40,7 @@ for size in [16,32,128,256,512]:
 write('AppIcon.appiconset', icons)
 PY
 "${XCODEGEN:-xcodegen}" generate
-xcodebuild -quiet -scheme "$scheme" -configuration "$config" -sdk "$sdk" -destination "$destination" -derivedDataPath "build/$mode" "${signing[@]}" ARCHS=arm64 "MARKETING_VERSION=${VERSION:-2.0.1}" "CURRENT_PROJECT_VERSION=${BUILD:-26}" build
+xcodebuild -quiet -scheme "$scheme" -configuration "$config" -sdk "$sdk" -destination "$destination" -derivedDataPath "build/$mode" "${signing[@]}" ARCHS=arm64 "MARKETING_VERSION=${VERSION:-2.0.2}" "CURRENT_PROJECT_VERSION=${BUILD:-27}" build
 dir="$PWD/build/$mode/Build/Products/$config"
 if [[ "$mode" != mac ]]; then dir="$dir-$sdk"; fi
 app="$dir/Next Block.app"
@@ -49,7 +49,9 @@ if [[ "$mode" == mac ]]; then
   identity="${MAC_SIGN_IDENTITY:--}"
   entitlements=NextBlock.entitlements
   extension="$app/Contents/PlugIns/NextBlockWidgets.appex"
+  signArgs=(--force --sign "$identity")
   if [[ "$identity" != "-" ]]; then
+    signArgs+=(--options runtime --timestamp)
     group="${MAC_TEAM_ID:?Set MAC_TEAM_ID to the signing team}.gg.smke.wickcentral.beta"
     entitlements="build/mac/shared.entitlements"
     sed "s/group.gg.smke.wickcentral.beta/$group/" NextBlock.entitlements > "$entitlements"
@@ -57,8 +59,8 @@ if [[ "$mode" == mac ]]; then
       plutil -replace NextBlockGroup -string "$group" "$bundle/Contents/Info.plist"
     done
   fi
-  codesign --force --sign "$identity" --entitlements "$entitlements" "$extension"
-  codesign --force --sign "$identity" --entitlements "$entitlements" "$app"
+  codesign "${signArgs[@]}" --entitlements "$entitlements" "$extension"
+  codesign "${signArgs[@]}" --entitlements "$entitlements" "$app"
   codesign --verify --deep --strict "$app"
 fi
 test -d "$app/PlugIns/NextBlockWidgets.appex" || test -d "$app/Contents/PlugIns/NextBlockWidgets.appex"

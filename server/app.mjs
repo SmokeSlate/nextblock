@@ -36,6 +36,7 @@ import {pwaState,pwaManifest,pwaIcon,savePwaCustomization,removePwaIcon} from '.
 import {createAnalytics} from './analytics.mjs';
 import {deleteTask,listTasks,saveTask} from './tasks.mjs';
 import {nextBlockSite} from './next-block.mjs';
+import {releaseFile} from './native-releases.mjs';
 import {isGuide,serveGuide} from '../beta/guides.mjs';
 const publicDir=fileURLToPath(new URL('../public/',import.meta.url));
 const MIME={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.woff2':'font/woff2','.svg':'image/svg+xml','.png':'image/png','.webmanifest':'application/manifest+json','.json':'application/json'};
@@ -389,7 +390,7 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
   if(pathname.startsWith('/native-releases/')){
    const name=pathname.slice('/native-releases/'.length);
    if(name!=='stable.json'&&!/^wickcentral-(windows|macos|android)-\d+\.\d+\.\d+-\d+-[a-f0-9]{12}\.(exe|pkg|apk)$/.test(name))throw new HttpError(404,'Not found');
-   const target=path.join(publicDir,'native-releases',name),info=await stat(target).catch(()=>null);
+   const target=path.join(publicDir,'native-releases',releaseFile(name,req.headers.host)),info=await stat(target).catch(()=>null);
    if(!info?.isFile())throw new HttpError(404,'Not found');
    res.setHeader('Content-Type',name.endsWith('.json')?'application/json; charset=utf-8':'application/octet-stream');
    res.setHeader('Cache-Control',name==='stable.json'?'no-store':'public, max-age=31536000, immutable');
