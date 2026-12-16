@@ -230,6 +230,11 @@ if (surrogateLunch.Summary != "🍲 Soup, 🥪 Sandwich, … +2 more" || surroga
     throw new Exception($"Lone surrogate lunch payload failed to sanitize: {surrogateLunch.Summary}");
 if (WickCentralApi.SanitizeJsonSurrogates("""{"text":"\\ud83e"}""") != """{"text":"\\ud83e"}""")
     throw new Exception("Escaped backslash before surrogate text was corrupted");
+if (await updates.Check("windows", "1.0.1.1", 1) is null)
+    throw new Exception("A newer build of the same Windows display version was skipped.");
+if (await updates.Check("windows", "1.0.1", 2) is not null)
+    throw new Exception("The installed Windows release was offered again.");
+
 static HttpResponseMessage Response(string json) => new(HttpStatusCode.OK)
 {
     Content = new StringContent(json, Encoding.UTF8, "application/json")
@@ -433,4 +438,10 @@ sealed class DelayedHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> 
 sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(respond(request));
+}
+
+sealed class AsyncStubHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+        respond(request, cancellationToken);
 }

@@ -2,6 +2,7 @@ using WickCentral.Core;
 
 #if WINDOWS
 using System.Diagnostics;
+using System.Reflection;
 #endif
 #if ANDROID
 using Android.Content;
@@ -18,7 +19,17 @@ public sealed class NativeUpdater(HttpClient http)
     private static readonly Uri Feed = new("https://nextblock.fyi/native-releases/stable.json");
     private readonly UpdateClient client = new(http, Feed);
 
-    public string CurrentVersion => $"{AppInfo.Current.VersionString} ({AppInfo.Current.BuildString})";
+#if WINDOWS
+    private static string DisplayVersion { get; } = ReleaseMetadata("WickCentral.DisplayVersion");
+    private static string Build { get; } = ReleaseMetadata("WickCentral.Build");
+    private static string ReleaseMetadata(string key) => typeof(NativeUpdater).Assembly
+        .GetCustomAttributes<AssemblyMetadataAttribute>().Single(attribute => attribute.Key == key).Value
+        ?? throw new InvalidOperationException($"Missing release metadata: {key}");
+#else
+    private static string DisplayVersion => AppInfo.Current.VersionString;
+    private static string Build => AppInfo.Current.BuildString;
+#endif
+    public string CurrentVersion => $"{DisplayVersion} ({Build})";
 
     public async Task<UpdateRelease?> Check(CancellationToken cancellation = default)
     {
@@ -30,8 +41,8 @@ public sealed class NativeUpdater(HttpClient http)
 #elif ANDROID
         const string platform = "android";
 #endif
-        _ = int.TryParse(AppInfo.Current.BuildString, out var build);
-        return await client.Check(platform, AppInfo.Current.VersionString, build, cancellation);
+        _ = int.TryParse(Build, out var build);
+        return await client.Check(platform, DisplayVersion, build, cancellation);
 #else
         return null;
 #endif

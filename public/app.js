@@ -135,7 +135,7 @@ async function pwaIconDataUrl(file,size){
 function deviceOfflineConsent(){try{return localStorage.getItem('wickcentral-offline-consent')==='1';}catch{return false;}}
 async function serviceWorkerSnapshot(type,snapshot){
  const worker=serviceWorkerRegistration?.active||navigator.serviceWorker?.controller||(await navigator.serviceWorker?.ready)?.active;if(!worker)throw new Error('The service worker is unavailable.');
- return new Promise((resolve,reject)=>{const channel=new MessageChannel(),timer=setTimeout(()=>reject(new Error('The service worker did not respond.')),1500);channel.port1.onmessage=event=>{clearTimeout(timer);event.data?.ok?resolve(event.data.snapshot):reject(new Error(event.data?.error||'Offline storage failed.'));};worker.postMessage({type,snapshot},[channel.port2]);});
+ return new Promise((resolve,reject)=>{const channel=new MessageChannel(),timer=setTimeout(()=>reject(new Error('The service worker did not respond.')),1500);channel.port1.onmessage=event=>{clearTimeout(timer);event.data?.ok?resolve(event.data.muted??event.data.snapshot):reject(new Error(event.data?.error||'Offline storage failed.'));};worker.postMessage({type,snapshot},[channel.port2]);});
 }
 async function clearOffline(){try{localStorage.removeItem('wickcentral-offline');localStorage.removeItem('wickcentral-offline-consent');}catch{}try{await serviceWorkerSnapshot('CLEAR_OFFLINE_SNAPSHOT');}catch{}}
 async function persistSnapshot(){
@@ -148,10 +148,16 @@ async function persistSnapshot(){
 async function readSnapshot(){
  try{if(!deviceOfflineConsent())return false;const snapshot=await serviceWorkerSnapshot('READ_OFFLINE_SNAPSHOT'),restored=restoreOfflineSnapshot(snapshot);if(!restored){await serviceWorkerSnapshot('CLEAR_OFFLINE_SNAPSHOT');return false;}data=restored;offline=true;timeOffset=data.demo&&data.serverNow?Date.parse(data.serverNow)-Date.now():0;selected=today();return true;}catch{return false;}
 }
+async function devicePushSubscription(){
+ const registration=serviceWorkerRegistration??await navigator.serviceWorker?.getRegistration();
+ return await registration?.pushManager?.getSubscription()??null;
+}
 async function honorPendingLogout(){
- let pending=false;try{pending=localStorage.getItem('wickcentral-pending-logout')==='1';}catch{}
+ let pending;try{pending=localStorage.getItem('wickcentral-pending-logout');}catch{}
  if(!pending)return false;
- try{const b=await api('/api/bootstrap');data={csrf:b.csrf};await siteLogout(data.csrf);}catch(e){if(e.status!==401)throw e;}
+ let endpoint;
+ try{endpoint=JSON.parse(pending)?.endpoint;}catch{}
+ try{const b=await api('/api/bootstrap');data={csrf:b.csrf};await siteLogout(data.csrf,endpoint);}catch(e){if(e.status!==401)throw e;}
  try{localStorage.removeItem('wickcentral-pending-logout');}catch{}await clearOffline();
  data=null;offline=false;renderLogin();return true;
 }
@@ -163,8 +169,10 @@ async function loadNotificationState(session){
  if(data!==session||offline)return;
  const device=subscription&&state?.available ? await api('/api/notifications/device',{method:'POST',body:{endpoint:subscription.endpoint}}).catch(()=>null) : null;
  if(data!==session||offline)return;
+ const enabled=!!device?.enabled&&!await serviceWorkerSnapshot('PUSH_IS_MUTED').catch(()=>false);
+ if(data!==session||offline)return;
  notificationState=state;
- notificationDeviceEnabled=!!device?.enabled;
+ notificationDeviceEnabled=enabled;
  const card=root.querySelector('.notification-card');
  if(card&&!card.contains(document.activeElement))card.outerHTML=notificationSettingsCard();
 }
@@ -686,7 +694,7 @@ async function enableNotifications(){
  const permission=await Notification.requestPermission();if(permission!=='granted')throw new Error(permission==='denied'?'Notifications are blocked in this browser.':'Notification permission was not granted.');
  const registration=await navigator.serviceWorker.ready;let subscription=await registration.pushManager.getSubscription(),created=false;
  if(!subscription){subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:applicationServerKey(notificationState.publicKey)});created=true;}
- try{const result=await api('/api/notifications/subscriptions',{method:'POST',body:subscription.toJSON()});notificationDeviceEnabled=true;notificationState.deviceCount=result.deviceCount;render();toast('Notifications are on for this device.');}
+ try{const result=await api('/api/notifications/subscriptions',{method:'POST',body:subscription.toJSON()});await serviceWorkerSnapshot('UNMUTE_PUSH').catch(()=>{});notificationDeviceEnabled=true;notificationState.deviceCount=result.deviceCount;render();toast('Notifications are on for this device.');}
  catch(error){if(created)await subscription.unsubscribe().catch(()=>{});throw error;}
 }
 async function disableNotifications({quiet=false}={}){
@@ -1137,7 +1145,11 @@ ui.addEventListener('click',async event=>{
   }
   if(action==='export-calendar'){const start=today();await download(`/api/export.ics?start=${start}&end=${addDays(start,90)}`,'nextblock-schedule.ics');toast('The next 90 days were downloaded.');return;}
   if(action==='export-data'){await download('/api/account/export','nextblock-personal-data.json');return;}
-  if(action==='logout'){if(!offline){await siteLogout(data.csrf);}else try{localStorage.setItem('wickcentral-pending-logout','1');}catch{toast('Go online to finish signing out of this browser.');return;}await clearOffline();data=null;notificationState=null;notificationDeviceEnabled=false;offline=false;timeOffset=0;void updateAppBadge();applyTheme();closeModal();if(management)return await management.signedOut();renderLogin();return;}
+  if(action==='logout'){if(!offline){await siteLogout(data.csrf);}else try{
+   const sub=await devicePushSubscription().catch(()=>null);
+   await serviceWorkerSnapshot('MUTE_PUSH');
+   localStorage.setItem('wickcentral-pending-logout',JSON.stringify({endpoint:sub?.endpoint||null}));
+  }catch{toast('Go online to finish signing out of this browser.');return;}await clearOffline();data=null;notificationState=null;notificationDeviceEnabled=false;offline=false;timeOffset=0;void updateAppBadge();applyTheme();closeModal();if(management)return await management.signedOut();renderLogin();return;}
   if(action==='reset'){confirmDialog('Reset your preferences?','This resets your app name and icon, block labels, mappings, lunch choice, offline saving, and classmate discovery. It does not delete imported courses or personal tasks.','confirm-reset');return;}
    if(action==='confirm-reset'){await api('/api/settings/reset',{method:'POST',body:{}});await clearOffline();closeModal();await refresh();toast('Preferences reset');return;}
   if(action==='disconnect'){confirmDialog('Disconnect Apps Script?','This removes imported courses and assignments, disables automation, and stops accepting bridge updates. Remove the trigger in Apps Script to stop outgoing requests too.','confirm-disconnect');return;}

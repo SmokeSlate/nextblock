@@ -494,6 +494,18 @@ async function schoolLogin() {
 }
 async function restoreSchool() {
   const session = await siteSession();
+  // An offline sign-out can originate in the cached account shell.
+  let deferred;
+  try { deferred = localStorage.getItem('wickcentral-pending-logout'); } catch {}
+  if (deferred) {
+    let endpoint;
+    try { endpoint = JSON.parse(deferred)?.endpoint; } catch {}
+    if (session) await siteLogout(session.csrf, endpoint);
+    await forgetToken().catch(() => {});
+    localStorage.removeItem('wickcentral-pending-logout');
+    loginChanged();
+    return login();
+  }
   if (settingsHash()) page = 'settings';
   else if (notificationPage()) page = notificationPage();
   if (session) {
