@@ -1432,7 +1432,7 @@ public sealed class SplashPage : ContentPage
 
 public sealed class ConnectPage : ContentPage
 {
-    public ConnectPage(WickCentralApi api, NativeOAuth oauth, CredentialStore secrets, Action connected)
+    public ConnectPage(NativeSignIn attempts, NativeOAuth oauth, Action connected)
     {
         Title = "Sign in";
         NavigationPage.SetHasNavigationBar(this, false);
@@ -1442,39 +1442,46 @@ public sealed class ConnectPage : ContentPage
         token.ClearButtonVisibility = ClearButtonVisibility.WhileEditing;
         var status = Ui.Detail("Checking sign-in options…");
         var signInChoices = new VerticalStackLayout { Spacing = 8 };
-        CancellationTokenSource? signInCancellation = null;
+        var connect = Ui.Action("Connect");
+        var showToken = Ui.QuietAction("Use a personal API token");
+        Disappearing += (_, _) => attempts.Cancel();
+        async Task Submit(Button source, Func<Task<bool>> begin)
+        {
+            if (attempts.Busy) return;
+            var label = source.Text;
+            var school = source != connect;
+            connect.IsEnabled = token.IsEnabled = showToken.IsEnabled = false;
+            foreach (var choice in signInChoices.Children.OfType<Button>()) choice.IsEnabled = choice == source;
+            if (school) source.Text = "Cancel sign-in";
+            status.Text = school ? "Opening Next Block..." : "Connecting...";
+            try
+            {
+                if (await begin())
+                {
+                    token.Text = "";
+                    connected();
+                }
+                else status.Text = "Sign in was cancelled.";
+            }
+            catch (OperationCanceledException) { status.Text = "Sign in timed out. Try again."; }
+            catch (Exception error) { status.Text = error.Message; }
+            finally
+            {
+                source.Text = label;
+                connect.IsEnabled = token.IsEnabled = showToken.IsEnabled = true;
+                foreach (var choice in signInChoices.Children.OfType<Button>()) choice.IsEnabled = true;
+            }
+        }
         void AddSignInChoice(string provider, string label)
         {
             var signIn = Ui.Action(label);
+            signIn.IsEnabled = !attempts.Busy;
             signInChoices.Children.Add(signIn);
             signIn.Clicked += async (_, _) =>
             {
-                if (signInCancellation is not null) { signInCancellation.Cancel(); return; }
-                using var attempt = new CancellationTokenSource();
-                signInCancellation = attempt;
-                try
-                {
-                    foreach (var choice in signInChoices.Children.OfType<Button>()) choice.IsEnabled = choice == signIn;
-                    signIn.Text = "Cancel sign-in";
-                    status.Text = "Opening Next Block...";
-                    var tokens = await oauth.SignIn(provider, message => status.Text = message, attempt.Token);
-                    api.SetOAuthTokens(tokens);
-                    await api.Profile(attempt.Token);
-                    if (api.OnTokensChanged is not null) await api.OnTokensChanged(tokens);
-                    connected();
-                }
-                catch (OperationCanceledException)
-                {
-                    api.ClearTokens();
-                    status.Text = attempt.IsCancellationRequested ? "Sign in was cancelled." : "Sign in timed out. Try again.";
-                }
-                catch (Exception error) { api.ClearTokens(); status.Text = error.Message; }
-                finally
-                {
-                    signInCancellation = null;
-                    signIn.Text = label;
-                    foreach (var choice in signInChoices.Children.OfType<Button>()) choice.IsEnabled = true;
-                }
+                if (attempts.Busy) { attempts.Cancel(); return; }
+                await Submit(signIn, () => attempts.WithSchool(ct =>
+                    oauth.SignIn(provider, message => status.Text = message, ct)));
             };
         }
         Loaded += async (_, _) =>
@@ -1494,34 +1501,19 @@ public sealed class ConnectPage : ContentPage
             }
             finally
             {
-                if (signInCancellation is null) status.Text = "";
+                if (!attempts.Busy) status.Text = "";
             }
         };
-        var connect = Ui.Action("Connect", async (_, _) =>
+        connect.Clicked += async (_, _) =>
         {
             var value = token.Text?.Trim() ?? "";
             if (!value.StartsWith("wc_pat_", StringComparison.Ordinal)) { status.Text = "Paste a Next Block API token."; return; }
-            try
-            {
-                status.Text = "Connecting...";
-                api.ClearTokens();
-                api.Token = value;
-                await api.Profile();
-                await secrets.SetAsync("wickcentral.apiToken", value);
-                token.Text = "";
-                connected();
-            }
-            catch (Exception error)
-            {
-                api.ClearTokens();
-                status.Text = error.Message;
-            }
-        });
+            await Submit(connect, () => attempts.WithToken(value));
+        };
         var web = Ui.QuietAction("Open Next Block Settings");
         web.Clicked += async (_, _) => await Browser.Default.OpenAsync(new Uri(WickCentralApi.ProductionOrigin, "#settings"), BrowserLaunchMode.External);
         var tokenPanel = Ui.Card(Ui.Label("Personal API token"), Ui.Detail("Use the API token from your Next Block settings."), token, connect);
         tokenPanel.IsVisible = false;
-        var showToken = Ui.QuietAction("Use a personal API token");
         showToken.Clicked += (_, _) =>
         {
             tokenPanel.IsVisible = !tokenPanel.IsVisible;
@@ -1951,6 +1943,7 @@ public abstract class DataPage : ContentPage
         loading = true;
         if (showLoading) SetStatus("Loading...");
         try { await Render(); SetStatus(""); }
+        catch (CacheInvalidatedException) { SetStatus(""); }
         catch (WickCentralApiException error) when (error.StatusCode == 401)
         { SetStatus("Your API token expired or was revoked. Reconnect in Settings."); }
         catch (Exception error) { SetStatus(error.Message); }

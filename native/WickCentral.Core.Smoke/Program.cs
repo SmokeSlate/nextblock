@@ -67,6 +67,10 @@ if (!requestBodies.Last().Contains("\"block\":\"B\"")) throw new Exception("Cour
 var task = (await api.Tasks()).Single();
 if ((await api.SetTaskDone(task.Id, true)).Done != true) throw new Exception("Task mutation mapping failed");
 if (task.EstimateMinutes != 25 || task.DueTime != "15:45") throw new Exception("Task details were lost");
+await api.SaveTaskDetails(task, task.Title, new DateOnly(2026,11,9), new TimeOnly(9,30), 25, task.Done);
+if (requestBodies.Last() != """{"due_time":"09:30"}""") throw new Exception("A time edit overwrote the day");
+await api.SaveTaskDetails(task, task.Title, new DateOnly(2026,11,10), new TimeOnly(15,45), 25, task.Done);
+if (requestBodies.Last() != """{"due_date":"2026-11-10"}""") throw new Exception("A day edit overwrote the time");
 await api.SaveTaskDetails(task, "Study", new DateOnly(2026,11,9), new TimeOnly(15,45), 25, false);
 if (requestBodies.Last() != """{"title":"Study"}""") throw new Exception("Rename should not overwrite time or estimate");
 await api.SaveTaskDetails(task, task.Title, null, null, null, task.Done);
@@ -231,6 +235,45 @@ static HttpResponseMessage Response(string json) => new(HttpStatusCode.OK)
     Content = new StringContent(json, Encoding.UTF8, "application/json")
 };
 
+foreach (var approve in new[] { false, true })
+{
+    var store = new TestSecrets();
+    var client = new WickCentralApi(new HttpClient(new StubHandler(_ => Response("""{"data":{"id":"new"}}"""))));
+    var signIn = new NativeSignIn(client, new CredentialStore(store));
+    var approval = new TaskCompletionSource<OAuthTokens>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var saves = 0;
+    client.OnTokensChanged = _ => { saves++; return Task.CompletedTask; };
+    var pending = signIn.WithSchool(_ => approval.Task);
+    if (await signIn.WithToken("blocked") || client.Token != null) throw new Exception("Two sign-ins overlapped");
+    signIn.Cancel();
+    // Simulate an external session replacement, even if the provider ignores cancellation.
+    client.Token = "replacement";
+    if (approve) approval.SetResult(new OAuthTokens("old", "refresh", 900, "Bearer"));
+    else approval.SetException(new TimeoutException());
+    if (await pending || signIn.Busy || client.Token != "replacement" || saves != 0)
+        throw new Exception("A stale school attempt replaced or cleared a newer login");
+    client.ClearTokens();
+    if (!await signIn.WithToken("personal") || await store.GetAsync("wickcentral.apiToken") != "personal")
+        throw new Exception("Could not connect with a token after cancellation");
+    client.ClearTokens();
+    if (!await signIn.WithSchool(_ => Task.FromResult(new OAuthTokens("school", "refresh", 900, "Bearer")))
+        || client.Token != "school" || saves != 1) throw new Exception("School sign-in did not commit exactly once");
+}
+
+{
+    var store = new TestSecrets();
+    var client = new WickCentralApi(new HttpClient(new StubHandler(_ => Response("""{"data":{"id":"test"}}"""))));
+    var signIn = new NativeSignIn(client, new CredentialStore(store));
+    client.OnTokensChanged = async tokens =>
+    {
+        await store.SetAsync("wickcentral.oauthRefresh", tokens.RefreshToken);
+        signIn.Cancel();
+    };
+    var saved = await signIn.WithSchool(_ => Task.FromResult(new OAuthTokens("school", "refresh", 900, "Bearer")));
+    if (saved || client.Token != null || await store.GetAsync("wickcentral.oauthRefresh") != null)
+        throw new Exception("Leaving Connect during a credential write preserved an abandoned sign-in");
+}
+
 foreach (var pauseAt in new[] { 0, 1 })
 {
     var paused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -255,6 +298,47 @@ foreach (var pauseAt in new[] { 0, 1 })
     catch (OperationCanceledException) { }
     if (reads != pauseAt + 1 || client.TryCachedTasks(out _, out _))
         throw new Exception("A stale load fetched another page or committed data");
+}
+
+foreach (var key in new[] { "tasks", "assignments_all", "assignments_upcoming" })
+{
+    var folder = Directory.CreateTempSubdirectory("nb-revision-");
+    try
+    {
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var estimate = 10;
+        var client = new WickCentralApi(new HttpClient(new DelayedHandler(async req =>
+        {
+            if (req.Method == HttpMethod.Patch)
+            {
+                estimate = 42;
+                return Response("""{"data":{}}""");
+            }
+            var snapshot = estimate;
+            if (snapshot == 10) { held.SetResult(); await release.Task; }
+            return Response(JsonSerializer.Serialize(new {
+                data = new[] { new { id = "t", course_id = "c", title = "Study", estimate_minutes = snapshot } }
+            }));
+        })), write => write()) { Token = "test", CacheDirectory = folder.FullName };
+        var status = key.Split('_').Last();
+        async Task<int?> Load() => key == "tasks" ? (await client.Tasks()).Single().EstimateMinutes
+            : (await client.Assignments(status)).Single().EstimateMinutes;
+        var stale = Load();
+        await held.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        if (key == "tasks") await client.SaveTaskDetails(task, task.Title, null, null, 42, task.Done);
+        else await client.SetAssignmentEstimate(assignment, 42);
+        if (await Load() != 42) throw new Exception("Post-edit read failed");
+        release.SetResult();
+        try { await stale; throw new Exception("A delayed read returned old work"); }
+        catch (CacheInvalidatedException) { }
+        var fresh = key == "tasks"
+            ? client.TryCachedTasks(out var tasks, out _) && tasks.Single().EstimateMinutes == 42
+            : client.TryCachedAssignments(status, out var items, out _) && items.Single().EstimateMinutes == 42;
+        var disk = File.ReadAllText(Path.Combine(folder.FullName, $"wc_v1_{key}.json"));
+        if (!fresh || !disk.Contains("\"estimate_minutes\":42")) throw new Exception($"Old {key} replaced the latest estimate");
+    }
+    finally { folder.Delete(true); }
 }
 
 var writes = new Queue<Action>();
@@ -311,6 +395,14 @@ foreach (var state in new[] { "visible", "hidden", "visible", "removed" })
     }
 }
 Console.WriteLine("Native API client protocol checks passed.");
+
+sealed class TestSecrets : ISecretStore
+{
+    private readonly Dictionary<string,string> values = new();
+    public Task<string?> GetAsync(string key) => Task.FromResult(values.GetValueOrDefault(key));
+    public Task SetAsync(string key, string value) { values[key] = value; return Task.CompletedTask; }
+    public void Remove(string key) => values.Remove(key);
+}
 
 sealed class DelayedHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> respond) : HttpMessageHandler
 {

@@ -6,6 +6,7 @@ public sealed class App : Application
 {
     private readonly WickCentralApi api;
     private readonly NativeOAuth oauth;
+    private readonly NativeSignIn signIn;
     private readonly NativeNotifications notifications;
     private readonly NativeUpdater updater;
     private readonly CredentialStore secrets;
@@ -18,6 +19,7 @@ public sealed class App : Application
     {
         this.api = api;
         this.oauth = oauth;
+        signIn = new NativeSignIn(api, secrets);
         this.notifications = notifications;
         this.updater = updater;
         this.secrets = secrets;
@@ -32,7 +34,7 @@ public sealed class App : Application
         Page initial = connected
             ? new HomeShell(api, notifications, updater, secrets, SignOut)
             : sessionResolved
-                ? new NavigationPage(new ConnectPage(api, oauth, secrets, ShowHome))
+                ? new NavigationPage(new ConnectPage(signIn, oauth, ShowHome))
                 : new SplashPage();
         window = new Window(initial);
         window.Resumed += (_, _) =>
@@ -107,7 +109,7 @@ public sealed class App : Application
         connected = false;
         sessionResolved = true;
         if (window is not null && window.Page is not NavigationPage)
-            window.Page = new NavigationPage(new ConnectPage(api, oauth, secrets, ShowHome));
+            window.Page = new NavigationPage(new ConnectPage(signIn, oauth, ShowHome));
     }
 
     private async Task SaveOAuthTokens(OAuthTokens tokens)
@@ -157,7 +159,7 @@ public sealed class App : Application
             ClearOAuthStorage();
         }
         finally { credentialWrites.Release(); }
-        if (window is not null) window.Page = new NavigationPage(new ConnectPage(api, oauth, secrets, ShowHome));
+        if (window is not null) window.Page = new NavigationPage(new ConnectPage(signIn, oauth, ShowHome));
         if (refresh is not null) _ = Revoke(refresh);
     }
 
