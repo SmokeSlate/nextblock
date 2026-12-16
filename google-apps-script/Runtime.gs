@@ -1,4 +1,4 @@
-/* WICKCENTRAL_RUNTIME:2.0.2 */
+/* WICKCENTRAL_RUNTIME:2.0.3 */
 /** Hosted Next Block runtime. Loaded only after the bootstrap verifies its HMAC signature. */
 // The bootstrap verifies this file with the project's shared HMAC key before running it.
 // Existing installations cache both URLs in Script Properties. Move them together
@@ -50,7 +50,7 @@ function classroomSnapshot_() {
   var courses = paged_(function(token) {
     return Classroom.Courses.list({studentId: 'me', courseStates: ['ACTIVE'], pageSize: 100, pageToken: token || undefined});
   }, 'courses');
-  var cleanCourses = [], assignments = [], warnings = [], streams = [];
+  var cleanCourses = [], assignments = [], warnings = [], streams = [], failedCourseIds = [];
   var unavailable = {};
   courses.forEach(function(course) {
     cleanCourses.push({id: String(course.id), name: course.name || 'Untitled course', section: course.section || '', room: course.room || '', url: safeClassroomUrl_(course.alternateLink)});
@@ -71,6 +71,7 @@ function classroomSnapshot_() {
         assignments.push({courseId: String(course.id), id: String(item.id), title: item.title || 'Untitled assignment', description: item.description || '', dueAt: classroomDueAt_(item), url: safeClassroomUrl_(item.alternateLink), state: submission.state || 'NEW', late: submission.late === true});
       });
     } catch (error) {
+      failedCourseIds.push(String(course.id));
       warnings.push(String(course.name || 'Course').slice(0, 100) + ': assignments could not be read during this cycle.');
     }
     // Older deployments have only the coursework scope. Never fail the existing
@@ -88,7 +89,7 @@ function classroomSnapshot_() {
       }
     });
   });
-  var snapshot = {courses: cleanCourses, assignments: assignments, warnings: warnings};
+  var snapshot = {courses: cleanCourses, assignments: assignments, warnings: warnings, failedCourseIds: failedCourseIds};
   // Leave room for the signed envelope and calendar result within the bridge's 4 MiB cap.
   var size = encodeURIComponent(JSON.stringify(snapshot)).replace(/%../g, 'x').length;
   snapshot.streams = [];

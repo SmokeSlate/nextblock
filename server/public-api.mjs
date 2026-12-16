@@ -1,11 +1,11 @@
 import {randomUUID} from 'node:crypto';
 import {randomToken,hash,readJson} from './security.mjs';
 import {HttpError,text,date,object,settings as validateSettings} from './validation.mjs';
-import {publicUser,getConfig,getExceptions,classmates} from './db.mjs';
+import {transaction,publicUser,getConfig,getExceptions,classmates} from './db.mjs';
 import {daySchedule,addDays,schoolDate,zonedInstant,BLOCKS} from '../public/core/schedule.js';
 import {schedulePresentation} from '../public/core/schedule-presentation.js';
 import {scheduleIcal} from './ical.mjs';
-import {assignmentPage,assignmentViews,courseViews,mergeCourseNames,setAssignmentCompletion,setCourseDisposition} from './academic-store.mjs';
+import {assignmentPage,assignmentViews,courseViews,mergeCourseNames,setAssignmentCompletion,applyCourseDisposition} from './academic-store.mjs';
 import {lunchView} from './lunch-ai.mjs';
 import {setAssignmentEstimate} from './estimates.mjs';
 import {deleteTask,listTasks,readTask,saveTask} from './tasks.mjs';
@@ -51,6 +51,11 @@ export function authenticateApiToken(db,authorization,{now=Date.now()}={}){
 }
 
 function settingsFor(db,userId){const row=db.prepare('SELECT settings FROM users WHERE id=?').get(userId);if(!row)throw new HttpError(404,'Account not found');return JSON.parse(row.settings);}
+const courseFields=['courseNames','courseBlocks','hiddenCourses','manualClasses'];
+function visibleSettings(settings,scope){
+ if(permits(scope,'courses:read'))return settings;
+ return Object.fromEntries(Object.entries(settings).filter(([key])=>!courseFields.includes(key)));
+}
 function saveSettings(db,env,user,body){
  const patch=validateSettings(body),before=settingsFor(db,user.id),profile=publicUser(user,env);
  mergeCourseNames(db,user.id,before,patch);
@@ -84,8 +89,12 @@ export async function apiV1Route({db,env,req,res,url,json,user,scope}){
  if(path==='/api/v1/stream'&&method==='PATCH')return json(res,dismissStream(db,userId,object(await readJson(req)).ids));
  if(path==='/api/v1'&&method==='GET')return json(res,{version:'v1',resources:['me','schedule','courses','assignments','tasks','lunch','stream','announcements','notifications','settings','clubs','calendar.ics'],openapi:env.origin+'/api/v1/openapi.json'});
  if(path==='/api/v1/me'&&method==='GET')return json(res,{data:publicUser(user,env)});
- if(path==='/api/v1/settings'&&method==='GET')return json(res,{data:{...settingsFor(db,userId),displayName:user.name}});
- if(path==='/api/v1/settings'&&method==='PATCH')return json(res,{data:saveSettings(db,env,user,object(await readJson(req)))});
+ if(path==='/api/v1/settings'&&method==='GET')return json(res,{data:visibleSettings({...settingsFor(db,userId),displayName:user.name},scope)});
+ if(path==='/api/v1/settings'&&method==='PATCH'){
+  const body=object(await readJson(req));
+  if(courseFields.some(key=>Object.hasOwn(body,key))&&!permits(scope,'courses:write'))throw new HttpError(403,'Changing class settings requires courses:write');
+  return json(res,{data:visibleSettings(saveSettings(db,env,user,body),scope)});
+ }
  if(path==='/api/v1/schedule'&&method==='GET'){const start=date(url.searchParams.get('start')||schoolDate()),days=listNumber(url.searchParams.get('days'),{fallback:7,min:1,max:90}),config=getConfig(db),exceptions=getExceptions(db),settings=settingsFor(db,userId),presentation=schedulePresentation(settings,courseViews(db,userId).courses);return json(res,{data:Array.from({length:days},(_,i)=>{const day=daySchedule(addDays(start,i),config,exceptions,settings);return {...day,slots:presentation.displaySlots(day.slots)};}),meta:{start,days}});}
  if(path==='/api/v1/courses'&&method==='GET'){const p=page(url),settings=settingsFor(db,userId),views=courseViews(db,userId),chats=courseChatFlags(db,userId),items=views.courses.map(course=>({
    ...course,...(Object.hasOwn(settings.courseNames||{},course.id)?{name:settings.courseNames[course.id],originalName:course.name}:{}),block:settings.courseBlocks?.[course.id]||null,
@@ -94,7 +103,23 @@ export async function apiV1Route({db,env,req,res,url,json,user,scope}){
   for(const entry of settings.manualClasses||[])items.push({...entry,block:entry.block||null,source:'manual',section:'Manual class',visibility:'visible',chatEnabled:false});
   return json(res,{...collection(items,p),removed:views.removed});}
  const courseMatch=path.match(/^\/api\/v1\/courses\/([^/]+)$/);
- if(courseMatch&&method==='PATCH'){const id=decodeURIComponent(courseMatch[1]),body=object(await readJson(req));if(body.disposition!==undefined)setCourseDisposition(db,userId,id,body.disposition);if(body.block!==undefined){if(!BLOCKS.includes(body.block)&&body.block!=='')throw new HttpError(400,'block must be A through G or empty');if(!db.prepare('SELECT 1 FROM courses WHERE user_id=? AND id=?').get(userId,id))throw new HttpError(404,'Course not found');const current=settingsFor(db,userId);saveSettings(db,env,user,{courseBlocks:{...(current.courseBlocks||{}),[id]:body.block}});}return json(res,{data:courseViews(db,userId).courses.find(course=>course.id===id)||null});}
+ if(courseMatch&&method==='PATCH'){
+  const id=decodeURIComponent(courseMatch[1]),{block,disposition}=object(await readJson(req));
+  if(block!==undefined){
+   if(!BLOCKS.includes(block)&&block!=='')throw new HttpError(400,'block must be A through G or empty');
+   if(disposition==='removed')throw new HttpError(400,'Cannot assign a block while removing a course');
+  }
+  const updated=transaction(db,()=>{
+   if(disposition!==undefined)applyCourseDisposition(db,userId,id,disposition);
+   if(block!==undefined){
+    if(!db.prepare('SELECT 1 FROM courses WHERE user_id=? AND id=?').get(userId,id))throw new HttpError(404,'Course not found');
+    const current=settingsFor(db,userId);
+    saveSettings(db,env,user,{courseBlocks:{...(current.courseBlocks||{}),[id]:block}});
+   }
+   return courseViews(db,userId).courses.find(course=>course.id===id)||null;
+  });
+  return json(res,{data:updated});
+ }
  const memberMatch=path.match(/^\/api\/v1\/courses\/([^/]+)\/classmates$/);
  if(memberMatch&&method==='GET'){const id=decodeURIComponent(memberMatch[1]),profile=publicUser(user,env);if(!db.prepare('SELECT 1 FROM courses WHERE user_id=? AND id=?').get(userId,id))throw new HttpError(404,'Course not found');if(!profile.studentVerified)throw new HttpError(403,'Student verification expired');return json(res,{data:classmates(db,user,id,env)});}
  const chatMatch=path.match(/^\/api\/v1\/courses\/([^/]+)\/chat$/);
@@ -107,9 +132,9 @@ export async function apiV1Route({db,env,req,res,url,json,user,scope}){
  if(clubMembershipMatch&&method==='POST')return json(res,{data:joinClub(db,userId,decodeURIComponent(clubMembershipMatch[1]))},201);
  if(clubMembershipMatch&&method==='DELETE')return json(res,{data:leaveClub(db,userId,decodeURIComponent(clubMembershipMatch[1]))});
  const clubRosterMatch=path.match(/^\/api\/v1\/clubs\/([^/]+)\/members$/);
- if(clubRosterMatch&&method==='GET')return json(res,{data:clubRoster(db,userId,decodeURIComponent(clubRosterMatch[1]),{admin:publicUser(user,env).admin})});
+ if(clubRosterMatch&&method==='GET')return json(res,{data:clubRoster(db,userId,decodeURIComponent(clubRosterMatch[1]))});
  const clubMemberMatch=path.match(/^\/api\/v1\/clubs\/([^/]+)\/members\/([^/]+)$/);
- if(clubMemberMatch&&method==='PATCH'){const body=object(await readJson(req));return json(res,{data:manageClubMember(db,userId,decodeURIComponent(clubMemberMatch[1]),decodeURIComponent(clubMemberMatch[2]),body,{admin:publicUser(user,env).admin})});}
+ if(clubMemberMatch&&method==='PATCH'){const body=object(await readJson(req));return json(res,{data:manageClubMember(db,userId,decodeURIComponent(clubMemberMatch[1]),decodeURIComponent(clubMemberMatch[2]),body)});}
  if(path==='/api/v1/assignments'&&method==='GET')return json(res,assignments(db,userId,url));
  const estimateMatch=path.match(/^\/api\/v1\/assignments\/([^/]+)\/([^/]+)\/estimate$/);
  if(estimateMatch&&method==='PATCH'){

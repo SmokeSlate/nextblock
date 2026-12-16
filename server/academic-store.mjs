@@ -21,10 +21,11 @@ export function assignmentCompletionUrl({source,course_id:courseId,id,state}={})
 }
 
 function source(value){if(!SOURCES.has(value))throw new HttpError(400,'Unsupported learning source');return value;}
-function cleanSettings(db,userId){
+export function cleanSettings(db,userId){
  const row=db.prepare('SELECT settings FROM users WHERE id=?').get(userId);if(!row)return;
  const settings=JSON.parse(row.settings),ids=new Set(db.prepare('SELECT id FROM courses WHERE user_id=?').all(userId).map(x=>x.id));
  settings.courseBlocks=Object.fromEntries(Object.entries(settings.courseBlocks||{}).filter(([id])=>ids.has(id)));
+ if(settings.courseNames)settings.courseNames=Object.fromEntries(Object.entries(settings.courseNames).filter(([id])=>ids.has(id)));
  settings.hiddenCourses=(settings.hiddenCourses||[]).filter(id=>ids.has(id));
  db.prepare('UPDATE users SET settings=? WHERE id=?').run(JSON.stringify(settings),userId);
 }
@@ -102,8 +103,12 @@ export function setAssignmentCompletion(db,userId,courseId,assignmentId,done,{no
 }
 
 export function setCourseDisposition(db,userId,courseId,disposition,{now=Date.now()}={}){
- if(disposition!=='visible'&&!DISPOSITIONS.has(disposition))throw new HttpError(400,'Invalid course visibility');
- return transaction(db,()=>{
+ return transaction(db,()=>applyCourseDisposition(db,userId,courseId,disposition,now));
+}
+
+// The caller owns the transaction so a combined course edit commits as one unit.
+export function applyCourseDisposition(db,userId,courseId,disposition,now=Date.now()){
+  if(disposition!=='visible'&&!DISPOSITIONS.has(disposition))throw new HttpError(400,'Invalid course visibility');
   const course=db.prepare('SELECT * FROM courses WHERE user_id=? AND id=?').get(userId,courseId);
   const pref=db.prepare('SELECT * FROM course_preferences WHERE user_id=? AND canonical_id=?').get(userId,courseId);
   if(disposition==='visible'){
@@ -116,7 +121,6 @@ export function setCourseDisposition(db,userId,courseId,disposition,{now=Date.no
   if(disposition==='removed')db.prepare('DELETE FROM courses WHERE user_id=? AND id=?').run(userId,courseId);
   cleanSettings(db,userId);refreshVerification(db,userId,now);
   return {ok:true,removed:disposition==='removed',source:course.source};
- });
 }
 
 // Keep personal labels independent of the rows replaced by each school import.

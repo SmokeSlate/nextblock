@@ -59,7 +59,7 @@ export function importFeed(db,kind,raw,source='upload',options={}){
    }
   }
   if(!days.size&&!lunchClosedDates.size)throw new HttpError(422,'No lunch menu items were found in this feed. Existing data was kept.');
-  for(const closedDate of lunchClosedDates)if(!days.has(closedDate))days.delete(closedDate);
+  for(const closedDate of lunchClosedDates)days.delete(closedDate);
   lunchRows=[...days].map(([date,items])=>({date,items})).sort((a,b)=>a.date.localeCompare(b.date));
  }
  transaction(db,()=>{

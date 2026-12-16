@@ -16,7 +16,7 @@ import {scheduleIcal} from './ical.mjs';
 import {daySchedule,addDays,schoolDate,guessBlock} from '../public/core/schedule.js';
 import {schedulePresentation} from '../public/core/schedule-presentation.js';
 import {createCanvasService} from './canvas.mjs';
-import {assignmentViews,courseViews,mergeCourseNames,setAssignmentCompletion,setCourseDisposition} from './academic-store.mjs';
+import {cleanSettings,assignmentViews,courseViews,mergeCourseNames,setAssignmentCompletion,setCourseDisposition} from './academic-store.mjs';
 import {adminChatCourses,courseChatFlags,deleteCourseChatMessage,listCourseChat,postCourseChat,setCourseChatApproval} from './course-chat.mjs';
 import {defaultDisplayName} from './profile.mjs';
 import {createNotificationService} from './notifications.mjs';
@@ -327,7 +327,7 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
    }
    if(pathname==='/api/account/disconnect'&&method==='POST'){
     disconnectAutomation(db,env,user.id);
-    transaction(db,()=>{db.prepare('UPDATE users SET tokens=NULL WHERE id=?').run(user.id);db.prepare("DELETE FROM courses WHERE user_id=? AND source='classroom'").run(user.id);const remaining=new Set(db.prepare('SELECT id FROM courses WHERE user_id=?').all(user.id).map(x=>x.id)),s=JSON.parse(user.settings);s.courseBlocks=Object.fromEntries(Object.entries(s.courseBlocks||{}).filter(([id])=>remaining.has(id)));s.hiddenCourses=(s.hiddenCourses||[]).filter(id=>remaining.has(id));db.prepare('UPDATE users SET settings=?,verified_at=? WHERE id=?').run(JSON.stringify(s),remaining.size?Date.now():null,user.id);});
+    transaction(db,()=>{db.prepare('UPDATE users SET tokens=NULL WHERE id=?').run(user.id);db.prepare("DELETE FROM courses WHERE user_id=? AND source='classroom'").run(user.id);cleanSettings(db,user.id);db.prepare("UPDATE users SET verified_at=CASE WHEN EXISTS(SELECT 1 FROM courses WHERE user_id=?) THEN ? ELSE NULL END WHERE id=?").run(user.id,Date.now(),user.id);});
     if(!env.demo)revokeAppsScriptConnection(db,user.id);return json(res,{ok:true,revoked:true});
    }
    if(pathname==='/api/account'&&method==='DELETE'){

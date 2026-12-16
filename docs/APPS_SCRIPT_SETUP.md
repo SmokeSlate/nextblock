@@ -6,7 +6,7 @@ Apps Script asks each student to authorize Classroom and Calendar access. A Work
 
 ### Classroom stream
 
-Next Block 2.0.0 uses a separately versioned hosted runtime. Runtime 2.0.2 carries the current branding. The school project uses deployment version 26. For upgrades, preserve the current project’s channel handling, Script Properties, execution identity and domain restriction. Edit the active deployment and choose **New version** to keep the same URL. Updating the hosted runtime alone cannot change Google permissions.
+Next Block 2.0.0 uses a separately versioned hosted runtime. Runtime 2.0.3 reports failed coursework reads by course. Next Block preserves assignments, estimates and deadlines from the last successful import until that course syncs again. The school project uses deployment version 26. For upgrades, preserve the current project’s channel handling, Script Properties, execution identity and domain restriction. Edit the active deployment and choose **New version** to keep the same URL. Updating the hosted runtime alone cannot change Google permissions.
 
 The hosted runtime imports assignment posts with the existing coursework permission. For announcements and materials, add the two read-only scopes from [appsscript.json](../google-apps-script/appsscript.json) to the existing project's manifest. Keep its web app settings and other scopes. Deploy a new version of the same web app so its URL stays the same. Students may need to use **Repair Google sync** in Settings to grant the permissions.
 

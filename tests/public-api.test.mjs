@@ -193,3 +193,40 @@ test('API v1 lunch endpoint reads past menus by start, end, and school ranges',a
  const spec=await(await call('/api/v1/openapi.json')).json();
  assert.deepEqual(spec.paths['/api/v1/lunch'].get.parameters.map(param=>param.name),['start','end','days','school','limit','offset']);
 });
+
+test('a delegated admin cannot manage another club or access courses with settings alone',async t=>{
+ const {db,call}=await fixture(t);
+ const issue=async scopes=>(await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Limited',scopes}})).json()).token;
+ const bearer=await issue(['rosters:write','settings:write']);
+ const club=createClub(db,'demo-user',{name:'Robotics',description:'Robots',category:'STEM',meeting_schedule:'Fridays',location:'Lab',website_url:'',tags:[],visibility:'published',membership_mode:'open'});
+ const members='/api/v1/clubs/'+club.id+'/members';
+ assert.equal((await call(members,{bearer})).status,403);
+ assert.equal((await call(members+'/demo-jamie',{bearer,method:'PATCH',body:{}})).status,403);
+ const path='/api/v1/settings';
+ for(const field of ['courseBlocks','courseNames','manualClasses','hiddenCourses']){
+  assert.equal((await call(path,{bearer,method:'PATCH',body:{[field]:{}}})).status,403);
+  assert.equal(Object.hasOwn((await(await call(path,{bearer})).json()).data,field),false);
+ }
+ const res=await call(path,{bearer,method:'PATCH',body:{grade:'10'}});
+ assert.equal(res.status,200);
+ assert.equal(Object.hasOwn((await res.json()).data,'courseBlocks'),false);
+ const both=await issue(['settings:write','courses:write']);
+ assert.equal((await call(path,{bearer:both,method:'PATCH',body:{courseBlocks:{'demo-A':'B'}}})).status,200);
+});
+
+test('rejected combined course edits preserve visibility, assignments and estimates',async t=>{
+ const {db,call}=await fixture(t);
+ const bearer=(await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Courses',scopes:['courses:write']}})).json()).token;
+ const row=db.prepare("SELECT * FROM assignments WHERE user_id='demo-user' LIMIT 1").get();
+ db.prepare('INSERT OR REPLACE INTO assignment_estimates VALUES(?,?,?,?)').run(row.user_id,row.course_id,row.id,45);
+ const path='/api/v1/courses/'+encodeURIComponent(row.course_id);
+ const snapshot=()=>['courses','assignments','assignment_estimates','course_preferences','classroom_streams'].map(table=>db.prepare('SELECT * FROM '+table).all());
+ const before=snapshot();
+ for(const body of [{disposition:'removed',block:''},{disposition:'hidden',block:'XYZ'}]){
+  assert.equal((await call(path,{bearer,method:'PATCH',body})).status,400);
+  assert.deepEqual(snapshot(),before);
+ }
+ db.exec("CREATE TRIGGER reject_change BEFORE UPDATE OF settings ON users BEGIN SELECT RAISE(ABORT,'fixture failure'); END");
+ assert.equal((await call(path,{bearer,method:'PATCH',body:{disposition:'hidden',block:'A'}})).status,500);
+ assert.deepEqual(snapshot(),before);
+});

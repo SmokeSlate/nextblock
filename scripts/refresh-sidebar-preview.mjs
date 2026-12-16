@@ -81,7 +81,7 @@ async function accountSnapshot(tokenFile,email){
   const token=(await readFile(tokenFile,'utf8')).trim();
   if(!token.startsWith('wc_pat_'))throw Error('Expected a Next Block personal token.');
   async function get(resource){
-    const res=await fetch('https://wc.smke.gg/api/v1/'+resource,{
+    const res=await fetch('https://nextblock.fyi/api/v1/'+resource,{
       headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(15000)
     });
     if(!res.ok)throw Error(resource.split('?')[0]+' returned HTTP '+res.status);

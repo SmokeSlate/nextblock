@@ -20,7 +20,7 @@ Add `start=YYYY-MM-DD` to choose the first day. The schedule accepts 1 to 90 day
 
 ## Permissions and resources
 
-A write permission includes reading that resource. Course access does not automatically include classmates, chat or stream posts. Permissions never override membership checks or grant administrator access.
+A write permission includes reading that resource. Course names, block mappings, privacy exclusions and manual classes in settings also require the corresponding course permission. Course access does not automatically include classmates, chat or stream posts. Permissions never override membership checks or grant administrator access.
 
 - **Profile and settings** `GET /me` uses `profile:read`. Use `settings:read` or `settings:write` for `/settings`.
 - **Classes** `GET /courses` lists courses with names, blocks and visibility. Use `PATCH /courses/{id}` to change a mapping or visibility.

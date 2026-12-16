@@ -52,8 +52,8 @@ test('Classroom alerts stay private and dismissed across replacements, edits and
  const first=posts()[0].id;
  assert.deepEqual(readStream(db,'demo-jamie').data,[]);
  assert.throws(()=>dismissStream(db,'demo-jamie',[first]),/no longer/);
- assert.throws(()=>dismissStream(db,'demo-user',[first,'x'.repeat(43)]),/no longer/);
- assert.equal(posts()[0].dismissed,false);
+ dismissStream(db,'demo-user',[first,'x'.repeat(43)]);
+ assert.equal(posts()[0].dismissed,true);
  dismissStream(db,'demo-user',[first]);
  await sync({announcement:[{...post,body:'Updated'}],assignment:[],material:[post]});
  assert.equal(posts().find(p=>p.id===first).body,'Updated');
@@ -215,4 +215,29 @@ test('signed runtime updates both production URLs once and leaves other installa
   assert.equal(props.WICKCENTRAL_SCRIPT_URL,(migrate?'https://nextblock.fyi':original)+'/bridge/v1/runtime');
   assert.equal(props.other,'keep');
  }
+});
+
+test('temporary Classroom failures preserve deadlines and estimates until a verified empty sync',async t=>{
+ const {db,env}=setup(t);await pair(db,env);
+ const prefs=profile(db,env,'demo-user').prefs;
+ saveProfile(db,env,'demo-user',{prefs:{...prefs,mirrorEnabled:true,scheduleConfirmed:true,includeAssignments:true}});
+ const courses={
+  list:()=>({courses:[{id:'art',name:'Art Block A'}]}),
+  CourseWork:{list:()=>({courseWork:[{id:'sketch',title:'Sketch',dueDate:{year:2026,month:9,day:10}}]}),StudentSubmissions:{list:()=>({})}}
+ };
+ const context={Classroom:{Courses:courses}};
+ vm.runInNewContext(appsScriptRuntime('q'.repeat(48)).source,context);
+ const sync=()=>importAppsScriptCycle(db,env,{email:'student@example.invalid',classroom:context.classroomSnapshot_()},{now:NOW});
+ await sync();
+ db.prepare('INSERT INTO assignment_estimates VALUES(?,?,?,?)').run('demo-user','art','sketch',45);
+ for(const fail of [true,false]){
+  courses.CourseWork.StudentSubmissions.list=()=>{if(fail)throw Error('try again');return {}};
+  const result=await sync();
+  assert.equal(result.user.assignments,1);
+  assert.equal(db.prepare("SELECT estimate_minutes FROM assignment_estimates WHERE assignment_id='sketch'").get().estimate_minutes,45);
+  assert.ok(result.next.calendar.events.some(event=>event.body.summary.includes('Sketch')));
+ }
+ courses.CourseWork.list=()=>({});
+ assert.equal((await sync()).user.assignments,0);
+ assert.equal(db.prepare("SELECT count(*) n FROM assignment_estimates WHERE assignment_id='sketch'").get().n,0);
 });

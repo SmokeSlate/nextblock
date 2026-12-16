@@ -62,7 +62,7 @@ export function dismissStream(db,userId,ids){
  if(!Array.isArray(ids)||!ids.length||ids.length>500||ids.some(id=>typeof id!=='string'||!/^[-\w]{43}$/.test(id))){
   throw new HttpError(400,'Select up to 500 Classroom alerts');
  }
- const selected=new Set(ids);
+ const selected=new Set(ids),requested=selected.size;
  return transaction(db,()=>{
   const save=db.prepare('UPDATE classroom_streams SET posts=? WHERE user_id=? AND course_id=? AND kind=?');
   for(const feed of visibleFeeds(db,userId)){
@@ -71,7 +71,7 @@ export function dismissStream(db,userId,ids){
    for(const post of posts)if(selected.delete(post.id)){post.dismissed=true;changed=true;}
    if(changed)save.run(JSON.stringify(posts),userId,feed.course_id,feed.kind);
   }
-  if(selected.size)throw new HttpError(404,'Classroom post no longer available');
+  if(selected.size===requested)throw new HttpError(404,'Classroom post no longer available');
   return {ok:true};
  });
 }
