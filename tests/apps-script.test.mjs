@@ -238,6 +238,12 @@ test('temporary Classroom failures preserve deadlines and estimates until a veri
   assert.ok(result.next.calendar.events.some(event=>event.body.summary.includes('Sketch')));
  }
  courses.CourseWork.list=()=>({});
+ const incomplete=failedCourseIds=>importAppsScriptCycle(db,env,{email:'student@example.invalid',
+  classroom:{...context.classroomSnapshot_(),failedCourseIds,warnings:['read failed','retry later']}},{now:NOW});
+ await assert.rejects(incomplete(['art','art']),/Duplicate failed course/);
+ await assert.rejects(incomplete(['art']),/Incomplete Classroom import/);
+ await assert.rejects(incomplete(undefined),/Incomplete Classroom import/);
+ assert.equal(db.prepare("SELECT estimate_minutes FROM assignment_estimates WHERE assignment_id='sketch'").get().estimate_minutes,45);
  assert.equal((await sync()).user.assignments,0);
  assert.equal(db.prepare("SELECT count(*) n FROM assignment_estimates WHERE assignment_id='sketch'").get().n,0);
 });

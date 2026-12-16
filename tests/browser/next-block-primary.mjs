@@ -251,6 +251,13 @@ try {
   assert.equal(await p.inputValue('#manualRows [name=manualName]'),'Study studio');
   await p.click('#blockSettings [type=submit]');
   await p.getByText('Classes and blocks saved').waitFor();
+  await p.fill('#blockSettings [name=room-A]','A-8');
+  const roomSave=p.waitForRequest(req=>req.method()==='PATCH' && req.url().endsWith('/settings'));
+  await p.click('#blockSettings [type=submit]');
+  const roomPatch=(await roomSave).postDataJSON();
+  assert.deepEqual(Object.keys(roomPatch).sort(),['blockNames','rooms']);
+  assert.equal(roomPatch.rooms.A,'A-8');
+  await p.waitForFunction(()=>document.querySelector('#blockSettings [name=room-A]')?.defaultValue==='A-8');
   await p.locator('[data-rename-course="demo-A"]').fill('Creative writing');
   await p.click('#blockSettings [type=submit]');
   await p.waitForFunction(()=>document.querySelector('[data-rename-course="demo-A"]')?.defaultValue==='Creative writing');

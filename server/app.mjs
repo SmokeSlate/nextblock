@@ -42,7 +42,7 @@ const publicDir=fileURLToPath(new URL('../public/',import.meta.url));
 const MIME={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.woff2':'font/woff2','.svg':'image/svg+xml','.png':'image/png','.webmanifest':'application/manifest+json','.json':'application/json'};
 const staticFiles=new Map();
 const htmlEscape=value=>String(value).replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
-export function createApp(db,env,{worker=null,canvas=null,notifications=null,diagnostics=null,providerFetch=fetch}={}){
+export function createApp(db,env,{worker=null,canvas=null,notifications=null,diagnostics=null,providerFetch=fetch,releaseDir=path.join(publicDir,'native-releases')}={}){
  const site=env.nextBlock?nextBlockSite(env.origin):null;
  const canvasOps=canvas||createCanvasService(db,env,{fetcher:providerFetch});
  const notificationOps=notifications||createNotificationService(db,env);
@@ -390,7 +390,7 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
   if(pathname.startsWith('/native-releases/')){
    const name=pathname.slice('/native-releases/'.length);
    if(name!=='stable.json'&&!/^wickcentral-(windows|macos|android)-\d+\.\d+\.\d+-\d+-[a-f0-9]{12}\.(exe|pkg|apk)$/.test(name))throw new HttpError(404,'Not found');
-   const target=path.join(publicDir,'native-releases',releaseFile(name,req.headers.host)),info=await stat(target).catch(()=>null);
+   const target=path.join(releaseDir,releaseFile(name,req.headers.host)),info=await stat(target).catch(()=>null);
    if(!info?.isFile())throw new HttpError(404,'Not found');
    res.setHeader('Content-Type',name.endsWith('.json')?'application/json; charset=utf-8':'application/octet-stream');
    res.setHeader('Cache-Control',name==='stable.json'?'no-store':'public, max-age=31536000, immutable');

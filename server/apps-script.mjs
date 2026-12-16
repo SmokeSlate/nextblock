@@ -107,9 +107,10 @@ export async function importAppsScriptCycle(db,env,payload,{now=Date.now()}={}){
  // Older runtimes report only a warning. Never replace a good import with
  // an ambiguous partial snapshot, including the calendar sent back to Google.
  const failed=limited(payload.classroom.failedCourseIds??[],250,'failed course');
- if(snapshot.warnings.length>failed.length)throw new HttpError(503,'Incomplete Classroom import. Retry sync.');
- if(failed.length){
-  const ids=new Set(failed);
+ const ids=new Set(failed);
+ if(ids.size!==failed.length)throw new HttpError(400,'Duplicate failed course');
+ if(snapshot.warnings.length>ids.size)throw new HttpError(503,'Incomplete Classroom import. Retry sync.');
+ if(ids.size){
   if(snapshot.courses.filter(c=>ids.has(c.id)).length!==ids.size)throw new HttpError(400,'Unknown failed course');
   snapshot.assignments=snapshot.assignments.filter(a=>!ids.has(a.courseId));
   const previous=db.prepare(`SELECT a.course_id AS courseId,a.id,a.title,a.description,a.due_at AS dueAt,a.url,a.state,a.late

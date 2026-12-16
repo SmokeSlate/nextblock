@@ -4,21 +4,37 @@ import {once} from 'node:events';
 import {signedManifests} from '../scripts/native-manifests.mjs';
 import {releaseFile} from '../server/native-releases.mjs';
 import {randomBytes,generateKeyPairSync,verify} from 'node:crypto';
-import {mkdir,writeFile,rm} from 'node:fs/promises';
+import {get} from 'node:http';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {openDatabase} from '../server/db.mjs';
 import {createApp} from '../server/app.mjs';
 
 test('native release files stream publicly with stable cache rules',async t=>{
- const releaseDir=new URL('../public/native-releases/',import.meta.url);
+ const releaseDir=await mkdtemp(join(tmpdir(),'nb-releases-'));
+ t.after(()=>rm(releaseDir,{recursive:true,force:true}));
  const name=`wickcentral-windows-1.0.1-2-${randomBytes(6).toString('hex')}.exe`;
- const file=new URL(name,releaseDir),bytes=randomBytes(131072);
- await mkdir(releaseDir,{recursive:true});await writeFile(file,bytes);
- t.after(async()=>await rm(file,{force:true}));
+ const file=join(releaseDir,name),bytes=randomBytes(131072);
+ await writeFile(file,bytes);
+ await writeFile(join(releaseDir,'stable.json'),'{"origin":"current"}');
+ await writeFile(join(releaseDir,'stable-wc.json'),'{"origin":"legacy"}');
  const db=openDatabase(':memory:');
  const env={demo:true,secure:false,key:randomBytes(32),origin:'http://127.0.0.1',domains:[],admins:[],verifiedStudents:[]};
- const server=createApp(db,env);server.listen(0,'127.0.0.1');await once(server,'listening');
+ const server=createApp(db,env,{releaseDir});server.listen(0,'127.0.0.1');await once(server,'listening');
  const origin=`http://127.0.0.1:${server.address().port}`;
  t.after(async()=>{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));db.close();});
+ for(const [host,expected] of [['wc.smke.gg','legacy'],['nextblock.fyi','current']]){
+  const res=await new Promise((resolve,reject)=>{
+   get(origin+'/native-releases/stable.json',{headers:{Host:host}},resolve).on('error',reject);
+  });
+  assert.equal(res.statusCode,200);
+  assert.equal(res.headers['cache-control'],'no-store');
+  let body='';
+  for await(const chunk of res)body+=chunk;
+  assert.equal(JSON.parse(body).origin,expected);
+ }
+ assert.equal((await fetch(origin+'/native-releases/stable-wc.json')).status,404);
  let response=await fetch(`${origin}/native-releases/${name}`);
  assert.equal(response.status,200);
  assert.equal(response.headers.get('cache-control'),'public, max-age=31536000, immutable');

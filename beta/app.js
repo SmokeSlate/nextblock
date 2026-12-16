@@ -2773,7 +2773,12 @@ app.addEventListener('submit', (e) => {
       room: row.querySelector('[name=manualRoom]').value.trim(),
     }));
     if (manualClasses.some(c => !c.name)) return notify('Enter a class name or remove the empty row.');
-    const patch = { blockNames: values('name'), rooms: values('room'), manualClasses };
+    const patch = { blockNames: values('name'), rooms: values('room') };
+    const saved = data.settings.manualClasses || [];
+    if (saved.length !== manualClasses.length || manualClasses.some((row, i) =>
+      Object.keys(row).some(key => row[key] !== (saved[i][key] ?? '')))) {
+      patch.manualClasses = manualClasses;
+    }
     const changed = [...e.target.querySelectorAll('[data-rename-course]')].filter(input=>input.value!==input.defaultValue);
     if (changed.length) patch.courseNames = Object.fromEntries(changed.map(input=>[input.dataset.renameCourse,input.value.trim()]));
     return mutate(() => client.request('settings', 'PATCH', patch), e.target.querySelector('[type=submit]'), null, 'Classes and blocks saved');
