@@ -45,12 +45,71 @@ updating, install the backup and activation scripts together with
 Pass the primary SSH destination as `-Source` to the backup script. The remote
 snapshot script belongs at `/opt/wickcentral-ha/production/snapshot-sqlite-primary.py`.
 
-The separate five-minute task `WickCentral verified recovery copy` last succeeded
-on November 10. It expects retired dqlite containers on the standby PC and mb-1.
-Its archives included application files and configuration. The SQLite task
-backs up the database only. Keep the matching application image and protected
-environment configuration available separately. A passing SQLite check alone
-does not demonstrate a full application restore.
+## Verified recovery archives
+
+The separate Windows task `WickCentral verified recovery copy` runs every five
+minutes. Its legacy name and entry point are intentional. The old exporter
+failed after the dqlite containers on the standby PC and mb-1 were retired. The
+[replacement job](../ops/recovery/recovery.cjs) runs independently of the
+one-minute standby. Set `NEXT_BLOCK_RECOVERY_SSH` in the private job environment
+to the SSH destination, for example `backup@primary.example`.
+
+Each archive contains a consistent SQLite snapshot, the running container's
+`/app` tree with dependencies, the data-volume health check, Docker runtime
+configuration and a manifest with the image ID and database digest. It does
+not include the Docker base image, the host OS, external model weights or
+Cloudflare configuration. Preserve those separately.
+
+The job encrypts each archive with AES-256-GCM and verifies the saved bytes
+before publishing. It restores into a private temporary directory, checks the
+database digest, loads the bundled application configuration and opens the
+copy with the bundled schema code. It checks SQLite integrity and foreign keys
+before and after schema initialization. No web server, sync worker or second
+production writer starts. This rehearsal does not exercise external providers
+or boot the production image.
+
+### Installation and checks
+
+The job runs as the Windows user in
+`$HOME\Documents\WickCentral-Recovery`. Restrict that directory to the task
+user, Administrators and SYSTEM before copying the files in
+[ops/recovery](../ops/recovery/) there. Keep it outside the repository and
+cloud sync. The existing task invokes Node on `pull-wickcentral.cjs`. Keep
+the five-minute interval and prevent overlapping runs. It needs Node 22.16+
+with SQLite, Windows tar, and existing noninteractive SSH access to the primary host.
+The host needs Python 3 and Docker. No exporter installation on the primary host is needed.
+
+```powershell
+$root = Join-Path $HOME 'Documents\WickCentral-Recovery'
+Get-ScheduledTaskInfo -TaskName 'WickCentral verified recovery copy'
+Get-Content "$root\status.json"
+node "$root\verify-recovery.cjs"
+```
+
+Expect result zero, a recent UTC `last_success` and a matching archive in
+`restore-check.json`. To test an older backup, run
+`node "$root\recovery.cjs" --verify <archive-basename>`. The task keeps all
+copies for 24 hours and one per UTC day for seven days in `next-block-backups`.
+The old dqlite archive directory is excluded from rotation.
+
+### Recovery material
+
+The first run creates `next-block-recovery.key` in the restricted job directory.
+Store a protected copy separately from the archives. Losing the key makes all
+of its archives unreadable. Never commit the key, extracted files or archives.
+The job keeps its local key outside the archive directory. Losing the standby PC can
+still lose both unless they are backed up independently.
+
+For an offline restore, copy the job files, key and chosen encrypted archive to
+an isolated restricted directory with the same layout. Verify it there first.
+The exported `unseal(archiveBytes, keyBytes)` function in `recovery.cjs` returns a
+gzip tar only after authentication. Extract into an empty private directory.
+The application is in `application.tar`, the database in `wickcentral.db` and
+the protected deployment settings in `runtime.json`. Treat the restored files
+as production data. Rebuild from the archived application and review host
+paths, image and configuration before starting any service. Follow the
+single-writer procedure below. A restored copy must never sync alongside a
+live primary.
 
 ## Manual failover
 
