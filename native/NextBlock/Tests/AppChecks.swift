@@ -1,4 +1,5 @@
 import Foundation
+import Security
 @testable import NextBlock
 
 @main
@@ -15,6 +16,34 @@ struct AppChecks {
     precondition(!WorkEditor.isValid(personal: true, title: longTitle, notes: "", estimate: "15"))
     precondition(!WorkEditor.isValid(personal: false, title: longTitle, notes: "", estimate: "0"))
 
+    let task = Work(id: "a", title: "Study", due_date: "2026-11-10", due_time: "16:30", notes: "", estimate_minutes: 15)
+    let estimateOnly = WorkEditor.changes(from: task, title: task.title, notes: "", done: false,
+      remind: false, date: task.due_date, time: task.due_time, estimate: 30)
+    precondition(estimateOnly.count == 1 && estimateOnly["estimate_minutes"] as? Int == 30)
+    var latest: [String: Any] = ["done": true, "notify": true, "notes": "Added elsewhere"]
+    latest.merge(estimateOnly) { _, new in new }
+    precondition(latest["notes"] as? String == "Added elsewhere" && latest["done"] as? Bool == true && latest["notify"] as? Bool == true)
+    let cleared = WorkEditor.changes(from: task, title: task.title, notes: "", done: false,
+      remind: false, date: nil, time: nil, estimate: nil)
+    precondition(cleared["due_date"] is NSNull && cleared["due_time"] is NSNull && cleared["estimate_minutes"] is NSNull)
+    let cache = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: cache) }
+    for name in ["wc_v1_tasks.json", "wc_v1_courses.json.tmp", "other.json", "school.sealed"] {
+      try Data("fixture".utf8).write(to: cache.appendingPathComponent(name))
+    }
+    var keys = Set<String>()
+    for pass in 1...2 {
+      try Vault.retireLegacyStorage(bundleID: "test.bundle", directory: cache) { query in
+        precondition(query[kSecAttrService as String] as? String == "test.bundle.microsoft.maui.essentials.preferences")
+        keys.insert(query[kSecAttrAccount as String] as! String)
+        return pass == 1 ? errSecSuccess : errSecItemNotFound
+      }
+    }
+    precondition(keys == ["wickcentral.apiToken","wickcentral.oauthAccess","wickcentral.oauthRefresh","wickcentral.oauthExpiresAt"])
+    let remaining = try FileManager.default.contentsOfDirectory(atPath: cache.path).sorted()
+    precondition(remaining == ["other.json","school.sealed"])
+
     let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: url) }
     let store = Store(remember: false)
@@ -28,6 +57,6 @@ struct AppChecks {
     store.busy = true
     let saved = await store.saveChanges("settings", "PATCH")
     precondition(!saved && !store.saving && store.message?.contains("Try saving again") == true)
-    print("Theme, work editor, widget privacy and busy save checks passed.")
+    print("Theme, concurrent work edits, upgrade cleanup, widget privacy and busy save checks passed.")
   }
 }

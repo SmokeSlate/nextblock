@@ -1,6 +1,6 @@
 # Next Block native clients
 
-Use `https://nextblock.fyi` for sign-in and API access. Existing bundle IDs, app groups and Keychain entries preserve installed apps and shared widget data. Keep them stable across upgrades.
+Use `https://nextblock.fyi` for sign-in and API access. Keep bundle IDs and app groups stable for updates to the same app. Moving from the former MAUI iOS app to SwiftUI requires a fresh sign-in.
 
 ## Next Block for iPhone, iPad and Mac
 
@@ -15,6 +15,8 @@ The WidgetKit extension reads a shared snapshot of the schedule and upcoming wor
 Install Xcode and XcodeGen on an Apple silicon Mac. Run `brew install xcodegen` or point `XCODEGEN` to the binary. The build script generates the Xcode project and asset catalog. Set `VERSION` and `BUILD` to override the default release numbers. Use `CONFIGURATION=Debug` for development. Only Debug builds accept the read-only `-sample` launch argument.
 
 For an iPhone installation with widgets, provision both the app and widget extension for the `group.gg.smke.wickcentral.beta` app group and run `DEVELOPMENT_TEAM=YOUR_TEAM bash native/NextBlock/build.sh signed`. The `device` option creates an unsigned app for packaging. Sharing and Live Activities require the correct entitlements in the installed app and extension.
+
+On iOS, the first unlocked launch removes the former MAUI app’s four Keychain entries and its unencrypted `wc_v1_*.json` cache files, including unfinished writes. It leaves Next Block’s Swift Keychain entry and encrypted cache intact. Before replacing the old app, confirm that your latest work has synced. After signing in, verify the account, schedule and widgets.
 
 For an in-place Next Block upgrade, set `NEXTBLOCK_ID` to the installed bundle ID, including any team suffix. Set `DEVELOPMENT_TEAM` to the original team and `DEVICE_UDID` to the paired iPhone. With a device selected, the signed build asks Xcode to register the device and update both profiles. The extension uses `$NEXTBLOCK_ID.widget` and both targets use `group.$NEXTBLOCK_ID`. Override `NEXTBLOCK_GROUP` only if the existing group has a different name.
 

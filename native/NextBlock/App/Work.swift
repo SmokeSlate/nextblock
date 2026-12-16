@@ -225,7 +225,11 @@ struct WorkEditor: View {
           deadlineRow("Due date", enabled: $dated, components: .date)
           if dated {
             deadlineRow("Due time", enabled: $timed, components: .hourAndMinute)
-            Toggle("Remind me on the due date", isOn: $remind)
+            Toggle("Browser reminder", isOn: $remind)
+            if remind {
+              Text("On the due date, alerts go to browsers where you turned on notifications at nextblock.fyi in Settings → App & notifications.")
+                .font(.nextBlock(.footnote)).foregroundStyle(.secondary)
+            }
           }
         }
       } else if let item {
@@ -394,16 +398,31 @@ struct WorkEditor: View {
         Button("Keep task", role: .cancel) {}
       }
   }
-  func save() {
-    var body: [String: Any] = ["estimate_minutes": Int(estimate).map { $0 as Any } ?? NSNull()]
-    if personal {
-      body["title"] = title.trimmingCharacters(in: .whitespacesAndNewlines)
-      body["notes"] = notes
-      body["notify"] = dated && remind
-      body["done"] = done
-      body["due_date"] = dated ? School.key(due) as Any : NSNull()
-      body["due_time"] = dated && timed ? School.format(due, "HH:mm") as Any : NSNull()
+  static func changes(
+    from original: Work?, title: String, notes: String, done: Bool, remind: Bool,
+    date: String?, time: String?, estimate: Int?
+  ) -> [String: Any] {
+    var body: [String: Any] = [:]
+    if original?.estimate_minutes != estimate {
+      body["estimate_minutes"] = estimate.map { $0 as Any } ?? NSNull()
     }
+    guard original?.personal ?? true else { return body }
+    if original?.title != title { body["title"] = title.trimmingCharacters(in: .whitespacesAndNewlines) }
+    if (original?.notes ?? "") != notes { body["notes"] = notes }
+    if (original?.done ?? false) != done { body["done"] = done }
+    let notify = date != nil && remind
+    if (original?.notify ?? false) != notify { body["notify"] = notify }
+    if original?.due_date != date { body["due_date"] = date.map { $0 as Any } ?? NSNull() }
+    let dueTime = date == nil ? nil : time
+    if original?.due_time != dueTime { body["due_time"] = dueTime.map { $0 as Any } ?? NSNull() }
+    return body
+  }
+  func save() {
+    let body = Self.changes(
+      from: item, title: title, notes: notes, done: done, remind: remind,
+      date: dated ? School.key(due) : nil,
+      time: dated && timed ? School.format(due, "HH:mm") : nil, estimate: Int(estimate))
+    guard !body.isEmpty else { s.sheet = nil; return }
     let path = (item?.endpoint ?? "tasks") + (personal ? "" : "/estimate")
     Task { await s.saveChanges(path, item == nil ? "POST" : "PATCH", body) }
   }

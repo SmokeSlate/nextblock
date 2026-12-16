@@ -10,6 +10,34 @@ enum Vault {
       kSecAttrAccount as String: "account",
     ]
   }
+  // Reusing the iOS bundle keeps the old MAUI sandbox. Never adopt its credentials.
+  static func retireLegacyStorage(
+    bundleID: String, directory: URL, delete: ([String: Any]) -> OSStatus
+  ) throws {
+    let manager = FileManager.default
+    let entries = try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isRegularFileKey])
+    for file in entries {
+      let name = file.lastPathComponent
+      guard name.hasPrefix("wc_v1_"), name.hasSuffix(".json") || name.hasSuffix(".json.tmp"),
+        try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
+      try manager.removeItem(at: file)
+    }
+    for key in ["apiToken", "oauthAccess", "oauthRefresh", "oauthExpiresAt"] {
+      let status = delete([
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: bundleID + ".microsoft.maui.essentials.preferences",
+        kSecAttrAccount as String: "wickcentral." + key,
+      ])
+      guard status == errSecSuccess || status == errSecItemNotFound else { throw Failure.unavailable }
+    }
+  }
+  #if os(iOS)
+    static func retireLegacyStorage() throws {
+      guard let id = Bundle.main.bundleIdentifier else { throw Failure.unavailable }
+      let directory = try FileManager.default.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+      try retireLegacyStorage(bundleID: id, directory: directory) { SecItemDelete($0 as CFDictionary) }
+    }
+  #endif
   static func newKey() -> Data {
     SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
   }
@@ -35,6 +63,9 @@ enum Vault {
   }
   static let cache = URL.cachesDirectory.appending(path: "school.sealed")
   static func clear() {
+    #if os(iOS)
+      try? retireLegacyStorage()
+    #endif
     SecItemDelete(query as CFDictionary)
     try? FileManager.default.removeItem(at: cache)
   }

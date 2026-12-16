@@ -126,6 +126,7 @@ final class Store {
     do {
       #if os(iOS)
         guard UIApplication.shared.isProtectedDataAvailable else { throw Failure.unavailable }
+        try Vault.retireLegacyStorage()
       #endif
       let saved = try Vault.read()
       waitingForKeychain = false
