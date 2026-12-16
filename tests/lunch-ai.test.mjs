@@ -58,4 +58,41 @@ test('an unusable model response is rejected and raw menu text remains available
 test('daily lunch summaries stay short and show how many items were omitted',()=>{
  assert.equal(lunchSummary(['🍗 Chicken','🥗 Salad','🍚 Rice','🍎 Fruit'],{maxItems:2,maxLength:40}),'🍗 Chicken, 🥗 Salad +2 more');
  assert.ok(lunchSummary(['🍗 A very long chicken entree','🥗 An equally long salad','🍚 Rice'],{maxItems:2,maxLength:30}).length<=30);
+ const boundary=lunchSummary([
+  '🍲 Soup of the Day',
+  '🍝 PROTEIN BOWLS: Char Siu Pork, Jasmine Rice, Bok Choy, Snap Peas, Spring Roll, Bao Bun',
+  '🥪 Build Your Own Salad: Assorted Greens, Tomatoes, Cucumbers',
+  '🌮 Seasonal Fruit, Yogurt, Granola',
+  '🍗 Pasta with Marinara'
+ ]);
+ assert.ok(boundary.isWellFormed(),'lunch summary must not split a UTF-16 surrogate pair');
+ assert.ok(boundary.length<=120);
+ assert.ok(!/\\ud[89a-f][0-9a-f]{2}/i.test(JSON.stringify(boundary)));
+});
+
+test('ranged lunch views keep cached AI formatting for past dates in multi-day months',async t=>{
+ const db=openDatabase(':memory:');t.after(()=>db.close());
+ add(db,'north','2026-09-08',['chicken sandwich']);
+ add(db,'north','2026-09-14',['pasta primavera']);
+ add(db,'south','2026-09-08',['beef tacos']);
+ await formatNextLunchMonth(db,env,{fetcher:async()=>response('CP'),now:NOW});
+ const single=lunchView(db,{start:'2026-09-08',end:'2026-09-08',school:'north'});
+ assert.equal(single.length,1);
+ assert.deepEqual(single[0].items,['🍗 Chicken Sandwich']);
+ const both=lunchView(db,{start:'2026-09-08',end:'2026-09-08'});
+ assert.deepEqual(both.map(row=>row.school),['north','south']);
+});
+
+test('lunch views skip legacy invalid dates and background formatting catches up archived months',async t=>{
+ const db=openDatabase(':memory:');t.after(()=>db.close());
+ add(db,'north','2026-09-08',['pizza']);
+ add(db,'north','2026-09-31',['invalid legacy row']);
+ add(db,'north','2026-10-05',['salad']);
+ assert.deepEqual(lunchView(db).map(row=>row.date),['2026-09-08','2026-10-05']);
+ const octNow=Date.parse('2026-10-06T16:00:00Z');
+ const first=await formatNextLunchMonth(db,env,{fetcher:async()=>response('S'),now:octNow});
+ assert.deepEqual(first,{formatted:true,school:'north',month:'2026-10',days:1});
+ const second=await formatNextLunchMonth(db,env,{fetcher:async()=>response('X'),now:octNow});
+ assert.deepEqual(second,{formatted:true,school:'north',month:'2026-09',days:1});
+ assert.deepEqual(lunchView(db,{start:'2026-09-08',end:'2026-09-08'})[0].items,['🍕 Pizza']);
 });

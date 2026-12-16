@@ -12,7 +12,7 @@ export function createOfflineSnapshot({data,blockNames={},rooms={},now=Date.now(
   config:data.config,
   exceptions:data.exceptions,
   settings:{
-   grade:text(settings.grade),lunchVariant:text(settings.lunchVariant),lunchOrderDays:{...(settings.lunchOrderDays||{})},theme:text(settings.theme||'system'),palette:text(settings.palette||'evergreen'),appName:text(settings.appName||'WickCentral'),offlineSchedule:true,fullAssignmentPage:settings.fullAssignmentPage??!!data.beta,
+   grade:text(settings.grade),lunchVariant:text(settings.lunchVariant),lunchOrderDays:{...(settings.lunchOrderDays||{})},theme:text(settings.theme||'system'),palette:text(settings.palette||'evergreen'),density:settings.density==='compact'?'compact':'comfortable',appName:text(settings.appName||'Next Block'),offlineSchedule:true,fullAssignmentPage:settings.fullAssignmentPage??!!data.beta,
    blockNames:{...blockNames},rooms:{...rooms},courseBlocks:{},hiddenCourses:[],discoverable:false,automaticBugReports:false
   },
   firstName:text(data.user?.name).trim().split(/\s+/)[0]||'Student',

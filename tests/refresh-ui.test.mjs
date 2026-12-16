@@ -8,7 +8,7 @@ test('the visible refresh action reads saved data without opening Apps Script',(
  assert.ok(start>0&&end>start);
  assert.match(action,/refresh\(\{quiet:true\}\)/);
  assert.doesNotMatch(action,/openAppsScript|\/api\/sync/);
- assert.match(source,/aria-label="Refresh saved WickCentral data"/);
+ assert.match(source,/aria-label="Refresh saved Next Block data"/);
  assert.match(source,/Refresh saved data<\/button>/);
 });
 

@@ -23,7 +23,8 @@ public sealed record ScheduleSlot(
     [property: JsonPropertyName("end")] string End,
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("block")] string? Block,
-    [property: JsonPropertyName("containsLunch")] bool ContainsLunch = false);
+    [property: JsonPropertyName("containsLunch")] bool ContainsLunch = false,
+    [property: JsonPropertyName("transition")] string? Transition = null);
 
 public sealed record Course(
     [property: JsonPropertyName("id")] string Id,
@@ -36,12 +37,19 @@ public sealed record Course(
     [property: JsonPropertyName("visibility")] string? Visibility,
     [property: JsonPropertyName("chatEnabled")] bool ChatEnabled = false);
 
+public sealed record ManualClass(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("room")] string Room,
+    [property: JsonPropertyName("block")] string Block);
+
 public sealed record ScheduleSettings(
     [property: JsonPropertyName("blockNames")] Dictionary<string, string>? BlockNames,
     [property: JsonPropertyName("rooms")] Dictionary<string, string>? Rooms,
     [property: JsonPropertyName("discoverable")] bool Discoverable = false,
     [property: JsonPropertyName("hiddenCourses")] List<string>? HiddenCourses = null,
-    [property: JsonPropertyName("lunchOrderDays")] Dictionary<string, string>? LunchOrderDays = null);
+    [property: JsonPropertyName("lunchOrderDays")] Dictionary<string, string>? LunchOrderDays = null,
+    [property: JsonPropertyName("manualClasses")] List<ManualClass>? ManualClasses = null);
 
 public static class ScheduleDisplay
 {
@@ -71,7 +79,11 @@ public sealed record Assignment(
     [property: JsonPropertyName("source")] string? Source,
     [property: JsonPropertyName("completion_url")] string? CompletionUrl,
     [property: JsonPropertyName("late")] bool Late,
-    [property: JsonPropertyName("course_visibility")] string? CourseVisibility);
+    [property: JsonPropertyName("course_visibility")] string? CourseVisibility,
+    [property: JsonPropertyName("estimate_minutes")] int? EstimateMinutes = null)
+{
+    [JsonIgnore] public bool Visible => CourseVisibility is not ("hidden" or "removed");
+}
 
 public sealed record Classmate(
     [property: JsonPropertyName("id")] string Id,
@@ -125,7 +137,11 @@ public sealed record PersonalTask(
     [property: JsonPropertyName("id")] string Id,
     [property: JsonPropertyName("title")] string Title,
     [property: JsonPropertyName("due_date")] string? DueDate,
-    [property: JsonPropertyName("done")] bool Done);
+    [property: JsonPropertyName("done")] bool Done,
+    [property: JsonPropertyName("due_time")] string? DueTime = null,
+    [property: JsonPropertyName("estimate_minutes")] int? EstimateMinutes = null,
+    [property: JsonPropertyName("notify")] bool Notify = false,
+    [property: JsonPropertyName("notes")] string? Notes = null);
 
 public sealed record LunchMenu(
     [property: JsonPropertyName("date")] string Date,

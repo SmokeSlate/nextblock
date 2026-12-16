@@ -8,7 +8,7 @@ const browser=await chromium.launch({headless:true,executablePath,args:['--no-sa
 page.on('pageerror',error=>errors.push(error.message));
 try{
  await page.goto(origin);const status=await page.evaluate(()=>fetch('/api/demo',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(response=>response.status));if(status!==200)throw new Error(`Demo sign-in failed with ${status}`);
- await page.goto(origin+'/#settings');await page.locator('#pwa-form').waitFor({state:'visible'});await mkdir(out,{recursive:true});
+ await page.goto(origin+'/#settings');await page.reload();await page.locator('#pwa-form').waitFor({state:'visible'});await mkdir(out,{recursive:true});
  for(const [name,width,height] of [['desktop',1440,1050],['mobile',393,852],['narrow',320,852]]){
   await page.setViewportSize({width,height});await page.locator('#pwa-form').waitFor({state:'visible'});
   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);if(overflow)throw new Error(`PWA settings overflow at ${width}px`);

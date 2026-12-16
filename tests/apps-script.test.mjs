@@ -9,16 +9,75 @@ import {seedDemo} from '../server/demo.mjs';
 import {profile,saveProfile} from '../server/automation/store.mjs';
 import {beginAppsScriptPairing,finishAppsScriptPairing,authenticateAppsScriptRequest,pairAppsScriptUser,importAppsScriptCycle,reportAppsScriptFailure} from '../server/apps-script.mjs';
 import {appsScriptRuntime} from '../server/apps-script-runtime.mjs';
+import {readStream,dismissStream} from '../server/classroom-stream.mjs';
+import {setCourseDisposition} from '../server/academic-store.mjs';
+
+test('Classroom imports published posts and keeps assignment sync working without optional grants',()=>{
+ const posted={id:'123',creationTime:new Date(NOW).toISOString(),state:'PUBLISHED',alternateLink:'https://classroom.google.com/c/abc'};
+ const courses={
+  list:()=>({courses:[{id:'a',name:'Art'}]}),
+  CourseWork:{list:()=>({courseWork:[{...posted,title:'Sketch'}]}),StudentSubmissions:{list:()=>({})}},
+  Announcements:{list:()=>({announcements:[{...posted,text:'Meet outdoors'},{...posted,id:'draft',state:'DRAFT'}]})},
+  CourseWorkMaterials:{list:()=>({courseWorkMaterial:[{...posted,title:'Examples',description:'Reference drawings'}]})}
+ };
+ const context={Classroom:{Courses:courses}};
+ vm.runInNewContext(appsScriptRuntime('q'.repeat(48)).source,context);
+ const snapshot=context.classroomSnapshot_(),feed=snapshot.streams[0];
+ assert.equal(feed.announcement.length,1);
+ assert.equal(feed.announcement[0].body,'Meet outdoors');
+ assert.equal(feed.material[0].body,'Reference drawings');
+ assert.equal(feed.assignment[0].title,'Sketch');
+ courses.Announcements.list=()=>{throw Error('insufficient authentication scopes')};
+ delete courses.CourseWorkMaterials;
+ const legacy=context.classroomSnapshot_();
+ assert.equal(legacy.streams[0].announcement,undefined);
+ assert.equal(legacy.assignments.length,1);
+ assert.equal(legacy.streams[0].assignment.length,1);
+});
+
+test('Classroom alerts stay private and dismissed across replacements, edits and partial reads',async t=>{
+ const {db,env}=setup(t);await pair(db,env);
+ const payload={email:'student@example.invalid',classroom:{courses:[{id:'demo-A',name:'Art'}],assignments:[]}};
+ const sync=async feed=>{
+  payload.classroom.streams=feed?[{courseId:'demo-A',...feed}]:undefined;
+  await importAppsScriptCycle(db,env,payload,{now:NOW});
+ };
+ const posts=()=>readStream(db,'demo-user').data;
+ const post={id:'1',body:'New',postedAt:new Date(NOW-60000).toISOString(),url:'https://notclassroom.invalid/'};
+ await sync({announcement:[post],assignment:[{...post,postedAt:'2025-01-01T00:00:00Z'}],material:[]});
+ assert.equal(posts().length,2);
+ assert.equal(posts()[0].url,null);
+ assert.equal(posts()[1].dismissed,true);
+ assert.equal(posts()[0].dismissed,false);
+ const first=posts()[0].id;
+ assert.deepEqual(readStream(db,'demo-jamie').data,[]);
+ assert.throws(()=>dismissStream(db,'demo-jamie',[first]),/no longer/);
+ dismissStream(db,'demo-user',[first,'x'.repeat(43)]);
+ assert.equal(posts()[0].dismissed,true);
+ dismissStream(db,'demo-user',[first]);
+ await sync({announcement:[{...post,body:'Updated'}],assignment:[],material:[post]});
+ assert.equal(posts().find(p=>p.id===first).body,'Updated');
+ assert.equal(posts().find(p=>p.id===first).dismissed,true);
+ assert.equal(posts().filter(p=>!p.dismissed).length,1);
+ await sync();
+ assert.equal(posts().length,2);
+ await sync({announcement:[],material:[{id:'bad'}]});
+ assert.equal(posts().length,1);
+ setCourseDisposition(db,'demo-user','demo-A','hidden');
+ assert.equal(posts().length,0);
+ setCourseDisposition(db,'demo-user','demo-A','removed');
+ assert.equal(db.prepare('SELECT count(*) n FROM classroom_streams').get().n,0);
+});
 
 const NOW=Date.parse('2026-09-08T14:00:00Z');
 
-test('Apps Script submits the validated WickCentral callback, not the example destination',()=>{const context={PropertiesService:{getScriptProperties:()=>({getProperty:()=> 'https://wick.example'})},HtmlService:{createHtmlOutput:html=>({html})}};vm.createContext(context);vm.runInContext(readFileSync(new URL('../google-apps-script/Code.gs',import.meta.url),'utf8'),context);const state='v'.repeat(48),{html}=context.redirectPage_('https://wick.example/auth/apps-script/callback?state='+state);assert.match(html,/<form[^>]+id="wickcentral-return"[^>]+action="https:\/\/wick\.example\/auth\/apps-script\/callback"[^>]+method="get"[^>]+target="_top"/i);assert.match(html,new RegExp('<input[^>]+type="hidden"[^>]+name="state"[^>]+value="'+state+'"','i'));assert.match(html,/document\.getElementById\(['"]wickcentral-return['"]\)\.submit\(\)/);assert.doesNotMatch(html,/google\.com|location\.(?:assign|replace)|http-equiv=["']refresh/i);assert.throws(()=>context.redirectPage_('https://evil.example/auth/apps-script/callback?state='+state),/unsafe callback/);});
+test('Apps Script submits the validated Next Block callback, not the example destination',()=>{const context={PropertiesService:{getScriptProperties:()=>({getProperty:()=> 'https://wick.example'})},HtmlService:{createHtmlOutput:html=>({html})}};vm.createContext(context);vm.runInContext(readFileSync(new URL('../google-apps-script/Code.gs',import.meta.url),'utf8'),context);const state='v'.repeat(48),{html}=context.redirectPage_('https://wick.example/auth/apps-script/callback?state='+state);assert.match(html,/<form[^>]+id="wickcentral-return"[^>]+action="https:\/\/wick\.example\/auth\/apps-script\/callback"[^>]+method="get"[^>]+target="_top"/i);assert.match(html,new RegExp('<input[^>]+type="hidden"[^>]+name="state"[^>]+value="'+state+'"','i'));assert.match(html,/document\.getElementById\(['"]wickcentral-return['"]\)\.submit\(\)/);assert.doesNotMatch(html,/google\.com|location\.(?:assign|replace)|http-equiv=["']refresh/i);assert.throws(()=>context.redirectPage_('https://evil.example/auth/apps-script/callback?state='+state),/unsafe callback/);});
 test('Apps Script authorization proves the first full sync before returning',()=>{
  const values={},properties={getProperty:key=>values[key]||null,setProperty:(key,value)=>values[key]=value,setProperties:value=>Object.assign(values,value),deleteProperty:key=>delete values[key]},created=[],events=[],triggers=[];
  const context={Date,Session:{getActiveUser:()=>({getEmail:()=> 'student@example.invalid'})},PropertiesService:{getUserProperties:()=>properties,getScriptProperties:()=>({getProperty:key=>key==='WICKCENTRAL_URL'?'https://wick.example':null})},ScriptApp:{AuthMode:{FULL:'FULL'},requireAllScopes:mode=>{assert.equal(mode,'FULL');events.push('authorize');},getProjectTriggers:()=>triggers,newTrigger:handler=>({timeBased:()=>({everyMinutes:minutes=>({create:()=>{const trigger={getHandlerFunction:()=>handler,getUniqueId:()=>handler};triggers.push(trigger);created.push({handler,minutes});events.push('recurring');return trigger;}}),after:delay=>({create:()=>{const trigger={getHandlerFunction:()=>handler,getUniqueId:()=>handler};triggers.push(trigger);created.push({handler,delay});events.push('once');return trigger;}})})}),deleteTrigger:trigger=>triggers.splice(triggers.indexOf(trigger),1)},HtmlService:{createHtmlOutput:html=>({html})}};
  vm.createContext(context);vm.runInContext(readFileSync(new URL('../google-apps-script/Code.gs',import.meta.url),'utf8'),context);let posts=0;context.post_=()=>{posts++;return{callbackUrl:'https://wick.example/auth/apps-script/callback?state='+'q'.repeat(48)}};context.completeRepairSync_=()=>events.push('cycle');
  const result=context.doGet({parameter:{state:'q'.repeat(48)}});
- assert.equal(posts,1);assert.deepEqual(created,[{handler:'syncWickCentral',minutes:1}]);assert.deepEqual(events,['authorize','recurring','cycle']);assert.match(result.html,/returning to WickCentral while background sync runs/i);assert.equal(values.SYNC_TRIGGER_SCHEMA,'9');assert.equal(values.SYNC_QUEUED_AT,undefined);
+ assert.equal(posts,1);assert.deepEqual(created,[{handler:'syncWickCentral',minutes:1}]);assert.deepEqual(events,['authorize','recurring','cycle']);assert.match(result.html,/returning to Next Block while background sync runs/i);assert.equal(values.SYNC_TRIGGER_SCHEMA,'9');assert.equal(values.SYNC_QUEUED_AT,undefined);
 });
 test('Apps Script reconnect always rotates the recurring trigger after authorization',()=>{
  const values={SYNC_TRIGGER_MINUTES:'1',SYNC_TRIGGER_SCHEMA:'9'},old={getHandlerFunction:()=> 'syncWickCentral',getUniqueId:()=> 'old'};let triggers=[old],created=0;
@@ -28,7 +87,7 @@ test('Apps Script reconnect always rotates the recurring trigger after authoriza
  context.doGet({parameter:{state:'q'.repeat(48)}});
  assert.equal(created,1);assert.deepEqual(triggers.map(trigger=>trigger.getUniqueId()),['replacement']);assert.equal(values.SYNC_TRIGGER_ID,'replacement');
 });
-test('Apps Script repair proves a full sync succeeds before returning to WickCentral',()=>{
+test('Apps Script repair proves a full sync succeeds before returning to Next Block',()=>{
  const events=[];
  const context={
   Session:{getActiveUser:()=>({getEmail:()=> 'student@example.invalid'})},
@@ -90,7 +149,7 @@ test('Apps Script backs off temporary sync failures instead of throwing every mi
  function FakeDate(value){return new Date(value);}FakeDate.now=()=>100000;FakeDate.prototype=Date.prototype;
  const context={Date:FakeDate,console:{warn:()=>{},error:()=>{}},PropertiesService:{getUserProperties:()=>properties},LockService:{getUserLock:()=>({tryLock:()=>true,releaseLock:()=>releases++})}};
  vm.createContext(context);vm.runInContext(readFileSync(new URL('../google-apps-script/Code.gs',import.meta.url),'utf8'),context);
- context.hostedRuntime_=()=> 'function runSyncCycle_(){var error=new Error("WickCentral unavailable after retries");error.retryable=true;error.category="temporary";error.attempts=4;throw error;}';
+ context.hostedRuntime_=()=> 'function runSyncCycle_(){var error=new Error("Next Block unavailable after retries");error.retryable=true;error.category="temporary";error.attempts=4;throw error;}';
  context.reportSyncFailure_=()=>reports++;
  const result=context.syncWickCentral();
  assert.equal(result.ok,false);assert.equal(result.retryable,true);assert.equal(reports,1);assert.equal(releases,1);assert.equal(values.SYNC_FAILURE_COUNT,'1');assert.ok(Number(values.NEXT_SYNC_AT)>100000);
@@ -137,4 +196,54 @@ test('bridge failure reports set an actionable sync error and success clears it'
  assert.equal(db.prepare("SELECT health_state FROM apps_script_connections WHERE user_id='demo-user'").get().health_state,'error');
  await importAppsScriptCycle(db,env,{email:'student@example.invalid',classroom:{courses:[],assignments:[],warnings:[]},calendarResult:null},{now:NOW});
  assert.equal(db.prepare("SELECT sync_error FROM users WHERE id='demo-user'").get().sync_error,null);
+});
+
+test('signed runtime updates both production URLs once and leaves other installations untouched',()=>{
+ const runtime=appsScriptRuntime('q'.repeat(48));
+ for(const host of ['wc.smke.gg','beta.nextblock.fyi','school.example']){
+  const original='https://'+host;
+  const props={WICKCENTRAL_URL:original+'/',WICKCENTRAL_SCRIPT_URL:original+'/bridge/v1/runtime',other:'keep'};
+  let writes=0;
+  const context={PropertiesService:{getScriptProperties:()=>({
+   getProperty:key=>props[key],
+   setProperties(values,drop){assert.equal(drop,false);writes++;Object.assign(props,values);}
+  })}};
+  vm.runInNewContext(runtime.source+'\nmigrateNextBlockOrigin_();migrateNextBlockOrigin_();',context);
+  const migrate=host!=='school.example';
+  assert.equal(writes,Number(migrate));
+  assert.equal(props.WICKCENTRAL_URL,migrate?'https://nextblock.fyi':original+'/');
+  assert.equal(props.WICKCENTRAL_SCRIPT_URL,(migrate?'https://nextblock.fyi':original)+'/bridge/v1/runtime');
+  assert.equal(props.other,'keep');
+ }
+});
+
+test('temporary Classroom failures preserve deadlines and estimates until a verified empty sync',async t=>{
+ const {db,env}=setup(t);await pair(db,env);
+ const prefs=profile(db,env,'demo-user').prefs;
+ saveProfile(db,env,'demo-user',{prefs:{...prefs,mirrorEnabled:true,scheduleConfirmed:true,includeAssignments:true}});
+ const courses={
+  list:()=>({courses:[{id:'art',name:'Art Block A'}]}),
+  CourseWork:{list:()=>({courseWork:[{id:'sketch',title:'Sketch',dueDate:{year:2026,month:9,day:10}}]}),StudentSubmissions:{list:()=>({})}}
+ };
+ const context={Classroom:{Courses:courses}};
+ vm.runInNewContext(appsScriptRuntime('q'.repeat(48)).source,context);
+ const sync=()=>importAppsScriptCycle(db,env,{email:'student@example.invalid',classroom:context.classroomSnapshot_()},{now:NOW});
+ await sync();
+ db.prepare('INSERT INTO assignment_estimates VALUES(?,?,?,?)').run('demo-user','art','sketch',45);
+ for(const fail of [true,false]){
+  courses.CourseWork.StudentSubmissions.list=()=>{if(fail)throw Error('try again');return {}};
+  const result=await sync();
+  assert.equal(result.user.assignments,1);
+  assert.equal(db.prepare("SELECT estimate_minutes FROM assignment_estimates WHERE assignment_id='sketch'").get().estimate_minutes,45);
+  assert.ok(result.next.calendar.events.some(event=>event.body.summary.includes('Sketch')));
+ }
+ courses.CourseWork.list=()=>({});
+ const incomplete=failedCourseIds=>importAppsScriptCycle(db,env,{email:'student@example.invalid',
+  classroom:{...context.classroomSnapshot_(),failedCourseIds,warnings:['read failed','retry later']}},{now:NOW});
+ await assert.rejects(incomplete(['art','art']),/Duplicate failed course/);
+ await assert.rejects(incomplete(['art']),/Incomplete Classroom import/);
+ await assert.rejects(incomplete(undefined),/Incomplete Classroom import/);
+ assert.equal(db.prepare("SELECT estimate_minutes FROM assignment_estimates WHERE assignment_id='sketch'").get().estimate_minutes,45);
+ assert.equal((await sync()).user.assignments,0);
+ assert.equal(db.prepare("SELECT count(*) n FROM assignment_estimates WHERE assignment_id='sketch'").get().n,0);
 });

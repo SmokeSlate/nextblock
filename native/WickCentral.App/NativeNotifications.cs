@@ -34,9 +34,10 @@ public sealed class NativeNotifications(WickCentralApi api)
 
     public async Task DisableDeviceAlerts()
     {
+        var session = api.SessionEnded;
         Preferences.Default.Set(EnabledKey, false);
         await gate.WaitAsync();
-        try { await CancelPending(); await NativePushRegistration.Sync(api, false); }
+        try { await CancelPending(); await NativePushRegistration.Sync(api, false, session); }
         finally { gate.Release(); }
     }
 
@@ -58,7 +59,7 @@ public sealed class NativeNotifications(WickCentralApi api)
                 if (!DateTimeOffset.TryParse(assignment.DueAt, out var due) || due <= now || due > now.AddDays(7)) continue;
                 var alert = due.AddDays(-1);
                 items.Add(new SchoolNotification($"assignment:{assignment.CourseId}:{assignment.Id}:{assignment.DueAt}", "Assignment",
-                    assignment.Title, $"{assignment.CourseName} · Due {due.ToLocalTime():ddd, MMM d 'at' h:mm tt}", due,
+                    assignment.Title, $"{assignment.CourseName} \u00B7 Due {due.ToLocalTime():ddd, MMM d 'at' h:mm tt}", due,
                     alert > now ? alert : null));
             }
         }
@@ -84,45 +85,78 @@ public sealed class NativeNotifications(WickCentralApi api)
         return items.OrderBy(item => item.When).ToList();
     }
 
-    public async Task Sync(IReadOnlyList<SchoolNotification>? loaded = null)
+    public async Task RefreshAfterVisibilityChange()
     {
-        if (!DeviceAlertsEnabled) { await NativePushRegistration.Sync(api, false); return; }
-        var items = loaded ?? await Inbox();
-        await gate.WaitAsync();
+        var session = api.SessionEnded;
+        var version = api.VisibilityVersion;
+        // Cancel first so a failed refresh cannot leave a hidden course queued.
+        await gate.WaitAsync(session);
         try
         {
-            if (!DeviceAlertsEnabled) return;
+            if (version != api.VisibilityVersion) return;
             await CancelPending();
-#if ANDROID
-            if (!AndroidAlerts.AreEnabled()) { await NativePushRegistration.Sync(api, false); return; }
-#else
-            if (!await LocalNotificationCenter.Current.AreNotificationsEnabled()) { await NativePushRegistration.Sync(api, false); return; }
-#endif
-            await NativePushRegistration.Sync(api, true);
-            foreach (var item in items.Where(item => item.AlertAt is not null).OrderBy(item => item.AlertAt).Take(50))
-            {
-                var hash = SHA256.HashData(Encoding.UTF8.GetBytes(item.Key));
-                var id = BitConverter.ToInt32(hash, 0) & int.MaxValue;
-#if ANDROID
-                AndroidAlerts.Schedule(id, item.Title, item.Body, item.AlertAt!.Value);
-#else
-                var request = new NotificationRequest
-                {
-                    NotificationId = id,
-                    Title = item.Title,
-                    Description = item.Body,
-                    ReturningData = item.Kind,
-#if NET10_0_OR_GREATER
-                    Schedule = new NotificationRequestSchedule { NotifyTime = item.AlertAt }
-#else
-                    Schedule = new NotificationRequestSchedule { NotifyTime = item.AlertAt?.LocalDateTime }
-#endif
-                };
-                await LocalNotificationCenter.Current.Show(request);
-#endif
-            }
         }
         finally { gate.Release(); }
+        try { await Sync(); }
+        catch (OperationCanceledException) when (session.IsCancellationRequested || version != api.VisibilityVersion)
+        {
+            // Sign-out or a newer visibility change has taken over the alert queue.
+        }
+    }
+
+    public async Task Sync()
+    {
+        if (DeviceAlertsEnabled) await SyncedInbox();
+    }
+
+    public async Task<List<SchoolNotification>> SyncedInbox()
+    {
+        var session = api.SessionEnded;
+        var version = api.VisibilityVersion;
+        var items = await Inbox();
+        await gate.WaitAsync(session);
+        try
+        {
+            if (version != api.VisibilityVersion) throw new OperationCanceledException();
+            if (DeviceAlertsEnabled) await Schedule(items, session, version);
+            return items;
+        }
+        finally { gate.Release(); }
+    }
+
+    private async Task Schedule(List<SchoolNotification> items, CancellationToken session, int version)
+    {
+        await CancelPending();
+#if ANDROID
+        if (!AndroidAlerts.AreEnabled()) { await NativePushRegistration.Sync(api, false, session); return; }
+#else
+        if (!await LocalNotificationCenter.Current.AreNotificationsEnabled()) { await NativePushRegistration.Sync(api, false, session); return; }
+#endif
+        await NativePushRegistration.Sync(api, true, session);
+        session.ThrowIfCancellationRequested();
+        foreach (var item in items.Where(item => item.AlertAt is not null).OrderBy(item => item.AlertAt).Take(50))
+        {
+            if (session.IsCancellationRequested || version != api.VisibilityVersion || !DeviceAlertsEnabled) return;
+            var hash = SHA256.HashData(Encoding.UTF8.GetBytes(item.Key));
+            var id = BitConverter.ToInt32(hash, 0) & int.MaxValue;
+#if ANDROID
+            AndroidAlerts.Schedule(id, item.Title, item.Body, item.AlertAt!.Value);
+#else
+            var request = new NotificationRequest
+            {
+                NotificationId = id,
+                Title = item.Title,
+                Description = item.Body,
+                ReturningData = item.Kind,
+#if NET10_0_OR_GREATER
+                Schedule = new NotificationRequestSchedule { NotifyTime = item.AlertAt }
+#else
+                Schedule = new NotificationRequestSchedule { NotifyTime = item.AlertAt?.LocalDateTime }
+#endif
+            };
+            await LocalNotificationCenter.Current.Show(request);
+#endif
+        }
     }
 
     private static async Task CancelPending()

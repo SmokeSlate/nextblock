@@ -36,7 +36,7 @@ public sealed class AndroidRemotePush : FirebaseMessagingService
         var open = new Intent(this, typeof(MainActivity));
         var content = PendingIntent.GetActivity(this, 0, open, PendingIntentFlags.UpdateCurrent | PendingIntentFlags.Immutable);
         var builder = OperatingSystem.IsAndroidVersionAtLeast(26) ? new Notification.Builder(this, "school_alerts") : new Notification.Builder(this);
-        manager.Notify(tag, 0, builder.SetContentTitle("WickCentral").SetContentText("A school alert is available. Open WickCentral to view it.")
+        manager.Notify(tag, 0, builder.SetContentTitle("Next Block").SetContentText("A school alert is available. Open Next Block to view it.")
             .SetSmallIcon(Android.Resource.Drawable.IcDialogInfo).SetContentIntent(content).SetAutoCancel(true).Build());
     }
 }

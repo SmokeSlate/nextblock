@@ -3,6 +3,7 @@
 !.env.example
 node_modules/
 data/
+/docs/design/next-block-personal.html
 *.db
 *.db-shm
 *.db-wal
@@ -18,5 +19,7 @@ src-tauri/target/
 src-tauri/gen/schemas/
 native/**/bin/
 native/**/obj/
+native/WickCentral.App/Platforms/iOS/WidgetExtension/build/
 /native-releases/
+/native/WickCentral.App/Platforms/Android/google-services.json
 native/visual-tests/artifacts/

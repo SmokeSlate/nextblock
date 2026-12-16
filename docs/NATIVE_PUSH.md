@@ -1,22 +1,37 @@
-# Native school alert push (draft; not deployed)
+# Native school alerts
 
-The December 1 MAUI release (4bbe186) schedules assignments and lunch locally. The PWA uses VAPID Web Push and per-subscription delivery history. Native announcements appear in the inbox but cannot notify a closed client. Use APNs for iOS/Mac Catalyst, FCM HTTP v1 for Android, and WNS toast for Windows. Remote push is school announcements only; existing local reminders and PWA delivery are unchanged. The shared announcements preference governs both channels. Distinct browser and native installations receive independently; there is no reliable cross-app hardware identity. Disable one on the same device if desired. Generic lock-screen content avoids school/student details.
+The draft sends a generic notification for a school announcement. Students can read the announcement in Next Block. Assignment and lunch reminders stay local. Web Push and each native installation deliver independently, so enabling both on one device can produce two alerts.
 
-The server uses native OAuth grants, stable random installation IDs, token rotation, provider allowlisting, durable per-installation/event claims, and live preference/grant checks. Revoked/suspended/expired grants are ineligible. Explicit 429/5xx responses retry after five minutes up to five attempts; unknown outcomes and crash-after-claim are deliberately not retried. No exactly-once OS presentation guarantee. Claims remain for the lifetime of an installation; a changed announcement date range is a new event. Account switch clears history. Unregister on disable/sign-out; if offline, retry on resume or revoke grant on the web. Already in-flight alerts cannot be recalled. PAT sign-in remains available for local reminders only. The background worker checks every minute. 
+Remote delivery is off by default. The current public installers do not enable it. Keep the draft separate from a production deployment until a signed build has received an alert from each provider being enabled.
 
-## Costs (USD)
-- APNs: no per-message charge; Apple Developer Program $99/year (eligible institutions may qualify for a waiver). Paid signing, App ID push capability and provisioning needed for iOS/Catalyst; free/ad hoc Mac builds remain local-only. https://developer.apple.com/programs/whats-included
-- FCM: no messaging charge; no Cloud Functions required. Google Play Services needed; Play Store distribution separate, APK sideloading possible. https://firebase.google.com/pricing
-- WNS: no separate metered WNS service assumed; Entra app registration and existing backend; verify tenant/signing costs. Windows App SDK requires package identity for reliable background delivery/activation. Existing unpackaged installer is not a closed-app push solution; use signed MSIX or package with external location, PFN mapping and supported SDK. https://learn.microsoft.com/en-us/windows/apps/develop/notifications/push-notifications/push-quickstart
-- Hosted hubs (Azure Notification Hubs, OneSignal) add another processor, plan limits and potential recurring charges without removing Apple signing or Windows identity requirements. Direct delivery avoids this.
+## Server
 
-## Server setup
-Default disabled (also demo/beta). NATIVE_PUSH_ENABLED=true only after approval. APNS_TEAM_ID, APNS_KEY_ID, APNS_PRIVATE_KEY (PEM), FCM_PROJECT_ID, FCM_CLIENT_EMAIL, FCM_PRIVATE_KEY (PEM), WNS_TENANT_ID, WNS_CLIENT_ID, WNS_CLIENT_SECRET. Keep secrets server-side. APNs topic gg.smke.wickcentral; separate sandbox and production tokens. Never rotate VAPID for this change. POST /api/v1/notifications/native/register with {installationId,provider,token}; POST /api/v1/notifications/native/unregister with {installationId}. Native OAuth only. Provider values apns, apns-sandbox, fcm, wns. No token is returned/logged. 
+Use a test environment with background sync enabled. Set `NATIVE_PUSH_ENABLED=true` and configure the provider being tested. Keep private keys and client secrets on the server. Demo mode disables the providers.
 
-## Native build integration (off by default)
-Apple: WickCentralApplePush=true, WickCentralApnsEnvironment=development or production matching provisioning. Confirm actual expanded aps-environment entitlement, Catalyst topic and callback on signed physical devices. Confirm foreground presentation and avoid a duplicate local display.
-Android: create Firebase app gg.smke.wickcentral; provide Platforms/Android/google-services.json locally, do not commit project-specific config; set WickCentralAndroidPush=true and WickCentralFirebaseMessagingVersion to a pinned compatible Xamarin.Firebase.Messaging binding version after restore validation. FCM handles background notification messages; the service handles foreground callbacks and token rotation. Force-stop and devices without Google Play Services cannot be guaranteed.
-Windows: create multitenant Entra application, request PFN mapping, configure packaged framework-dependent build and activation per Microsoft's quickstart. WickCentralWindowsPush=true, public Entra object ID in wickcentral.wns.objectId preference (replace with build-time public configuration before release). Channel acquisition is a starting point; manifest, installer, activation registration and real closed-app toast are release blockers. WNS channels expire after 30 days; renew on launch/resume. Do not claim unpackaged support.
+| Provider | Variables |
+| --- | --- |
+| Apple | `APNS_TOPIC` matching the signed app bundle ID, `APNS_TEAM_ID`, `APNS_KEY_ID`, `APNS_PRIVATE_KEY` (PEM) |
+| Android | `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL`, `FCM_PRIVATE_KEY` (PEM) |
+| Windows | `WNS_TENANT_ID`, `WNS_CLIENT_ID`, `WNS_CLIENT_SECRET` |
 
-## Release gates
-Run npm test, npm run check, npm run native:app:smoke; build all opt-in targets. Node tests mock providers and use SQLite, no network/credentials. Test fresh permission denial, device toggle, announcements preference from PWA, closed-app new school notice, multiple notices, token rotation, offline disable/resume, sign-out and revoke, account switch, concurrent dispatch, invalid endpoints, network timeout, existing assignments/lunch/PWA regression, foreground/background transition. Confirm generic content. Provider auth and actual delivery tests require credentials and signed devices. Do not merge or deploy before gates pass.
+A native OAuth sign-in can post an installation UUID, provider and device token to `/api/v1/notifications/native/register`. Disable delivery by posting the installation UUID to `/api/v1/notifications/native/unregister`. Personal access tokens support local reminders only.
+
+The background worker checks the announcements preference and the active grant. It tracks deliveries per installation and announcement date range. A retryable provider response schedules another attempt after five minutes, up to five attempts. An uncertain delivery is never sent again automatically. If a device signs out offline, revoke its grant from a connected device. An alert already in transit can still arrive.
+
+## Test builds
+
+### iPhone and Mac
+
+Generate the Swift project with XcodeGen. Enable Push Notifications on the app target with a matching App ID, team, provisioning profile and entitlement. Keep the widget target separate. Add `NEXT_BLOCK_PUSH` to the app target’s Swift compilation conditions. Add `NEXT_BLOCK_PUSH_SANDBOX` only for the development APNs environment. Check the signed entitlement and bundle ID. Use the widget settings on iPhone or Settings on Mac to enable school announcements after a remembered OAuth sign-in. The default build script does not provision push entitlements.
+
+### Android
+
+Register the app ID from `WickCentral.App.csproj` with Firebase and place the downloaded configuration in `native/WickCentral.App/Platforms/Android/google-services.json`. Git ignores that file. Build with `-p:WickCentralAndroidPush=true` and enable device alerts. The project pins the Firebase Messaging binding. A compile-only check without the file does not test Firebase initialization. Test on a device with Google Play services.
+
+### Windows
+
+Use a signed MSIX build with a registered package family and the matching Entra application. Set `WickCentralWindowsPush=true` and `NextBlockWnsObjectId` to the public application object ID. The draft requests a channel. Package identity mapping, activation registration and signed installer verification are still pending. An unpackaged compile check does not verify closed-app delivery.
+
+## Verification
+
+Run `node --test tests/native-push.test.mjs tests/oauth.test.mjs` for local delivery and API coverage. Before release, check permission denial, sign-out, offline disable, grant revocation, account switching, token rotation, foreground and closed-app delivery, notification taps, duplicates and preference changes on signed devices. Confirm that the lock screen contains no student details and that existing local reminders and Web Push still work.

@@ -1,15 +1,16 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "WickCentral",
-  "version": "1.1.0",
+  "productName": "Next Block",
+  "version": "2.0.2",
   "identifier": "gg.smke.wickcentral",
   "build": {
-    "frontendDist": "https://wc.smke.gg"
+    "frontendDist": "https://nextblock.fyi"
   },
   "app": {
     "windows": [
       {
-        "title": "WickCentral",
+        "create": false,
+        "title": "Next Block",
         "width": 1280,
         "height": 820,
         "minWidth": 360,
@@ -26,7 +27,7 @@
     "category": "Education",
     "targets": "all",
     "shortDescription": "Your school day, in one place.",
-    "longDescription": "WickCentral combines your rotating schedule, assignments, classes, lunch menus, and school updates.",
+    "longDescription": "Next Block combines your rotating schedule, assignments, classes, lunch menus, and school updates.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

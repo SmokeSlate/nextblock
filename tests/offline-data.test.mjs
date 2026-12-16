@@ -4,7 +4,7 @@ import {createOfflineSnapshot,restoreOfflineSnapshot,OFFLINE_SNAPSHOT_MAX_AGE} f
 
 const NOW=Date.parse('2026-10-10T14:00:00Z');
 const source=()=>({
- config:{schoolName:'School'},exceptions:{},settings:{grade:'10',theme:'dark',appName:'My School',courseBlocks:{secret:'A'},hiddenCourses:['secret'],discoverable:true,lunchOrderDays:{}},
+ config:{schoolName:'School'},exceptions:{},settings:{grade:'10',theme:'dark',density:'compact',appName:'My School',courseBlocks:{secret:'A'},hiddenCourses:['secret'],discoverable:true,lunchOrderDays:{}},
  user:{id:'user-1',name:'Alex Student',email:'alex@example.invalid'},csrf:'secret',demo:false,beta:true,serverNow:'2026-10-10T14:00:00Z',
  assignments:[
   {course_id:'course-a',id:'one',title:'Essay',description:'Draft two pages',due_at:'2026-10-11T20:00:00Z',url:'https://classroom.example/one',state:'CREATED',late:false,course_name:'English',source:'classroom',course_visibility:'visible',completion_url:'https://classroom.example/done'},
@@ -32,6 +32,7 @@ test('offline snapshot restores the read-only client shape within 24 hours',()=>
  assert.equal(restored.assignments[0].title,'Essay');
  assert.equal(restored.lunch[0].summary,'Pasta');
  assert.equal(restored.beta,true);
+ assert.equal(restored.settings.density,'compact');
  assert.deepEqual(restored.tasks,[]);
  assert.equal(restoreOfflineSnapshot(snapshot,{now:NOW+OFFLINE_SNAPSHOT_MAX_AGE+1}),null);
 });

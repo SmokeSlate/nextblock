@@ -10,8 +10,8 @@ export function detectCourseBlock(course={}){
  return new Set(delimited).size===1?delimited[0]:null;
 }
 
-export function detectedCourseMappings(courses=[],existing={}){
- const reserved=new Set(Object.values(existing).filter(value=>BLOCKS.includes(value)));
+export function detectedCourseMappings(courses=[],existing={},manualClasses=[]){
+ const reserved=new Set([...Object.values(existing),...manualClasses.map(c=>c.block)].filter(value=>BLOCKS.includes(value)));
  const claims=new Map();
  for(const course of courses){if(Object.hasOwn(existing,course.id))continue;const block=detectCourseBlock(course);if(!block||reserved.has(block))continue;const list=claims.get(block)||[];list.push(course.id);claims.set(block,list);}
  const additions={};for(const [block,ids] of claims)if(ids.length===1)additions[ids[0]]=block;

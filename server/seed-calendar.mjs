@@ -20,12 +20,29 @@ export function seedReferenceCalendar(db){
 
 /** One-time import of the printed 2026–27 Upper School planner supplied by the operator. */
 export function seedPlannerCalendar(db){
- const marker='planner-calendar-2026-27-v3';if(db.prepare('SELECT key FROM settings WHERE key=?').get(marker))return false;
+ const marker='planner-calendar-2026-27-v4';if(db.prepare('SELECT key FROM settings WHERE key=?').get(marker))return false;
  const current=getConfig(db);if(!current.startDate.startsWith('2026-'))return false;
  const now=Date.now();db.exec('BEGIN IMMEDIATE');try{
+  const film=validateException(plannerExceptions.find(item=>item.date==='2026-11-12'));
+  const patchFilm=()=>{
+   const oldFilm=structuredClone(film);
+   oldFilm.label='North Film Trust · adjusted schedule';
+   for(const key of ['variant1','variant2'])oldFilm.variants[key].splice(0,3,
+    {label:'Advisory',start:'07:45',end:'08:00',type:'advisory'},
+    {label:'North Film Trust',start:'08:00',end:'11:00',type:'assembly'});
+   const stored=db.prepare('SELECT value FROM exceptions WHERE date=?').get(film.date);
+   if(stored&&JSON.stringify(JSON.parse(stored.value))===JSON.stringify(oldFilm))
+    db.prepare('UPDATE exceptions SET value=?,updated_at=? WHERE date=?').run(JSON.stringify(film),now,film.date);
+  };
+  if(db.prepare("SELECT key FROM settings WHERE key='planner-calendar-2026-27-v3'").get()){
+   patchFilm();
+   db.prepare('INSERT INTO settings VALUES(?,?)').run(marker,'imported');db.exec('COMMIT');return true;
+  }
   if(db.prepare("SELECT key FROM settings WHERE key='planner-calendar-2026-27-v2'").get()){
    const correction=validateException(plannerExceptions.find(item=>item.date==='2026-10-16'));
    db.prepare('INSERT OR REPLACE INTO exceptions VALUES(?,?,?)').run(correction.date,JSON.stringify(correction),now);
+   patchFilm();
+   db.prepare('INSERT INTO settings VALUES(?,?)').run('planner-calendar-2026-27-v3','imported');
    db.prepare('INSERT INTO settings VALUES(?,?)').run(marker,'imported');db.exec('COMMIT');return true;
   }
   db.prepare("UPDATE settings SET value=? WHERE key='school'").run(JSON.stringify(plannerConfig));

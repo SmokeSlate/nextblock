@@ -1,34 +1,35 @@
-# Canvas setup
+# Canvas setup for Next Block
 
-WickCentral uses Canvas's official REST API with a personal access token. Each signed-in student supplies their own token. The server fixes the Canvas site address, so students cannot redirect requests to another host.
+For the hosted site, use `https://nextblock.fyi/auth/canvas/callback` as the callback. Students manage their connection in [Settings → Connections](https://nextblock.fyi/#settings/connections). Classroom stream alerts come from Google and do not use Canvas permissions.
 
-## Server setup
+Canvas OAuth lets students sign in with the school's Canvas account and authorize read access to their coursework. The server uses one Canvas site per deployment.
 
-Set the school's exact Canvas origin in `.env`:
+## Register the developer key
+
+Ask the school's Canvas root-account administrator for an API developer key. Enable **Enforce Scopes** and **Allow Include Parameters**. Next Block uses `include[]=submission` to read each student's assignment status. Grant these scopes.
+
+```text
+url:GET|/api/v1/users/:user_id/profile
+url:GET|/api/v1/courses
+url:GET|/api/v1/courses/:course_id/assignments
+```
+
+Register the exact Next Block redirect URI in the key settings. For example, if `APP_ORIGIN` is `https://schedule.your-domain.example`, register `https://schedule.your-domain.example/auth/canvas/callback`. Enter the key ID and secret in `.env` and restart Next Block.
 
 ```dotenv
 CANVAS_ORIGIN=https://school.instructure.com
+CANVAS_OAUTH_CLIENT_ID=your-developer-key-id
+CANVAS_OAUTH_CLIENT_SECRET=your-developer-key-secret
 ```
 
-Restart WickCentral after changing it. `CANVAS_TOKEN_OWNER_EMAIL` is no longer required.
+Instructure documents [developer keys](https://developerdocs.instructure.com/services/canvas/oauth2/file.developer_keys) and the [OAuth authorization and refresh flows](https://developerdocs.instructure.com/services/canvas/oauth2/file.oauth_endpoints).
 
-## Connect Canvas
+## Sign in and connect
 
-1. Sign in to WickCentral with an accepted school account.
-2. In Canvas, open **Account → Settings → Approved Integrations** and create an access token for WickCentral.
-3. In WickCentral, open Settings or the guided setup.
-4. Paste the token once and choose **Connect Canvas**.
+- If you already have a Next Block account, sign in the usual way. Open **Settings**, find **Canvas**, and choose **Connect Canvas** or **Enable Canvas sign-in**. After authorization, you can use either linked provider to sign in to that account.
+- If you're new to Next Block, choose **Continue with Canvas** and authorize access. A new account requires a Canvas login or primary email from an approved school domain.
+- To add Google to a Canvas-first account, choose **Link Google account** in Settings. Next Block checks the Google identity before activating Google sign-in and Classroom setup.
 
-WickCentral validates the token with `GET /api/v1/users/self/profile`, encrypts it with AES-256-GCM and user-bound associated data, and imports that student's active courses and assignments. The token never appears in a URL, API response, log, or account export.
+Next Block imports active courses and assignments after connecting. It refreshes encrypted Canvas credentials as needed and checks coursework every 30 minutes while background sync is enabled. A rejected authorization pauses automatic sync until you reconnect Canvas. **Disconnect sync** erases Next Block's OAuth credentials and preserves imported data and your Canvas sign-in. Manage the original authorization in Canvas under **Account â†’ Settings â†’ Approved Integrations**.
 
-The server syncs every connected Canvas account every 30 minutes, one account at a time. Temporary failures use increasing delays. An expired or rejected token pauses requests for that account until the student replaces it or starts a manual sync.
-
-Disconnecting Canvas erases WickCentral's encrypted copy. It does not revoke the original token. Students should revoke unused tokens in Canvas too.
-
-## Scope and policy boundary
-
-WickCentral calls read endpoints for the token owner's profile, active courses, assignments, and submission state. Personal tokens can carry all permissions granted to their owner, so treat them like passwords. The deployment administrator should confirm that the school's Canvas policy permits personal tokens before enabling `CANVAS_ORIGIN`.
-
-## Course removal
-
-Hiding keeps a course in WickCentral but omits it from normal views and generated calendars. Removing deletes the local course and assignments and keeps a small tombstone so later syncs do not re-import it. Restoring removes that tombstone. None of these actions unenrolls the student in Canvas.
+Previously saved personal tokens keep working. Set `CANVAS_ORIGIN` to let signed-in users connect with a personal token. Adding the developer key enables Canvas OAuth and Canvas sign-in alongside personal tokens.

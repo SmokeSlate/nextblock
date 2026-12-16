@@ -1,5 +1,7 @@
 # Canvas background sync
 
+> Next Block design record. Screens, hostnames and implementation choices may have changed. See the [current guides](../README.md).
+
 ## Problem
 
 Canvas already had a minute timer in `server/index.mjs`, but it used the last successful sync as its only clock. A failed request therefore retried every minute, and manual sync could overlap the background request. The background behavior also had no direct test boundary.
@@ -39,7 +41,7 @@ Keeping the query in `server/index.mjs` was smaller, but it left retry policy an
 ## Open questions and risks
 
 - Is a 30-minute successful-sync cadence acceptable to the Canvas administrator?
-- If WickCentral ever runs more than one Node process, should the in-process run map become a SQLite lease?
+- If Next Block ever runs more than one Node process, should the in-process run map become a SQLite lease?
 
 ## Next implementation step
 

@@ -10,6 +10,7 @@ internal static class Theme
 
     public static ColorTheme Palette { get; private set; } = ReadColor();
     public static Appearance Mode { get; private set; } = ReadAppearance();
+    public static event Action? Changed;
 
     public static void Initialize(Application app)
     {
@@ -67,6 +68,10 @@ internal static class Theme
             _ => new PaletteColors("#17211E", "#202D27", "#2A3931", "#E6ECE4", "#A1B0A5", "#36483D", "#9DD9B4", "#1C3C32", "#10221A", "#1A4235", "#D4E9DD")
         };
         var r = app.Resources;
+        r["Wordmark"] = ImageSource.FromFile(dark ? "nextblock_cream.png" : "nextblock_forest.png");
+        var subjects = new[] { "#C8BBE0", "#A7C9E2", "#B6D6B1", "#EEC29B", "#E9B5AD", "#AFDAD6", "#EDDA92" };
+        for (var i = 0; i < subjects.Length; i++)
+            r[$"Block{(char)('A' + i)}"] = Color.FromArgb(subjects[i]).WithAlpha(dark ? 0.24f : 0.54f);
         r["Page"] = Color.FromArgb(palette.Page);
         r["Surface"] = Color.FromArgb(palette.Surface);
         r["SurfaceAlt"] = Color.FromArgb(palette.SurfaceAlt);
@@ -84,9 +89,28 @@ internal static class Theme
         r["Danger"] = Color.FromArgb(dark ? "#F2A9A1" : "#BB4C43");
         r["Input"] = Color.FromArgb(dark ? palette.SurfaceAlt : "#FFFFFF");
         r["Tab"] = Color.FromArgb(dark ? palette.Page : "#FFFFFF");
+        r["SegmentTrack"] = Color.FromArgb((Palette, dark) switch
+        {
+            (ColorTheme.RoseSage, false) => "#EAE0E3",
+            (ColorTheme.RoseSage, true) => "#1B3530",
+            (ColorTheme.DuskGold, false) => "#E8E8F0",
+            (ColorTheme.DuskGold, true) => "#2C2D40",
+            (_, false) => "#E8EBE5",
+            _ => "#1B2723"
+        });
+        r["SegmentThumb"] = Color.FromArgb((Palette, dark) switch
+        {
+            (ColorTheme.RoseSage, false) => "#FFFFFF",
+            (ColorTheme.RoseSage, true) => "#304F47",
+            (ColorTheme.DuskGold, false) => "#FFFFFF",
+            (ColorTheme.DuskGold, true) => "#42445E",
+            (_, false) => "#FFFFFF",
+            _ => "#2E4037"
+        });
         var iconVariant = $"{Palette.ToString().ToLowerInvariant()}_{(dark ? "dark" : "light")}";
         foreach (var kind in new[] { "advisory", "assembly", "free", "other", "lunch" })
             r[$"PeriodIcon_{kind}"] = ImageSource.FromFile($"period_{kind}_{iconVariant}.png");
+        Changed?.Invoke();
     }
 
     private sealed record PaletteColors(string Page, string Surface, string SurfaceAlt, string Text,

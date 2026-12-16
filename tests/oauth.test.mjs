@@ -7,10 +7,10 @@ import {seedDemo} from '../server/demo.mjs';
 import {createApp} from '../server/app.mjs';
 import {hash} from '../server/security.mjs';
 
-async function fixture(t){
+async function fixture(t,options={}){
  const db=openDatabase(':memory:');seedDemo(db);
  const env={demo:true,secure:false,key:randomBytes(32),origin:'http://localhost:0',domains:['example.invalid'],admins:[],verifiedStudents:[],automation:false};
- const server=createApp(db,env);server.listen(0,'127.0.0.1');await once(server,'listening');env.origin='http://127.0.0.1:'+server.address().port;
+ const server=createApp(db,env,options);server.listen(0,'127.0.0.1');await once(server,'listening');env.origin='http://127.0.0.1:'+server.address().port;
  t.after(async()=>{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));db.close();});
  db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(hash('browser-session'),'demo-user','browser-csrf',Date.now()+3600000);
  const call=(path,{method='GET',body,browser=false,bearer,form=false,csrf=true,origin=env.origin}={})=>fetch(env.origin+path,{method,redirect:'manual',headers:{...(browser?{Cookie:'wickcentral_session=browser-session',...(origin===null?{}:{Origin:origin}),...(csrf?{'X-CSRF-Token':'browser-csrf'}:{})}:{}),...(bearer?{Authorization:'Bearer '+bearer}:{}),...(body!==undefined?{'Content-Type':form?'application/x-www-form-urlencoded':'application/json'}:{})},body:body===undefined?undefined:form?new URLSearchParams(body):JSON.stringify(body)});
@@ -57,7 +57,7 @@ test('native sign-in finishes in the browser and returns a code to the app witho
  const page=await call(new URL(attempt.browser_url).pathname+new URL(attempt.browser_url).search,{browser:true});
  assert.equal(page.status,200);const consent=await page.text();assert.match(consent,/Allow access/);assert.ok(consent.includes(attempt.display_code));
  const approval=await call('/oauth/native/connect',{method:'POST',browser:true,form:true,body:{id:attempt.id,csrf:'browser-csrf',decision:'allow'}});
- assert.equal(approval.status,200);assert.match(await approval.text(),/return to WickCentral/);
+ assert.equal(approval.status,200);assert.match(await approval.text(),/return to Next Block/);
  const ready=await(await poll(attempt.poll_token)).json();assert.equal(ready.status,'approved');assert.equal(ready.state,state);
  const tokens=await exchange(call,ready.code);assert.equal(tokens.status,200);
  assert.equal((await call('/api/v1/me',{bearer:(await tokens.json()).access_token})).status,200);
@@ -122,7 +122,7 @@ test('users register public clients with exact redirects and revoke their grants
 test('users can disconnect the built-in native app from web Settings',async t=>{
  const {call}=await fixture(t),code=await grant(call),tokens=await(await exchange(call,code)).json();
  const bootstrap=await(await call('/api/bootstrap',{browser:true})).json();
- const native=bootstrap.oauthGrants.find(item=>item.clientId==='wickcentral-native');assert.equal(native.appName,'WickCentral native app');
+ const native=bootstrap.oauthGrants.find(item=>item.clientId==='wickcentral-native');assert.equal(native.appName,'Next Block native app');
  assert.equal((await call('/api/developer/oauth-grants/'+native.id,{method:'DELETE',browser:true})).status,200);
  assert.equal((await call('/api/v1/me',{bearer:tokens.access_token})).status,401);
 });
@@ -133,4 +133,61 @@ test('suspending an account immediately stops OAuth access and refresh',async t=
  assert.equal((await call('/api/v1/me',{bearer:tokens.access_token})).status,401);
  const refresh=await call('/oauth/token',{method:'POST',form:true,body:{grant_type:'refresh_token',client_id:'wickcentral-native',refresh_token:tokens.refresh_token}});
  assert.equal(refresh.status,400);
+});
+test('scoped personal tokens isolate settings, course chat and write access',async t=>{
+ const {call}=await fixture(t);
+ const issue=scopes=>call('/api/developer/tokens',{browser:true,method:'POST',body:{name:'Shortcut',scopes}});
+ for(const scopes of [[],null,['api','tasks:read'],['tasks:delete'],['constructor']])assert.equal((await issue(scopes)).status,400);
+ const {token:bearer}=await (await issue(['settings:write','courses:read'])).json();
+ const saved=await call('/api/v1/settings',{bearer,method:'PATCH',body:{displayName:'Alex',grade:'10',lunchVariant:'variant1'}});
+ assert.equal(saved.status,200);
+ assert.equal((await saved.json()).data.displayName,'Alex');
+ assert.equal((await (await call('/api/v1/settings',{bearer})).json()).data.grade,'10');
+ for(const path of ['tasks','me','courses/1/chat','courses/1/classmates','clubs/1/members','calendar.ics']){
+  assert.equal((await call('/api/v1/'+path,{bearer})).status,403,path);
+ }
+ assert.equal((await call('/api/v1/tasks',{method:'POST',bearer,body:{title:'No'}})).status,403);
+ assert.equal((await call('/api/v1/courses',{bearer})).status,200);
+ const read=await (await issue(['settings:read'])).json();
+ assert.equal((await call('/api/v1/settings',{method:'PATCH',bearer:read.token,body:{grade:'12'}})).status,403);
+ assert.equal((await (await call('/api/v1/settings',{bearer:read.token})).json()).data.grade,'10');
+});
+
+test('OAuth consent, exchange and refresh stay within registered and requested scopes',async t=>{
+ const {call}=await fixture(t),redirect='https://example.org/callback';
+ const client=await (await call('/api/developer/oauth-clients',{method:'POST',browser:true,body:{name:'Planner',redirectUris:[redirect],scopes:['tasks:write','schedule:read']}})).json();
+ const request=scope=>authorizeUrl(client.id,redirect).replace('scope=api','scope='+encodeURIComponent(scope));
+ for(const scope of ['api','settings:write','schedule:write','unknown',''])assert.equal((await call(request(scope),{browser:true})).status,400);
+ const url=request('tasks:read');
+ const page=await (await call(url,{browser:true})).text();
+ assert.match(page,/Read personal tasks/);
+ assert.doesNotMatch(page,/create, edit and delete/);
+ const code=await grant(call,url);
+ const tokens=await (await exchange(call,code,{clientId:client.id,redirect})).json();
+ assert.equal(tokens.scope,'tasks:read');
+ const refresh=scope=>call('/oauth/token',{method:'POST',form:true,body:{grant_type:'refresh_token',client_id:client.id,refresh_token:tokens.refresh_token,scope}});
+ assert.equal((await refresh('api')).status,400);
+ const rotated=await (await refresh('tasks:read')).json();
+ assert.equal(rotated.scope,'tasks:read');
+ for(const bearer of [tokens.access_token,rotated.access_token]){
+  assert.equal((await call('/api/v1/tasks',{bearer})).status,200);
+  assert.equal((await call('/api/v1/tasks',{bearer,method:'POST',body:{title:'No'}})).status,403);
+  assert.equal((await call('/api/v1/schedule',{bearer})).status,403);
+ }
+});
+
+test('native notification endpoints pass the signed-in installation to the delivery service',async t=>{
+ const calls=[];
+ const {call,db}=await fixture(t,{nativePush:{
+  register(...params){calls.push(params);return {registered:true};},
+  unregister(...params){calls.push(params);return {removed:true};}
+ }});
+ const {access_token:bearer}=await (await exchange(call,await grant(call))).json();
+ const grantId=db.prepare('SELECT id FROM oauth_grants WHERE client_id=?').get('wickcentral-native').id;
+ const installationId='12345678-1234-4234-8234-123456789abc';
+ const device={installationId,provider:'fcm',token:'test-device'};
+ const send=async(action,body)=>(await call('/api/v1/notifications/native/'+action,{method:'POST',bearer,body})).json();
+ assert.deepEqual(await send('register',device),{data:{registered:true}});
+ assert.deepEqual(await send('unregister',{installationId}),{data:{removed:true}});
+ assert.deepEqual(calls,[['demo-user',grantId,device],['demo-user',grantId,{installationId}]]);
 });

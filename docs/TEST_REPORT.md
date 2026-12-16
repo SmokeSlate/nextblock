@@ -1,4 +1,4 @@
-> **Legacy baseline document (September 6, 2026).** Retained for the original WickCentral features. For version 1.1.0 email/calendar automation and current deployment requirements, use [DEPLOY.md](../DEPLOY.md), [AUTOMATION.md](AUTOMATION.md) and [the current test report](AUTOMATION_TEST_REPORT.md). Older dependency, permission and test-count statements below do not describe the new automation stack.
+> Historical record from September 6, 2026. For Next Block 2.0 setup, permissions and tests, see the [documentation index](README.md) and [deployment guide](../DEPLOY.md).
 
 # Test and delivery report
 

@@ -1,9 +1,11 @@
-# WickCentral API design
+# Next Block API design
+
+> Next Block design record. Screens, hostnames and implementation choices may have changed. See the [current guides](../README.md).
 
 ## Caller usage
 
 1. A signed-in student creates a named API token in Settings.
-2. WickCentral shows the token once and stores only its SHA-256 hash.
+2. Next Block shows the token once and stores only its SHA-256 hash.
 3. A client sends `Authorization: Bearer wc_pat_...` to `/api/v1/*`.
 4. Reads return only that student's data. Writes use the same validation and ownership rules as the web app.
 5. The student can revoke each token from Settings. Account deletion removes every token through the database foreign key.

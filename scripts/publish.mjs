@@ -17,7 +17,7 @@ const tracked=run('git',['ls-files'],{capture:true}).split('\n');
 if(tracked.some(p=>/^\.env($|\.)/.test(p)&&p!=='.env.example'||/^(data|node_modules)\//.test(p)||/\.(db|sqlite|pem|key)$/.test(p)))throw new Error('A sensitive or runtime file is tracked. Remove it before publishing.');
 if(!run('git',['config','user.name'],{optional:true,capture:true}))run('git',['config','user.name',owner]);
 if(!run('git',['config','user.email'],{optional:true,capture:true}))run('git',['config','user.email',`${owner}@users.noreply.github.com`]);
-const status=run('git',['status','--porcelain'],{capture:true});if(status)run('git',['commit','-m','Build WickCentral: private student PWA, Classroom sync, calendars and Docker']);
+const status=run('git',['status','--porcelain'],{capture:true});if(status)run('git',['commit','-m','Build Next Block: private student PWA, Classroom sync, calendars and Docker']);
 run('gh',['repo','create',full,'--private','--source=.','--remote=origin','--push']);
 const info=JSON.parse(run('gh',['repo','view',full,'--json','url,isPrivate'],{capture:true}));
 if(!info.isPrivate)throw new Error('Privacy verification failed. Check the repository immediately.');

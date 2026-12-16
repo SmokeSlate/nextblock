@@ -1,5 +1,7 @@
 # Clubs and student management beta
 
+> Next Block design record. Screens, hostnames and implementation choices may have changed. See the [current guides](../README.md).
+
 ## Goal
 
 Publish an isolated, fictional-data beta at `betawc.smke.gg` that adds club discovery, membership workflows, club leadership tools, and an administrator-only student directory without putting production data or the production database at risk.

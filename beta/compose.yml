@@ -1,0 +1,23 @@
+name: next-block-beta
+services:
+  web:
+    build:
+      context: ..
+      dockerfile: beta/Dockerfile
+    image: next-block-beta:local
+    ports: ["127.0.0.1:3015:3015"]
+    restart: unless-stopped
+    read_only: true
+    environment:
+      NEXT_BLOCK_ORIGIN: ${NEXT_BLOCK_ORIGIN:-https://beta.nextblock.fyi}
+      NEXT_BLOCK_ISSUER: ${NEXT_BLOCK_ISSUER:-https://nextblock.fyi}
+      BETA_SESSION_DB: /srv/sessions/oauth.sqlite
+    volumes:
+      - sessions:/srv/sessions
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+volumes:
+  sessions:

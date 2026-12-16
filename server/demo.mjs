@@ -1,5 +1,6 @@
 import {defaultConfig} from '../public/core/schedule.js';
 import {defaultSettings,transaction} from './db.mjs';
+import {preserveStreams} from './classroom-stream.mjs';
 export function seedDemo(db){
  const c=defaultConfig(2026);c.verified=true;c.anchorDate='2026-09-08';c.sourceNote='FICTIONAL DEMO DATA — not an official North calendar.';
  const now=Date.now();
@@ -17,10 +18,14 @@ export function seedDemo(db){
  db.prepare('INSERT OR IGNORE INTO tasks VALUES(?,?,?,?,?,?)').run('demo-task','demo-user','Bring lab notebook','2026-09-08',0,now);
  const exceptions=[{date:'2026-09-07',kind:'closed',label:'Demo: holiday'},{date:'2026-09-11',kind:'special',label:'Demo: early dismissal',dismissal:'12:00'}];
  for(const e of exceptions)db.prepare('INSERT OR REPLACE INTO exceptions VALUES(?,?,?)').run(e.date,JSON.stringify(e),now);
- for(const [school,menus] of [['north',[['08',['Lemon herb chicken','Roasted vegetables','Brown rice','Seasonal fruit']],['09',['Pasta with tomato basil sauce','Garden salad','Fresh bread']],['10',['Build-your-own grain bowl','Roasted chickpeas','Steamed broccoli']],['11',['Turkey or hummus sandwich','Tomato soup','Apple slices']]]],['south',[['08',['Chicken sandwich','Smash burgers','Waffle fries','Vegetarian chili']],['09',['Chicken parmesan','Penne marinara','Roasted broccoli']],['10',['Beef tacos','Cilantro rice','Black beans']],['11',['Macaroni and cheese','Tomato soup','Garden salad']]]]])for(const [i,items] of menus)db.prepare('INSERT OR REPLACE INTO lunch(school,date,items,updated_at) VALUES(?,?,?,?)').run(school,'2026-09-'+i,JSON.stringify(items),now);
+ for(const [school,menus] of [['north',[['03',['Grilled salmon','Wild rice pilaf','Roasted asparagus','Fresh berries']],['04',['Margherita flatbread','Caesar salad','Minestrone soup']],['08',['Lemon herb chicken','Roasted vegetables','Brown rice','Seasonal fruit']],['09',['Pasta with tomato basil sauce','Garden salad','Fresh bread']],['10',['Build-your-own grain bowl','Roasted chickpeas','Steamed broccoli']],['11',['Turkey or hummus sandwich','Tomato soup','Apple slices']]]],['south',[['03',['Teriyaki tofu bowl','Jasmine rice','Steamed edamame']],['04',['Cheese quesadillas','Corn salsa','Refried beans']],['08',['Chicken sandwich','Smash burgers','Waffle fries','Vegetarian chili']],['09',['Chicken parmesan','Penne marinara','Roasted broccoli']],['10',['Beef tacos','Cilantro rice','Black beans']],['11',['Macaroni and cheese','Tomato soup','Garden salad']]]]])for(const [i,items] of menus)db.prepare('INSERT OR REPLACE INTO lunch(school,date,items,updated_at) VALUES(?,?,?,?)').run(school,'2026-09-'+i,JSON.stringify(items),now);
  db.prepare('INSERT OR REPLACE INTO feed_status VALUES(?,?,?,?)').run('lunch',now,now,null);
  db.prepare('INSERT OR REPLACE INTO feed_status VALUES(?,?,?,?)').run('lunch-south',now,now,null);
  db.prepare('INSERT OR REPLACE INTO announcements VALUES(?,?,?,?,?,?)').run('demo-notice','A shorter Friday','Demo: classes finish at noon on Friday. Check the updated schedule.','2026-09-08','2026-09-11','info');
+ preserveStreams(db,'demo-user',[
+  {courseId:'demo-B',announcement:[{id:'lab',body:'Meet in the science lab tomorrow. Bring your goggles and lab notebook.',postedAt:new Date(now-3600000).toISOString()}],assignment:[],material:[]},
+  {courseId:'demo-A',announcement:[],assignment:[],material:[{id:'reading',title:'Discussion questions',body:'Choose one of the prompts for our next seminar.',postedAt:new Date(now-7200000).toISOString()}]},
+ ],now)(new Set(['demo-A','demo-B']));
  const clubs=[
   ['demo-club-robotics','robotics','Robotics Team','Build, program, and compete with student-designed robots.','STEM','Tuesdays · 3:15 PM','Innovation Lab','["robots","engineering"]','published','approval'],
   ['demo-club-newspaper','student-newspaper','Student Newspaper','Report school stories, take photos, and publish the weekly edition.','Media','Thursdays · Lunch','Library','["writing","photography"]','published','open'],

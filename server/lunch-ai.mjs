@@ -1,13 +1,20 @@
 import {createHash} from 'node:crypto';
-import {schoolDate} from '../public/core/schedule.js';
+import {schoolDate,validDate} from '../public/core/schedule.js';
+import {northHighlightItems,isClosedMenu} from '../public/core/lunch-menu.js';
 
 const MAX_INPUT_CHARS=30000;
 const MAX_ITEMS_PER_DAY=40;
 const EMOJI_BY_CODE={A:'🍽️',B:'🥪',C:'🍗',D:'🍰',E:'🍳',F:'🐟',M:'🍖',P:'🍝',R:'🍚',S:'🥗',T:'🌮',U:'🍲',V:'🍎',X:'🍕'};
 const outputSchema=count=>({type:'object',additionalProperties:false,required:['codes'],properties:{codes:{type:'string',minLength:count,maxLength:count}}});
 
-function rawRows(db){
- return db.prepare('SELECT school,date,items,updated_at FROM lunch ORDER BY school,date').all().flatMap(row=>{
+function rawRows(db,{startMonth=null,endMonth=null,school=null}={}){
+ const clauses=[],params=[];
+ if(school){clauses.push('school=?');params.push(school);}
+ if(startMonth){clauses.push('date>=?');params.push(`${startMonth}-01`);}
+ if(endMonth){clauses.push('date<=?');params.push(`${endMonth}-31`);}
+ const where=clauses.length?` WHERE ${clauses.join(' AND ')}`:'';
+ return db.prepare(`SELECT school,date,items,updated_at FROM lunch${where} ORDER BY school,date`).all(...params).flatMap(row=>{
+  if(!validDate(row.date))return [];
   try{const items=JSON.parse(row.items);return Array.isArray(items)?[{...row,items:items.map(String)}]:[];}catch{return[];}
  });
 }
@@ -29,10 +36,22 @@ export function cleanMenuText(value){
  if(letters&&(letters===letters.toLowerCase()||letters===letters.toUpperCase()))text=text.toLowerCase().replace(/(^|[\s/(-])\p{L}/gu,match=>match.toUpperCase());
  return text.replace(/\bBbq\b/g,'BBQ').replace(/\bBlt\b/g,'BLT').replace(/\bPb&j\b/gi,'PB&J');
 }
+const graphemeSegmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'});
+export function clipText(value,maxLength){
+ const text=String(value||'').toWellFormed();
+ if(text.length<=maxLength)return text;
+ const limit=Math.max(1,maxLength);
+ let out='';
+ for(const {segment} of graphemeSegmenter.segment(text)){
+  if(out.length+segment.length>limit)break;
+  out+=segment;
+ }
+ return out;
+}
 export function lunchSummary(items,{maxItems=3,maxLength=120}={}){
- const list=(Array.isArray(items)?items:[]).map(item=>String(item||'').replace(/\s+/g,' ').trim()).filter(Boolean),shown=list.slice(0,maxItems).join(', '),remaining=Math.max(0,list.length-maxItems),suffix=remaining?` +${remaining} more`:'';
+ const list=(Array.isArray(items)?items:[]).map(item=>String(item||'').toWellFormed().replace(/\s+/g,' ').trim()).filter(Boolean),shown=list.slice(0,maxItems).join(', '),remaining=Math.max(0,list.length-maxItems),suffix=remaining?` +${remaining} more`:'';
  if(!shown)return'';if(shown.length+suffix.length<=maxLength)return shown+suffix;
- return shown.slice(0,Math.max(1,maxLength-suffix.length-1)).trimEnd()+'…'+suffix;
+ return clipText(shown,Math.max(1,maxLength-suffix.length-1)).trimEnd()+'…'+suffix;
 }
 function validateOutput(group,uniqueItems,value){
  const proposed=typeof value?.codes==='string'?[...value.codes.trim().toUpperCase()]:[];
@@ -53,17 +72,31 @@ export async function formatLunchMonth(group,env,{fetcher=fetch}={}){
  return validateOutput(group,uniqueItems,parseResponse(raw));
 }
 
-export function lunchView(db){
- const rows=rawRows(db),caches=new Map(db.prepare('SELECT school,month,source_hash,formatted FROM lunch_ai_months WHERE formatted IS NOT NULL').all().map(row=>[`${row.school}\n${row.month}`,row]));
+export function lunchView(db,{start=null,end=null,school=null}={}){
+ const startMonth=start?start.slice(0,7):null,endMonth=end?end.slice(0,7):null;
+ const rows=rawRows(db,{startMonth,endMonth,school});
+ const cacheClauses=['formatted IS NOT NULL'],cacheParams=[];
+ if(school){cacheClauses.push('school=?');cacheParams.push(school);}
+ if(startMonth){cacheClauses.push('month>=?');cacheParams.push(startMonth);}
+ if(endMonth){cacheClauses.push('month<=?');cacheParams.push(endMonth);}
+ const caches=new Map(db.prepare(`SELECT school,month,source_hash,formatted FROM lunch_ai_months WHERE ${cacheClauses.join(' AND ')}`).all(...cacheParams).map(row=>[`${row.school}\n${row.month}`,row]));
  const formattedByDay=new Map();
  for(const group of groupRows(rows)){const key=`${group.school}\n${group.month}`,cache=caches.get(key);if(!cache||cache.source_hash!==sourceHash(group))continue;try{const days=JSON.parse(cache.formatted);if(Array.isArray(days))for(const day of days)formattedByDay.set(`${group.school}\n${day.date}`,day.items);}catch{}}
- return rows.map(row=>{const items=formattedByDay.get(`${row.school}\n${row.date}`)||row.items;return{...row,items,summary:lunchSummary(items)};});
+ return rows.filter(row=>(!start||row.date>=start)&&(!end||row.date<=end)).map(row=>{
+  const items=formattedByDay.get(`${row.school}\n${row.date}`)||row.items;
+  const summarySource=row.school==='north'&&!isClosedMenu(items)?northHighlightItems(items):items;
+  return{...row,items,summary:lunchSummary(summarySource.length?summarySource:items)};
+ });
 }
 
 export async function formatNextLunchMonth(db,env,{fetcher=fetch,now=Date.now()}={}){
  if(!env.llamaUrl)return{skipped:true,reason:'not-configured'};
- const current=schoolDate(new Date(now)).slice(0,7),wanted=new Set([current,nextMonth(current)]),groups=groupRows(rawRows(db)).filter(group=>wanted.has(group.month));
- for(const group of groups){
+ const current=schoolDate(new Date(now)).slice(0,7),upcoming=nextMonth(current),allGroups=groupRows(rawRows(db));
+ const prioritized=[
+  ...allGroups.filter(group=>group.month===current||group.month===upcoming),
+  ...allGroups.filter(group=>group.month<current).sort((a,b)=>b.month.localeCompare(a.month)||a.school.localeCompare(b.school))
+ ];
+ for(const group of prioritized){
   const hash=sourceHash(group),cache=db.prepare('SELECT * FROM lunch_ai_months WHERE school=? AND month=?').get(group.school,group.month);
   if(cache?.source_hash===hash&&cache.formatted)continue;
   if(cache?.source_hash===hash&&cache.next_attempt_at&&cache.next_attempt_at>now)continue;

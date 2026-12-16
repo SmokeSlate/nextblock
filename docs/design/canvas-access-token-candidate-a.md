@@ -1,8 +1,10 @@
 # Candidate A: administrator-managed Canvas access tokens
 
+> Next Block design record. Screens, hostnames and implementation choices may have changed. See the [current guides](../README.md).
+
 ## Problem
 
-Replace WickCentral's user-driven Canvas OAuth connection with one Canvas personal access token per WickCentral user, entered and managed only by an administrator. Apps Script remains the sign-in mechanism and source of the local user identity. Canvas is only an academic-data connection.
+Replace Next Block's user-driven Canvas OAuth connection with one Canvas personal access token per Next Block user, entered and managed only by an administrator. Apps Script remains the sign-in mechanism and source of the local user identity. Canvas is only an academic-data connection.
 
 The current Canvas sync boundary is already useful: `server/canvas.mjs` owns Canvas HTTP, pagination, string IDs, normalization, and snapshot import; `server/academic-store.mjs` preserves hidden and removed course behavior across provider syncs. This candidate changes credential provisioning without redesigning those parts.
 
@@ -10,7 +12,7 @@ This design has a release blocker: [Canvas states](https://developerdocs.instruc
 
 ## Usage
 
-An administrator signs in through the existing Apps Script flow, opens **Administration > Canvas connections**, selects an existing WickCentral user, and pastes that user's token once. The server validates the token against the configured Canvas tenant before storing it.
+An administrator signs in through the existing Apps Script flow, opens **Administration > Canvas connections**, selects an existing Next Block user, and pastes that user's token once. The server validates the token against the configured Canvas tenant before storing it.
 
 ```http
 PUT /api/admin/users/:userId/canvas
@@ -40,7 +42,7 @@ canvasConnectionView(db, env, userId)
 adminCanvasConnections(db, env)
 ```
 
-`connectCanvasToken` validates length, calls `GET /api/v1/users/self/profile`, requires the returned primary email to match the target WickCentral user's normalized email, seals `{kind: 'pat', accessToken}` with the existing encryption key and AAD `canvas:<userId>`, upserts the connection, records an audit entry, and queues the first sync. It never returns or logs the token. No administrator override is allowed when identity matching fails.
+`connectCanvasToken` validates length, calls `GET /api/v1/users/self/profile`, requires the returned primary email to match the target Next Block user's normalized email, seals `{kind: 'pat', accessToken}` with the existing encryption key and AAD `canvas:<userId>`, upserts the connection, records an audit entry, and queues the first sync. It never returns or logs the token. No administrator override is allowed when identity matching fails.
 
 Reuse `canvas_connections`:
 
@@ -67,9 +69,9 @@ The existing `course_preferences` contract also remains intact. Hidden courses s
 
 ## Security and failure constraints
 
-- Only an existing WickCentral administrator may create, rotate, or remove a connection. Every mutation requires the current session's CSRF token and writes an audit event containing user IDs, never credentials.
+- Only an existing Next Block administrator may create, rotate, or remove a connection. Every mutation requires the current session's CSRF token and writes an audit event containing user IDs, never credentials.
 - The token is accepted only in a JSON request body, held briefly in memory, encrypted at rest, and redacted from errors. It must not appear in URLs, response bodies, analytics, or logs.
-- A PAT carries the token owner's full Canvas permissions and cannot be narrowed to WickCentral's read scopes. The administrator must not use one shared token for several students.
+- A PAT carries the token owner's full Canvas permissions and cannot be narrowed to Next Block's read scopes. The administrator must not use one shared token for several students.
 - Local disconnect clears the encrypted credential and Canvas-sourced local data, but cannot promise remote revocation. The UI must tell the administrator to revoke the token in Canvas.
 - Failed validation, pagination, or per-course fetching must leave the previous complete snapshot untouched. Bounds, timeouts, opaque `Link` handling, and `application/json+canvas-string-ids` remain mandatory.
 

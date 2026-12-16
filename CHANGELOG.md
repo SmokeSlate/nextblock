@@ -1,4 +1,4 @@
-# WickCentral changelog
+# Next Block changelog
 
 ## Unreleased
 
@@ -26,7 +26,7 @@
 ## 1.2.0 — September 22, 2026
 
 - Google authorization now returns immediately and schedules the first sync in the background.
-- The Apps Script bootstrap caches its signed runtime in Script Properties and checks WickCentral for updates.
+- The Apps Script bootstrap caches its signed runtime in Script Properties and checks Next Block for updates.
 - Added a guided setup tour for class mapping/removal, optional Canvas setup, and phone calendars.
 - Redesigned Assignments around missing, due today, due tomorrow, this week, later, and completed work.
 - Added a Help area under the profile menu with setup instructions, troubleshooting, and release notes.
@@ -39,4 +39,4 @@
 
 ## 1.0.0 — September 6, 2026
 
-- First WickCentral release with rotating schedules, assignments, class mapping, lunch menus, and calendar exports.
+- First Next Block release with rotating schedules, assignments, class mapping, lunch menus, and calendar exports.

@@ -5,7 +5,7 @@ import {schoolDate} from '../public/core/schedule.js';
 
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const tag=s=>hash(s).slice(0,16);
-const title='WickCentral',body='A school alert is available. Open WickCentral to view it.';
+const title='Next Block',body='A school alert is available. Open Next Block to view it.';
 const b64=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
 function jwt(header,claims,key,algorithm,options={}){
  const data=b64(header)+'.'+b64(claims);
@@ -24,7 +24,7 @@ const statusResult=s=>s===429||s>=500?'retry':'rejected';
 export function createProviders(config={}, {fetcher=fetch,clock=Date.now,http2=connect}={}){
  const providers={};
  const apns=config.apns;
- if(apns?.teamId&&apns.keyId&&apns.privateKey){
+ if(apns?.topic&&apns.teamId&&apns.keyId&&apns.privateKey){
   let cached,expires=0;
   const auth=()=>{if(!cached||clock()>=expires){cached=jwt({alg:'ES256',kid:apns.keyId},{iss:apns.teamId,iat:Math.floor(clock()/1000)},apns.privateKey,'sha256',{dsaEncoding:'ieee-p1363'});expires=clock()+45*60000;}return cached;};
   for(const [name,host] of [['apns','api.push.apple.com'],['apns-sandbox','api.sandbox.push.apple.com']]){
@@ -33,7 +33,7 @@ export function createProviders(config={}, {fetcher=fetch,clock=Date.now,http2=c
     if(!session||session.closed||session.destroyed){session=http2('https://'+host);session.on('error',()=>{});}
     const token=auth();
     return new Promise((resolve,reject)=>{
-     const req=session.request({':method':'POST',':path':'/3/device/'+row.token,authorization:'bearer '+token,'apns-topic':'gg.smke.wickcentral','apns-push-type':'alert','apns-priority':'10','apns-expiration':String(Math.floor(clock()/1000)+300),'apns-collapse-id':tag(key)});
+     const req=session.request({':method':'POST',':path':'/3/device/'+row.token,authorization:'bearer '+token,'apns-topic':apns.topic,'apns-push-type':'alert','apns-priority':'10','apns-expiration':String(Math.floor(clock()/1000)+300),'apns-collapse-id':tag(key)});
      let status=0,data='';
      req.setEncoding('utf8');req.setTimeout(15000,()=>req.destroy(Error('APNs timeout')));
      req.on('response',h=>{status=Number(h[':status']);});req.on('data',c=>{data+=c;});req.on('error',reject);
@@ -82,7 +82,7 @@ const tokenValid=(p,t)=>typeof t==='string'&&(p==='wns'?validWnsChannel(t):p.sta
 const live="EXISTS (SELECT 1 FROM oauth_grants g JOIN users u ON u.id=g.user_id WHERE g.id=d.grant_id AND g.user_id=d.user_id AND g.client_id='wickcentral-native' AND g.revoked_at IS NULL AND u.account_status='active' AND EXISTS (SELECT 1 FROM oauth_refresh_tokens r WHERE r.grant_id=g.id AND r.used_at IS NULL AND r.expires_at>?))";
 export function createNativePush(db,env,{providers=createProviders(env.nativePush),clock=Date.now,logger=console}={}){
  function checkGrant(userId,grantId){
-  if(!db.prepare("SELECT 1 FROM oauth_grants WHERE id=? AND user_id=? AND client_id='wickcentral-native' AND revoked_at IS NULL").get(grantId,userId))throw new HttpError(403,'Native push requires WickCentral device sign-in');
+  if(!db.prepare("SELECT 1 FROM oauth_grants WHERE id=? AND user_id=? AND client_id='wickcentral-native' AND revoked_at IS NULL").get(grantId,userId))throw new HttpError(403,'Native push requires Next Block device sign-in');
  }
  function register(userId,grantId,value){
   checkGrant(userId,grantId);

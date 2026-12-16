@@ -15,7 +15,7 @@ namespace WickCentral.App;
 
 public sealed class NativeUpdater(HttpClient http)
 {
-    private static readonly Uri Feed = new("https://wc.smke.gg/native-releases/stable.json");
+    private static readonly Uri Feed = new("https://nextblock.fyi/native-releases/stable.json");
     private readonly UpdateClient client = new(http, Feed);
 
     public string CurrentVersion => $"{AppInfo.Current.VersionString} ({AppInfo.Current.BuildString})";
@@ -53,7 +53,7 @@ public sealed class NativeUpdater(HttpClient http)
         if (!release.Platforms.TryGetValue(platform, out var artifact)) throw new InvalidDataException("No update for this device.");
         var directory = Path.Combine(FileSystem.CacheDirectory, "updates");
         Directory.CreateDirectory(directory);
-        var destination = Path.Combine(directory, $"WickCentral-{release.Version}-{release.Build}{extension}");
+        var destination = Path.Combine(directory, $"Next Block-{release.Version}-{release.Build}{extension}");
         if (!File.Exists(destination) || !await Matches(destination, artifact))
             await client.Download(artifact, destination, progress, cancellation);
         else progress?.Report(1);
@@ -61,11 +61,11 @@ public sealed class NativeUpdater(HttpClient http)
 #if WINDOWS
         Process.Start(new ProcessStartInfo(destination) { UseShellExecute = true });
 #elif MACCATALYST
-        await Launcher.Default.OpenAsync(new OpenFileRequest("Install WickCentral", new ReadOnlyFile(destination)));
+        await Launcher.Default.OpenAsync(new OpenFileRequest("Install Next Block", new ReadOnlyFile(destination)));
 #elif ANDROID
         var context = Android.App.Application.Context;
         if (OperatingSystem.IsAndroidVersionAtLeast(26) && !EnsureInstallPermission(context))
-            throw new InvalidOperationException("Allow WickCentral to install updates, then tap Install again.");
+            throw new InvalidOperationException("Allow Next Block to install updates, then tap Install again.");
         var uri = AndroidX.Core.Content.FileProvider.GetUriForFile(context, context.PackageName + ".fileprovider", new Java.IO.File(destination));
         var intent = new Intent(Intent.ActionView);
         intent.SetDataAndType(uri, "application/vnd.android.package-archive");

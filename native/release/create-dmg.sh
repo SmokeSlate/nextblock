@@ -19,6 +19,6 @@ mkdir -p "$output"
 "$dmgbuild" -s "$repo/native/release/dmg-settings.py" \
   -D "app=$app" \
   -D "background=$repo/native/release/dmg-background.png" \
-  "WickCentral $version" "$output/WickCentral-$version.dmg"
-hdiutil verify "$output/WickCentral-$version.dmg" -quiet
-echo "Created $output/WickCentral-$version.dmg"
+  "Next Block $version" "$output/NextBlock-$version.dmg"
+hdiutil verify "$output/NextBlock-$version.dmg" -quiet
+echo "Created $output/NextBlock-$version.dmg"

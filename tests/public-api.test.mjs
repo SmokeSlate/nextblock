@@ -7,6 +7,7 @@ import {seedDemo} from '../server/demo.mjs';
 import {createApp} from '../server/app.mjs';
 import {hash} from '../server/security.mjs';
 import {createClub} from '../server/clubs.mjs';
+import {replaceAcademicSnapshot} from '../server/academic-store.mjs';
 import {setCourseChatApproval} from '../server/course-chat.mjs';
 
 async function fixture(t){
@@ -30,6 +31,22 @@ test('personal API tokens are shown once, stored as hashes, and revocable',async
  response=await call('/api/bootstrap',{browser:true});const bootstrap=await response.json();assert.equal(bootstrap.apiTokens[0].prefix,created.record.prefix);assert.ok(!JSON.stringify(bootstrap).includes(created.token));
  response=await call('/api/v1/me',{bearer:created.token});assert.equal(response.status,200);assert.equal((await response.json()).data.id,'demo-user');
  assert.equal((await call('/api/developer/tokens/'+created.record.id,{method:'DELETE',browser:true})).status,200);assert.equal((await call('/api/v1/me',{bearer:created.token})).status,401);
+});
+
+test('Classroom posts and dismissals require distinct scopes from campus notices',async t=>{
+ const {call}=await fixture(t);
+ const token=async scope=>(await (await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Stream test',scopes:[scope]}})).json()).token;
+ const read=await token('stream:read'),write=await token('stream:write');
+ const endpoint='/api/v1/stream';
+ assert.equal((await call(endpoint,{bearer:await token('announcements:read')})).status,403);
+ const {data,canDismiss}=await(await call(endpoint,{bearer:read})).json();
+ assert.equal(canDismiss,false);
+ const body={ids:data.map(p=>p.id)};
+ assert.equal((await call(endpoint,{bearer:read,method:'PATCH',body})).status,403);
+ assert.equal((await call(endpoint,{bearer:write,method:'PATCH',body})).status,200);
+ const result=await(await call(endpoint,{bearer:read})).json();
+ assert.equal(result.data.length,2);
+ assert.ok(result.data.every(p=>p.dismissed));
 });
 
 test('API v1 reads core resources and applies owner-scoped writes',async t=>{
@@ -77,6 +94,71 @@ test('task notes and push preferences survive partial API updates',async t=>{
  assert.equal(cleared.notify,false);assert.equal(cleared.due_date,null);
 });
 
+test('personal tasks can set, move, and clear a school time independently',async t=>{
+ const {call}=await fixture(t);
+ const {token:bearer}=await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Task editor'}})).json();
+ const create=body=>call('/api/v1/tasks',{method:'POST',bearer,body:{title:'Project',...body}});
+ const due_date='2026-09-10';
+ assert.equal((await create({due_time:'08:00'})).status,400);
+ for(const due_time of ['24:00','9:30','17:60','10:12:00',12])assert.equal((await create({due_date,due_time})).status,400);
+ const {data:task}=await(await create({due_date,due_time:'00:00',notes:'Keep',notify:true})).json();
+ assert.equal(task.due_time,'00:00');
+ const path='/api/v1/tasks/'+task.id;
+ const patch=async body=>(await(await call(path,{method:'PATCH',bearer,body})).json()).data;
+ const importTime=day=>call(path,{method:'PATCH',bearer,body:{if_time_unset_on:day,due_time:'11:30'}});
+ assert.equal((await importTime(due_date)).status,409);
+ assert.equal((await patch({done:true})).due_time,'00:00');
+ assert.equal((await patch({due_date:'2026-09-12'})).due_time,'00:00');
+ assert.equal((await patch({due_time:null})).due_date,'2026-09-12');
+ assert.equal((await(await call(path,{bearer})).json()).data.due_time,null);
+ assert.equal((await importTime(due_date)).status,409);
+ assert.equal((await(await importTime('2026-09-12')).json()).data.due_time,'11:30');
+ const changed=await patch({due_time:'23:59'});
+ assert.equal(changed.notes,'Keep'); assert.equal(changed.notify,true); assert.equal(changed.done,true);
+ assert.equal((await patch({due_date:null})).due_time,null);
+ assert.equal((await(await call(path,{bearer})).json()).data.due_time,null);
+});
+
+test('estimates are private, survive edits and provider refreshes, and can be cleared',async t=>{
+ const {db,call}=await fixture(t);
+ const {token:bearer}=await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Estimates'}})).json();
+ const patch=(path,body)=>call('/api/v1/'+path,{method:'PATCH',bearer,body});
+ const taskPath='tasks/demo-task', path='assignments/demo-B/1/estimate';
+ const exported=async()=> (await (await call('/api/account/export',{browser:true})).json()).assignments.find(a=>a.course_id==='demo-B'&&a.id==='1');
+ const read=async path=>(await(await call('/api/v1/'+path,{bearer})).json()).data;
+ for(const estimate_minutes of [0,1441,-5,2.5,'25',true]) {
+  assert.equal((await patch(taskPath,{estimate_minutes})).status,400);
+  assert.equal((await patch(path,{estimate_minutes})).status,400);
+ }
+ assert.equal((await patch(path,{})).status,400);
+ assert.equal((await patch(taskPath,{estimate_minutes:25})).status,200);
+ await patch(taskPath,{title:'New title',done:true});
+ assert.equal((await read(taskPath)).estimate_minutes,25);
+ await patch(taskPath,{estimate_minutes:null});
+ assert.equal((await read(taskPath)).estimate_minutes,null);
+ assert.equal((await patch(path,{estimate_minutes:15})).status,200);
+ const snapshot={courses:[{id:'demo-B',name:'Science',url:'https://classroom.google.com/'}],
+  assignments:[{courseId:'demo-B',id:'1',title:'Updated',url:'https://classroom.google.com/'}]};
+ replaceAcademicSnapshot(db,'demo-user','classroom',snapshot);
+ const assignments=await read('assignments?status=all');
+ assert.equal(assignments[0].estimate_minutes,15);
+ assert.equal((await exported()).estimate_minutes,15);
+ assert.equal(assignments[0].title,'Updated');
+ assert.equal((await patch(path,{estimate_minutes:null})).status,200);
+ assert.equal((await read('assignments?status=all'))[0].estimate_minutes,null);
+ assert.equal((await exported()).estimate_minutes,null);
+ replaceAcademicSnapshot(db,'demo-user','classroom',{courses:[]});
+ replaceAcademicSnapshot(db,'demo-jamie','classroom',snapshot);
+ assert.equal((await patch(path,{estimate_minutes:10})).status,404);
+ replaceAcademicSnapshot(db,'demo-user','canvas',snapshot);
+ await patch(path,{estimate_minutes:1440});
+ replaceAcademicSnapshot(db,'demo-user','canvas',snapshot);
+ assert.equal((await read('assignments?status=all'))[0].estimate_minutes,1440);
+ assert.equal(db.prepare("SELECT count(*) n FROM assignment_estimates WHERE user_id='demo-jamie'").get().n,0);
+ replaceAcademicSnapshot(db,'demo-user','canvas',{courses:[]});
+ assert.equal(db.prepare('SELECT count(*) n FROM assignment_estimates').get().n,0);
+});
+
 test('API v1 supports club membership and approved class chat',async t=>{
  const {db,call}=await fixture(t);
  const club=createClub(db,'demo-user',{name:'Robotics',description:'Build robots',category:'STEM',meeting_schedule:'Fridays',location:'Lab',website_url:'',tags:['robots'],visibility:'published',membership_mode:'open'});
@@ -93,4 +175,142 @@ test('API v1 supports club membership and approved class chat',async t=>{
  assert.equal(posted.status,201);
  const thread=(await(await call('/api/v1/courses/demo-A/chat',{bearer:token})).json()).data;
  assert.equal(thread.messages.at(-1).body,'Hello class');
+});
+
+test('API v1 lunch endpoint reads past menus by start, end, and school ranges',async t=>{
+ const {call}=await fixture(t);
+ const {token:bearer}=await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Lunch history'}})).json();
+ const range=await(await call('/api/v1/lunch?start=2026-09-03&end=2026-09-04&school=north',{bearer})).json();
+ assert.deepEqual(range.data.map(menu=>menu.date),['2026-09-03','2026-09-04']);
+ assert.equal(range.meta.count,2);
+ const backward=await(await call('/api/v1/lunch?end=2026-09-04&days=2&school=south',{bearer})).json();
+ assert.deepEqual(backward.data.map(menu=>menu.date),['2026-09-03','2026-09-04']);
+ assert.equal((await call('/api/v1/lunch?start=2026-09-10&end=2026-09-03',{bearer})).status,400);
+ assert.equal((await call('/api/v1/lunch?start=2026-09-03&end=2026-09-04&days=2',{bearer})).status,400);
+ assert.equal((await call('/api/v1/lunch?start=2025-01-01&end=2026-09-04',{bearer})).status,400);
+ assert.equal((await call('/api/v1/lunch?end=0001-01-01&days=7',{bearer})).status,400);
+ assert.equal((await call('/api/v1/lunch?start=0000-12-31&days=1',{bearer})).status,400);
+ assert.equal((await call('/api/v1/lunch?end=0000-12-31&days=1',{bearer})).status,400);
+ assert.equal((await call('/api/v1/lunch?start=9999-12-31&days=7',{bearer})).status,400);
+ assert.equal((await call('/api/v1/lunch?start=9999-12-31&days=1',{bearer})).status,200);
+ const spec=await(await call('/api/v1/openapi.json')).json();
+ assert.deepEqual(spec.paths['/api/v1/lunch'].get.parameters.map(param=>param.name),['start','end','days','school','limit','offset']);
+});
+
+test('a delegated admin cannot manage another club or access courses with settings alone',async t=>{
+ const {db,call}=await fixture(t);
+ const issue=async scopes=>(await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Limited',scopes}})).json()).token;
+ const bearer=await issue(['rosters:write','settings:write']);
+ const club=createClub(db,'demo-user',{name:'Robotics',description:'Robots',category:'STEM',meeting_schedule:'Fridays',location:'Lab',website_url:'',tags:[],visibility:'published',membership_mode:'open'});
+ const members='/api/v1/clubs/'+club.id+'/members';
+ assert.equal((await call(members,{bearer})).status,403);
+ assert.equal((await call(members+'/demo-jamie',{bearer,method:'PATCH',body:{}})).status,403);
+ const path='/api/v1/settings';
+ for(const field of ['courseBlocks','courseNames','manualClasses','manualClassEdits','hiddenCourses']){
+  assert.equal((await call(path,{bearer,method:'PATCH',body:{[field]:{}}})).status,403);
+  assert.equal(Object.hasOwn((await(await call(path,{bearer})).json()).data,field),false);
+ }
+ const res=await call(path,{bearer,method:'PATCH',body:{grade:'10'}});
+ assert.equal(res.status,200);
+ assert.equal(Object.hasOwn((await res.json()).data,'courseBlocks'),false);
+ const both=await issue(['settings:write','courses:write']);
+ assert.equal((await call(path,{bearer:both,method:'PATCH',body:{courseBlocks:{'demo-A':'B'}}})).status,200);
+});
+
+test('rejected combined course edits preserve visibility, assignments and estimates',async t=>{
+ const {db,call}=await fixture(t);
+ const bearer=(await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Courses',scopes:['courses:write']}})).json()).token;
+ const row=db.prepare("SELECT * FROM assignments WHERE user_id='demo-user' LIMIT 1").get();
+ db.prepare('INSERT OR REPLACE INTO assignment_estimates VALUES(?,?,?,?)').run(row.user_id,row.course_id,row.id,45);
+ const path='/api/v1/courses/'+encodeURIComponent(row.course_id);
+ const snapshot=()=>['courses','assignments','assignment_estimates','course_preferences','classroom_streams'].map(table=>db.prepare('SELECT * FROM '+table).all());
+ const before=snapshot();
+ for(const body of [{disposition:'removed',block:''},{disposition:'hidden',block:'XYZ'}]){
+  assert.equal((await call(path,{bearer,method:'PATCH',body})).status,400);
+  assert.deepEqual(snapshot(),before);
+ }
+ db.exec("CREATE TRIGGER reject_change BEFORE UPDATE OF settings ON users BEGIN SELECT RAISE(ABORT,'fixture failure'); END");
+ assert.equal((await call(path,{bearer,method:'PATCH',body:{disposition:'hidden',block:'A'}})).status,500);
+ assert.deepEqual(snapshot(),before);
+});
+
+test('partial sync diagnostics require course access even when profile access is granted',async t=>{
+ const {db,call}=await fixture(t);
+ const issue=async scopes=>(await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Sync status',scopes}})).json()).token;
+ const warning='Unable to read private studio course';
+ replaceAcademicSnapshot(db,'demo-user','classroom',{courses:[],warnings:[warning]});
+ replaceAcademicSnapshot(db,'demo-user','canvas',{courses:[],warnings:[]});
+ for(const courseAccess of [false,true]){
+  const bearer=await issue(courseAccess?['profile:read','courses:read']:['profile:read']);
+  const result=await call('/api/v1/me',{bearer});
+  assert.equal(result.status,200);
+  const {data}=await result.json();
+  assert.ok(data.syncError);
+  assert.equal(JSON.stringify(data).includes(warning),courseAccess);
+ }
+ replaceAcademicSnapshot(db,'demo-user','classroom',{courses:[],warnings:[]});
+ assert.equal(db.prepare("SELECT sync_error FROM users WHERE id='demo-user'").get().sync_error,null);
+});
+
+test('an estimate-only edit preserves a second client’s changes to the task',async t=>{
+ const {call}=await fixture(t);
+ const issue=async name=>(await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name}})).json()).token;
+ const phone=await issue('Phone'), desktop=await issue('Desktop');
+ const path='/api/v1/tasks/demo-task';
+ const original=(await(await call(path,{bearer:phone})).json()).data;
+ const changes={done:!original.done,notes:'Edited on desktop',notify:true,due_date:'2027-04-12',due_time:'14:30'};
+ assert.equal((await call(path,{method:'PATCH',bearer:desktop,body:changes})).status,200);
+ const saved=await call(path,{method:'PATCH',bearer:phone,body:{estimate_minutes:30}});
+ assert.equal(saved.status,200);
+ const {data}=await saved.json();
+ assert.deepEqual(data,{...original,...changes,estimate_minutes:30});
+});
+
+test('block edits merge individual entries and accept explicit clears',async t=>{
+ const {call}=await fixture(t);
+ const {token:bearer}=await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Block settings'}})).json();
+ const save=async body=>{
+  const res=await call('/api/v1/settings',{method:'PATCH',bearer,body});
+  assert.equal(res.status,200);
+  return (await res.json()).data;
+ };
+ await save({rooms:{A:'204'},blockNames:{B:'Lab'},courseBlocks:{'demo-C':'F'}});
+ const next=await save({rooms:{B:'102'},blockNames:{A:'Writing'},courseBlocks:{'demo-A':''}});
+ assert.equal(next.rooms.A,'204');
+ assert.equal(next.blockNames.B,'Lab');
+ assert.equal(next.courseBlocks['demo-C'],'F');
+ assert.equal(next.courseBlocks['demo-A'],'');
+ const cleared=await save({rooms:{A:''},blockNames:{B:''}});
+ assert.equal(cleared.rooms.A,'');
+ assert.equal(cleared.rooms.B,'102');
+ assert.equal(cleared.blockNames.B,'');
+ assert.equal(cleared.blockNames.A,'Writing');
+});
+
+test('renamed courses follow assignments in Work and bootstrap until cleared',async t=>{
+ const {call}=await fixture(t);
+ const {token:bearer}=await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Work'}})).json();
+ for(const name of ['Chem lab','']){
+  const response=await call('/api/v1/settings',{method:'PATCH',bearer,body:{courseNames:{'demo-B':name}}});
+  assert.equal(response.status,200);
+  const page=await(await call('/api/v1/assignments?status=all&courseId=demo-B',{bearer})).json();
+  const snapshot=await(await call('/api/bootstrap',{browser:true})).json();
+  for(const rows of [page.data,snapshot.assignments]){
+   assert.equal(rows.find(row=>row.course_id==='demo-B').course_name,name||'Honors Chemistry');
+  }
+ }
+});
+
+test('manual class edits from different devices preserve other classes and unrelated fields',async t=>{
+ const {call}=await fixture(t);
+ const {token:bearer}=await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Classes'}})).json();
+ const patch=manualClassEdits=>call('/api/v1/settings',{method:'PATCH',bearer,body:{manualClassEdits}});
+ const a='manual:11111111-1111-1111-1111-111111111111',b='manual:22222222-2222-2222-2222-222222222222';
+ assert.equal((await patch([{id:a,create:true,name:'Studio',block:'A'}])).status,200);
+ assert.equal((await patch([{id:b,create:true,name:'Art'},{id:a,room:'101'}])).status,200);
+ const saved=await(await patch([{id:a,name:'Study'}])).json();
+ assert.deepEqual(saved.data.manualClasses,[{id:a,name:'Study',block:'A',room:'101'},{id:b,name:'Art',block:'',room:''}]);
+ assert.equal((await patch([{id:a,remove:true}])).status,200);
+ assert.equal((await patch([{id:a,name:'Late write'}])).status,409);
+ assert.deepEqual((await(await call('/api/v1/settings',{bearer})).json()).data.manualClasses.map(c=>c.id),[b]);
 });

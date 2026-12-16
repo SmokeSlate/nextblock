@@ -89,7 +89,7 @@ const utc=d=>d.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z');
 function fold(line){let rows=[],part='',bytes=0;for(const c of line){const size=Buffer.byteLength(c);if(bytes+size>73){rows.push(part);part=' '+c;bytes=1+size;}else{part+=c;bytes+=size;}}rows.push(part);return rows.join('\r\n');}
 export function scheduleIcal({start,end,config,exceptions,settings={},userId='local'}){
  if(diff(end,start)>90||end<start)throw new HttpError(400,'Export at most 90 days');
- const out=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//WickCentral//School schedule//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH',`X-WR-CALNAME:${escape(config.schoolName+' schedule')}`];
+ const out=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Next Block//School schedule//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH',`X-WR-CALNAME:${escape(config.schoolName+' schedule')}`];
  for(let date=start;date<=end;date=addDays(date,1)){
   const day=daySchedule(date,config,exceptions,settings);
   const slots=combineLunchAndFree(day.slots,block=>settings.blockNames?.[block]||`Block ${block}`);

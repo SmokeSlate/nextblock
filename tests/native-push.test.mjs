@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {openDatabase} from '../server/db.mjs';
 import {seedDemo} from '../server/demo.mjs';
-import {createNativePush,payload,validWnsChannel} from '../server/native-push.mjs';
+import {createNativePush,createProviders,payload,validWnsChannel} from '../server/native-push.mjs';
 const now=Date.parse('2026-09-08T12:00:00Z');
 const input={installationId:'12345678-1234-4234-8234-123456789abc',provider:'fcm',token:'token_abcdefghijklmnopqrstuvwxyz'};
 function fixture(t,send){
@@ -53,4 +53,15 @@ test('generic stable payload and WNS allowlist',()=>{
  }
  assert.equal(validWnsChannel('https://dm3p.notify.windows.com/?token=abc'),true);
  for(const u of ['http://dm3p.notify.windows.com/','https://notify.windows.com.evil.test/','https://a.notify.windows.com:444/','https://user@a.notify.windows.com/'])assert.equal(validWnsChannel(u),false);
+});
+
+test('disabled providers never accept devices and APNs requires a matching app topic',async t=>{
+ const {db}=fixture(t,async()=> 'sent');
+ const disabled=createNativePush(db,{}, {clock:()=>now});
+ assert.throws(()=>disabled.register('demo-user','grant',input),/not configured/);
+ assert.equal(await disabled.tick(),0);
+ assert.equal(db.prepare('SELECT count(*) AS n FROM native_push_devices').get().n,0);
+ const apns={teamId:'team',keyId:'key',privateKey:'placeholder'};
+ assert.deepEqual(Object.keys(createProviders({apns})),[]);
+ assert.deepEqual(Object.keys(createProviders({apns:{...apns,topic:'org.example.app'}})),['apns','apns-sandbox']);
 });

@@ -25,8 +25,66 @@ test('live school iCal sync identifies likely holidays and special schedules wit
  const db=openDatabase(':memory:');try{db.prepare("UPDATE settings SET value=? WHERE key='school'").run(JSON.stringify(defaultConfig(2026)));const raw=wrap([event('UID:h\r\nDTSTART;VALUE=DATE:20260921\r\nSUMMARY:Yom Kippur - No School'),event('UID:c\r\nDTSTART;VALUE=DATE:20260923\r\nSUMMARY:Gr. 12 Class Coffee'),event('UID:e\r\nDTSTART;VALUE=DATE:20261124\r\nSUMMARY:Early Dismissal')].join('\r\n'));const r=importFeed(db,'school',raw,'https://school.example/calendar.ics',{significantOnly:true});assert.equal(r.count,2);assert.deepEqual(db.prepare('SELECT title FROM feed_candidates ORDER BY start_date').all().map(x=>x.title),['Yom Kippur - No School','Early Dismissal']);assert.equal(db.prepare('SELECT COUNT(*) n FROM exceptions').get().n,0);}finally{db.close();}
 });
 test('school imports are review-only, idempotent, and changed events return to review',()=>{const db=openDatabase(':memory:');try{db.prepare("UPDATE settings SET value=? WHERE key='school'").run(JSON.stringify(defaultConfig(2026)));const r=importFeed(db,'school',holiday);assert.equal(r.reviewRequired,true);assert.deepEqual(getExceptions(db),{});importFeed(db,'school',holiday);assert.equal(db.prepare('SELECT COUNT(*) n FROM feed_candidates').get().n,1);db.exec("UPDATE feed_candidates SET status='approved'");importFeed(db,'school',holiday);assert.equal(db.prepare('SELECT status FROM feed_candidates').get().status,'approved');importFeed(db,'school',holiday.replace('Thanksgiving break','Updated break'));assert.equal(db.prepare('SELECT status FROM feed_candidates').get().status,'pending');}finally{db.close();}});
-test('lunch import publishes North menu but failed or empty import preserves good data',()=>{const db=openDatabase(':memory:');try{db.prepare("UPDATE settings SET value=? WHERE key='school'").run(JSON.stringify(defaultConfig(2026)));importFeed(db,'lunch',wrap(event('DTSTART;VALUE=DATE:20260908\r\nSUMMARY:Lunch\r\nDESCRIPTION:Lunch\\nPasta\\nSalad')));const row=db.prepare('SELECT school,items FROM lunch').get();assert.equal(row.school,'north');assert.deepEqual(JSON.parse(row.items),['Pasta','Salad']);assert.throws(()=>importFeed(db,'lunch',wrap('')),e=>e.status===422);assert.equal(db.prepare('SELECT COUNT(*) n FROM lunch').get().n,1);}finally{db.close();}});
+test('lunch import publishes North menu but failed or empty import preserves good data',()=>{const db=openDatabase(':memory:');try{db.prepare("UPDATE settings SET value=? WHERE key='school'").run(JSON.stringify(defaultConfig(2026)));importFeed(db,'lunch',wrap(event('DTSTART;VALUE=DATE:20260908\r\nSUMMARY:Lunch\r\nDESCRIPTION:Lunch\\nPasta\\nSalad')),'upload',{now:'2026-09-08T12:00:00Z'});const row=db.prepare('SELECT school,items FROM lunch').get();assert.equal(row.school,'north');assert.deepEqual(JSON.parse(row.items),['Pasta','Salad']);assert.throws(()=>importFeed(db,'lunch',wrap('')),e=>e.status===422);assert.throws(()=>importFeed(db,'lunch',wrap(event('DTSTART;VALUE=DATE:20260909\r\nSUMMARY:Lunch\r\nDESCRIPTION:Lunch'))),e=>e.status===422);assert.equal(db.prepare('SELECT COUNT(*) n FROM lunch').get().n,1);}finally{db.close();}});
+test('subsequent North lunch imports retain past and same-day menus when they roll off the feed',()=>{
+ const db=openDatabase(':memory:');
+ try{
+  db.prepare("UPDATE settings SET value=? WHERE key='school'").run(JSON.stringify(defaultConfig(2026)));
+  importFeed(db,'lunch',wrap([
+   event('DTSTART;VALUE=DATE:20260908\r\nSUMMARY:Lunch\r\nDESCRIPTION:Pasta\\nSalad'),
+   event('DTSTART;VALUE=DATE:20260909\r\nSUMMARY:Lunch\r\nDESCRIPTION:Roast Chicken'),
+   event('DTSTART;VALUE=DATE:20260910\r\nSUMMARY:Lunch\r\nDESCRIPTION:Tacos'),
+   event('DTSTART;VALUE=DATE:20260911\r\nSUMMARY:Lunch\r\nDESCRIPTION:Canceled Future Meal')
+  ].join('\r\n')),'https://north.example/lunch.ics',{now:'2026-09-08T14:00:00Z'});
+  importFeed(db,'lunch',wrap([
+   event('DTSTART;VALUE=DATE:20260910\r\nSUMMARY:Lunch\r\nDESCRIPTION:Fish Tacos'),
+   event('DTSTART;VALUE=DATE:20260914\r\nSUMMARY:Lunch\r\nDESCRIPTION:Burgers')
+  ].join('\r\n')),'https://north.example/lunch.ics',{now:'2026-09-09T19:00:00Z'});
+  const rows=db.prepare("SELECT date,items FROM lunch WHERE school='north' ORDER BY date").all().map(r=>[r.date,JSON.parse(r.items)]);
+  assert.deepEqual(rows,[
+   ['2026-09-08',['Pasta','Salad']],
+   ['2026-09-09',['Roast Chicken']],
+   ['2026-09-10',['Fish Tacos']],
+   ['2026-09-14',['Burgers']]
+  ]);
+ }finally{db.close();}
+});
+test('uploading a North history-only ICS backfill preserves upcoming menus',()=>{
+ const db=openDatabase(':memory:');
+ try{
+  db.prepare("UPDATE settings SET value=? WHERE key='school'").run(JSON.stringify(defaultConfig(2026)));
+  importFeed(db,'lunch',wrap([
+   event('DTSTART;VALUE=DATE:20260914\r\nSUMMARY:Lunch\r\nDESCRIPTION:Upcoming Pasta'),
+   event('DTSTART;VALUE=DATE:20260915\r\nSUMMARY:Lunch\r\nDESCRIPTION:Upcoming Tacos')
+  ].join('\r\n')),'https://north.example/lunch.ics',{now:'2026-09-11T14:00:00Z'});
+  importFeed(db,'lunch',wrap(event('DTSTART;VALUE=DATE:20260908\r\nSUMMARY:Lunch\r\nDESCRIPTION:Archived Salmon')),'upload',{now:'2026-09-11T15:00:00Z'});
+  const rows=db.prepare("SELECT date,items FROM lunch WHERE school='north' ORDER BY date").all().map(r=>[r.date,JSON.parse(r.items)]);
+  assert.deepEqual(rows,[
+   ['2026-09-08',['Archived Salmon']],
+   ['2026-09-14',['Upcoming Pasta']],
+   ['2026-09-15',['Upcoming Tacos']]
+  ]);
+ }finally{db.close();}
+});
 test('feed address filter rejects local, loopback, metadata and private networks',()=>{for(const ip of ['127.0.0.1','10.0.0.1','169.254.169.254','172.16.0.1','192.168.1.1','100.64.0.1','::1','fd00::1','::ffff:127.0.0.1'])assert.equal(publicAddress(ip),false,ip);assert.equal(publicAddress('8.8.8.8'),true);assert.equal(publicAddress('2606:4700:4700::1111'),true);});
 test('export emits UTC events, custom class labels, escaped text and UTF-8 bounded lines',()=>{const output=scheduleIcal({start:'2026-09-14',end:'2026-09-14',config:defaultConfig(2026),exceptions:{},settings:{blockNames:{A:'English, literature; '+ 'é'.repeat(80)},rooms:{A:'Room 5'}}});assert.match(output,/DTSTART:20260914T121000Z/);assert.match(output,/SUMMARY:English\\, literature\\;/);assert.match(output,/LOCATION:Room 5/);assert.doesNotMatch(output,/UNVERIFIED SCHEDULE/);assert.ok(output.split('\r\n').every(s=>Buffer.byteLength(s)<=75));assert.equal((output.match(/BEGIN:VEVENT/g)||[]).length,8);});
 test('export respects closures and caps requested window',()=>{assert.ok(!scheduleIcal({start:'2026-09-08',end:'2026-09-08',config:defaultConfig(2026),exceptions:{'2026-09-08':{kind:'closed'}}}).includes('BEGIN:VEVENT'));assert.throws(()=>scheduleIcal({start:'2026-09-08',end:'2027-06-01',config:defaultConfig(2026),exceptions:{}}),e=>e.status===400);});
 test('bundled year-calendar dates remain review-only before the supplied planner is seeded',async()=>{const{seedReferenceCalendar}=await import('../server/seed-calendar.mjs');const db=openDatabase(':memory:');try{db.prepare("UPDATE settings SET value=? WHERE key='school'").run(JSON.stringify(defaultConfig(2026)));seedReferenceCalendar(db);seedReferenceCalendar(db);assert.equal(db.prepare('SELECT COUNT(*) n FROM feed_candidates').get().n,9);assert.equal(db.prepare('SELECT COUNT(*) n FROM exceptions').get().n,0);const data=JSON.parse(db.prepare("SELECT value FROM settings WHERE key='school'").get().value);assert.equal(data.startDate,'2026-09-08');assert.equal(data.verified,true);assert.equal(db.prepare("SELECT start_date FROM feed_candidates WHERE title='Thanksgiving vacation'").get().start_date,'2026-11-25');assert.equal(db.prepare('SELECT COUNT(*) n FROM announcements').get().n,2);}finally{db.close();}});
+
+test('a closure overrides conflicting meals in either order and clears an existing menu',t=>{
+ const db=openDatabase(':memory:');
+ t.after(()=>db.close());
+ db.prepare("UPDATE settings SET value=? WHERE key='school'").run(JSON.stringify(defaultConfig(2026)));
+ const meal=event('DTSTART;VALUE=DATE:20260910\r\nSUMMARY:Lunch\r\nDESCRIPTION:Chicken and rice');
+ const closed=event('DTSTART;VALUE=DATE:20260910\r\nSUMMARY:Lunch\r\nDESCRIPTION:School closed');
+ const menu=db.prepare("SELECT items FROM lunch WHERE school='north' AND date='2026-09-10'");
+ for(const now of ['2026-09-08T14:00:00Z','2026-09-10T14:00:00Z']){
+  const summaries=[closed,closed.replace('SUMMARY:Lunch','SUMMARY:School closed').replace('DESCRIPTION:School closed','DESCRIPTION:Weather closure'),closed.replace('DESCRIPTION:','DESCRIPTION:❄️ ')];
+  for(const entries of summaries.flatMap(item=>[[item,meal],[meal,item]])){
+   importFeed(db,'lunch',wrap(meal),'upload',{now});
+   assert.ok(menu.get());
+   importFeed(db,'lunch',wrap(entries.join('\r\n')),'upload',{now});
+   assert.equal(menu.get(),undefined);
+  }
+ }
+});
