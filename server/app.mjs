@@ -82,7 +82,7 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
   // Only browser pages move. The target origin never comes from the Host header.
   const legacySite=site&&env.origin==='https://nextblock.fyi'&&['wc.smke.gg','wcbapi.smke.gg','beta.nextblock.fyi'].includes(req.headers.host?.toLowerCase());
   if(legacySite&&['GET','HEAD'].includes(method)&&(
-   isGuide(pathname)||['/', '/index.html','/manage','/automation.html','/oauth-guide.html','/oauth/native/connect','/oauth/authorize'].includes(pathname)||pathname.startsWith('/auth/')
+   isGuide(pathname)||['/', '/index.html','/manage','/automation.html','/oauth/native/connect','/oauth/authorize'].includes(pathname)||pathname.startsWith('/auth/')
   )){
    res.writeHead(308,{Location:env.origin+pathname+url.search,'Cache-Control':'no-store'});return res.end();
   }

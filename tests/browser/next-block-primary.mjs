@@ -41,10 +41,24 @@ try {
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),path+' overflows at '+width);
       assert.ok(await p.evaluate(()=>[...document.querySelectorAll('.contents a')].every(a=>document.getElementById(a.hash.slice(1)))));
       assert.equal(await p.locator('a[href^="/docs"]').count(),0);
+      if(process.env.BETA_SHOTS)await p.screenshot({path:process.env.BETA_SHOTS+path+'-'+width+'.png'});
     }
   }
   await p.setViewportSize({width:1280,height:720});
   await p.emulateMedia({colorScheme:'light'});
+  const shell=await browser.newPage({userAgent:'WickCentralTauri',colorScheme:'dark'});
+  await shell.route('**/api/public/config',r=>r.fulfill({json:{appsScriptReady:true}}));
+  await shell.goto(origin+'/');
+  await shell.waitForFunction(()=>!!navigator.serviceWorker.controller,null,{timeout:8000});
+  assert.deepEqual(await shell.evaluate(()=>caches.keys().then(keys=>keys.filter(k=>k.includes('private')))),[]);
+  await shell.getByRole('button',{name:'Connect Google Classroom'}).click();
+  const approval=shell.locator('dialog[open]');
+  await approval.waitFor({timeout:6000});
+  assert.match(await approval.locator('a').getAttribute('href'),/^\/auth\/external\?next=%2Foauth%2Fnative%2Fconnect/);
+  if(process.env.BETA_SHOTS)await shell.screenshot({path:process.env.BETA_SHOTS+'/native-login.png',animations:'disabled'});
+  await approval.getByText('Cancel').click();
+  await approval.waitFor({state:'hidden',timeout:2000});
+  await shell.close();
   await p.goto(origin+'/manage#admin');
   await p.getByRole('button',{name:'Sign in to Next Block'}).click();
   await p.click('#demoLogin');
@@ -209,7 +223,13 @@ try {
   await p.waitForSelector('#offline-schedule');
   await p.evaluate(() => navigator.serviceWorker.ready);
   await p.check('#offline-schedule');
-  await p.waitForFunction(async()=> (await caches.keys()).includes('wickcentral-private-v1'));
+  await p.waitForFunction(async()=> !!await caches.match('/__wickcentral_private_snapshot__'));
+  const savedAt=await p.evaluate(async()=> (await (await caches.match('/__wickcentral_private_snapshot__')).json()).savedAt);
+  await p.goto(origin+'/');
+  await p.waitForSelector('.dashboard.kit');
+  await p.waitForFunction(async t=> (await (await caches.match('/__wickcentral_private_snapshot__')).json()).savedAt>t,savedAt,{timeout:8000});
+  await p.goto(origin+'/#settings/privacy');
+  await p.waitForSelector('#offline-schedule');
   await p.click('.settingsMenu a[href="#settings/profile"]');
   await p.waitForSelector('#accountSettings');
   await p.click('[data-action="go:classes"]');
@@ -260,9 +280,23 @@ try {
   await admin.waitForSelector('.accountNav');
   assert.equal(await admin.locator('a[href="#admin"]').count(),0);
   assert.equal(await admin.evaluate(async()=> (await fetch('/api/admin/state')).status),403);
+  await p.evaluate(()=>{
+    PushManager.prototype.getSubscription=async()=>({
+      endpoint:'https://push.example/test',
+      unsubscribe:async()=>{window.unsubscribed=true;return true;}
+    });
+  });
+  let removed=false;
+  await p.route('**/api/notifications/subscriptions',async route=>{
+    removed=route.request().method()==='DELETE' && route.request().postDataJSON().endpoint==='https://push.example/test';
+    await route.fulfill({json:{ok:true}});
+  });
   await p.click('[data-action="logout"]:visible');
   await p.waitForSelector('#tokenMode');
   assert.equal(await p.evaluate(async()=> (await fetch('/api/site/session')).status),401);
+  assert(removed);
+  assert(await p.evaluate(()=> window.unsubscribed));
+  assert(!await p.evaluate(async()=> (await caches.keys()).includes('wickcentral-private-v1')));
   assert.deepEqual(external,[]);
   assert.deepEqual(errors,[]);
   console.log('Same-origin sign-in, role checks, admin, CSRF, settings and logout passed.');

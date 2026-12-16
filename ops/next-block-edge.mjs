@@ -33,7 +33,7 @@ const main = createServer((req,res) => {
 main.listen(3005,loopback);
 createServer((req,res) => {
   // Beta approvals and cookies do not transfer to the production hostname.
-  const path = /^\/(manage|privacy|privacy-policy|terms|terms-of-use|terms-of-service|automation\.html|oauth-guide\.html)(\?|$)/.test(req.url) ? req.url : '/';
+  const path = /^\/(manage|privacy|privacy-policy|terms|terms-of-use|terms-of-service|automation\.html)(\?|$)/.test(req.url) ? req.url : '/';
   if (req.url === '/sw.js') {
     res.writeHead(200,{'Content-Type':'text/javascript','Cache-Control':'no-store'});
     return res.end("self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',e=>e.waitUntil(self.registration.unregister()));");

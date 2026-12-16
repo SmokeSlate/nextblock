@@ -57,7 +57,7 @@ Register an exact callback URI and request only the scopes your app needs. Open 
 
 Access tokens last 15 minutes. Refresh tokens rotate on use and expire after 30 days of inactivity. Serialize refresh requests and store each replacement securely. Reusing a spent refresh token revokes the grant.
 
-Follow the [OAuth walkthrough](https://nextblock.fyi/oauth-guide.html) for request examples and revocation.
+Follow the [OAuth walkthrough](OAUTH.md) for request examples and revocation.
 
 ## Handle errors
 

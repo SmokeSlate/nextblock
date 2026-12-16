@@ -8,7 +8,7 @@ export const assets = {
     'fonts/NextBlockDisplay-Regular.woff2', 'fonts/NextBlockDisplay-OFL.txt', 'fonts/Inter-Variable.woff2',
     'core/schedule.js', 'core/schedule-presentation.js', 'core/lunch-menu.js', 'core/assignments.js',
     'core/admin-overview.js', 'core/student-tools.js', 'core/release-notes.js', 'core/onboarding.js',
-    'core/offline-data.js', 'oauth-guide.html', 'automation.html', 'automation.css', 'automation.js', 'style.css',
+    'core/device.js', 'core/native-login.js', 'core/offline-data.js', 'automation.html', 'automation.css', 'automation.js', 'style.css',
   ]),
   '/manage': 'beta/manage.html',
   '/account-app.js': 'public/app.js',

@@ -15,7 +15,7 @@ Use the [student guide](STUDENT_GUIDE.md) for sign-in, schedules, manual classes
 | Understand how data moves | [Architecture](ARCHITECTURE.md), [automation](AUTOMATION.md), [sources](AUTOMATION_SOURCES.md) |
 | Connect Google Classroom | [Setup and permissions](APPS_SCRIPT_SETUP.md), [bridge architecture](APPS_SCRIPT_ARCHITECTURE.md), [sync health](apps-script-observability.md) |
 | Connect Canvas | [Setup](CANVAS_SETUP.md), [authentication and sync](CANVAS_ARCHITECTURE.md) |
-| Build a third-party app | [API reference](API.md), [OpenAPI](https://nextblock.fyi/api/v1/openapi.json), [OAuth](https://nextblock.fyi/oauth-guide.html) |
+| Build a third-party app | [API reference](API.md), [OpenAPI](https://nextblock.fyi/api/v1/openapi.json), [OAuth](OAUTH.md) |
 | Ship an app or enable alerts | [Native builds and JAS](NATIVE_BUILDS.md), [updates](NATIVE_UPDATES.md), [Web Push](PUSH_NOTIFICATIONS.md) |
 | Check the school calendar | [2026–27 planner import](PLANNER_IMPORT.md) |
 

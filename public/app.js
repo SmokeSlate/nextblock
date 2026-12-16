@@ -1,3 +1,4 @@
+import {siteLogout} from './core/device.js?v=68';
 import {icon} from './icons.js?v=68';
 import {BLOCKS,ROTATION,isInstructional,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,validDate,weekday,ZONE} from './core/schedule.js?v=68';
 import {schedulePresentation} from './core/schedule-presentation.js?v=68';
@@ -100,32 +101,8 @@ async function api(url,{method='GET',body,raw=false}={}){
  return raw?response:response.json();
 }
 async function nativeSignIn(provider){
- const encode=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
- const verifier=encode(crypto.getRandomValues(new Uint8Array(32))),state=encode(crypto.getRandomValues(new Uint8Array(32)));
- const challenge=encode(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)));
- const post=async(path,form)=>{
-  const response=await fetch('/oauth/native/'+path,{method:'POST',body:new URLSearchParams(form)});
-  if(!response.ok)throw new Error('This sign-in did not finish. Try again.');
-  return response.json();
- };
- const attempt=await post('start',{provider,code_challenge:challenge,state,browser_session:'1'});
- const url=new URL(attempt.browser_url);
- if(url.origin!==(accountSite||location.origin)||url.pathname!=='/oauth/native/connect')throw new Error('Next Block returned an invalid sign-in page.');
- openModal('Continue in your browser',`<p>Check that the code in your browser matches <strong>${h(attempt.display_code)}</strong>, then allow access.</p><div class="form-actions"><a class="btn primary" href="${h(accountSite?url.href:externalBrowser(url.pathname+url.search))}" ${accountSite?'target="_blank" rel="noopener noreferrer"':''}>${accountSite?'Approve in a new tab':'Open browser'}</a></div>`);
- const dialogLink=modal.querySelector('a');
- const expires=Date.now()+attempt.expires_in*1000;
- while(modal.open&&dialogLink.isConnected&&Date.now()<expires){
-  await new Promise(resolve=>setTimeout(resolve,1500));
-  if(!modal.open||!dialogLink.isConnected)return;
-  const result=await post('poll',{id:attempt.id,poll_token:attempt.poll_token});
-  if(result.status==='pending')continue;
-  if(result.status==='denied')throw new Error('Sign-in was cancelled in the browser.');
-  if(result.status!=='approved'||result.state!==state||!result.code)throw new Error('Next Block returned an invalid sign-in response.');
-  if(!modal.open||!dialogLink.isConnected)return;
-  await post('session',{code:result.code,code_verifier:verifier});
-  modal.close();location.reload();return;
- }
- if(modal.open&&dialogLink.isConnected)throw new Error('This sign-in expired. Try again.');
+ const login=await import('./core/native-login.js?v=68');
+ return login.nativeSignIn(provider,{modal,openModal,h,accountSite});
 }
 async function reportBrowserBug(error){
  if(reportingBug||offline||!data?.csrf||data.settings?.automaticBugReports===false)return;
@@ -174,7 +151,7 @@ async function readSnapshot(){
 async function honorPendingLogout(){
  let pending=false;try{pending=localStorage.getItem('wickcentral-pending-logout')==='1';}catch{}
  if(!pending)return false;
- try{const b=await api('/api/bootstrap');data={csrf:b.csrf};await api('/api/logout',{method:'POST',body:{}});}catch(e){if(e.status!==401)throw e;}
+ try{const b=await api('/api/bootstrap');data={csrf:b.csrf};await siteLogout(data.csrf);}catch(e){if(e.status!==401)throw e;}
  try{localStorage.removeItem('wickcentral-pending-logout');}catch{}await clearOffline();
  data=null;offline=false;renderLogin();return true;
 }
@@ -730,7 +707,7 @@ function apiSettingsCard(){
  const tokens=data.apiTokens||[],rows=tokens.map(token=>`<div class="api-token-row"><div><strong>${h(token.name)}</strong><p><code>${h(token.prefix)}…</code> · expires ${h(new Date(token.expiresAt).toLocaleDateString())}${token.lastUsedAt?' · used '+h(new Date(token.lastUsedAt).toLocaleDateString()):' · never used'}</p>${scopeSummary(token)}</div><button class="btn small danger" data-action="revoke-api-token" data-id="${h(token.id)}">Revoke</button></div>`).join('');
  const clients=data.oauthClients||[],clientRows=clients.map(client=>`<div class="api-token-row"><div><strong>${h(client.name)}</strong><p><code>${h(client.id)}</code><br>${client.redirectUris.map(h).join('<br>')}</p>${scopeSummary(client)}</div><button class="btn small danger" data-action="revoke-oauth-client" data-id="${h(client.id)}">Revoke</button></div>`).join('');
  const grants=data.oauthGrants||[],grantRows=grants.map(grant=>`<div class="api-token-row"><div><strong>${h(grant.appName)}</strong><p>Connected ${h(new Date(grant.createdAt).toLocaleDateString())}</p>${scopeSummary(grant)}</div><button class="btn small danger" data-action="revoke-oauth-grant" data-id="${h(grant.id)}">Disconnect</button></div>`).join('');
- return `<section class="card"><div class="section-head"><h2>Developer API</h2>${icon('settings')}</div><p class="small-note" style="margin:0 0 15px">Use OAuth for apps that sign users in. Personal tokens are for your own scripts and shortcuts.</p><h3>Connected apps</h3>${grantRows||'<p class="small-note">No connected apps.</p>'}<hr><h3>Your OAuth registrations</h3>${clientRows||'<p class="small-note">No registered apps.</p>'}<div class="settings-actions"><button class="btn primary" data-action="new-oauth-client">Register an app</button><a class="btn" href="/oauth-guide.html" target="_blank" rel="noopener noreferrer">OAuth guide ${icon('external')}</a></div><hr><h3>Personal tokens</h3>${rows||'<p class="small-note">No active API tokens.</p>'}<div class="settings-actions" style="margin-top:16px"><button class="btn" data-action="new-api-token">Create token</button><a class="btn" href="/api/v1/openapi.json" target="_blank" rel="noopener noreferrer">OpenAPI document ${icon('external')}</a></div></section>`;
+ return `<section class="card"><div class="section-head"><h2>Developer API</h2>${icon('settings')}</div><p class="small-note" style="margin:0 0 15px">Use OAuth for apps that sign users in. Personal tokens are for your own scripts and shortcuts.</p><h3>Connected apps</h3>${grantRows||'<p class="small-note">No connected apps.</p>'}<hr><h3>Your OAuth registrations</h3>${clientRows||'<p class="small-note">No registered apps.</p>'}<div class="settings-actions"><button class="btn primary" data-action="new-oauth-client">Register an app</button></div><hr><h3>Personal tokens</h3>${rows||'<p class="small-note">No active API tokens.</p>'}<div class="settings-actions" style="margin-top:16px"><button class="btn" data-action="new-api-token">Create token</button><a class="btn" href="/api/v1/openapi.json" target="_blank" rel="noopener noreferrer">OpenAPI document ${icon('external')}</a></div></section>`;
 }
 function pwaSettingsCard(){
  const state=data.pwa||{appName:data.settings.appName||'Next Block',hasCustomIcon:false,revision:'default'},preview=`/pwa/icon-192.png?v=${encodeURIComponent(state.revision)}`;
@@ -1140,7 +1117,7 @@ ui.addEventListener('click',async event=>{
   }
   if(action==='export-calendar'){const start=today();await download(`/api/export.ics?start=${start}&end=${addDays(start,90)}`,'nextblock-schedule.ics');toast('The next 90 days were downloaded.');return;}
   if(action==='export-data'){await download('/api/account/export','nextblock-personal-data.json');return;}
-  if(action==='logout'){if(!offline){await refreshNotificationDevice().catch(()=>{});if(notificationDeviceEnabled)try{await disableNotifications({quiet:true});}catch{const registration=serviceWorkerRegistration||await navigator.serviceWorker.ready;await (await registration.pushManager.getSubscription())?.unsubscribe().catch(()=>{});}await api('/api/logout',{method:'POST',body:{}});}else try{localStorage.setItem('wickcentral-pending-logout','1');}catch{toast('Go online to finish signing out of this browser.');return;}await clearOffline();data=null;notificationState=null;notificationDeviceEnabled=false;offline=false;timeOffset=0;void updateAppBadge();applyTheme();modal.close();if(management)return await management.signedOut();renderLogin();return;}
+  if(action==='logout'){if(!offline){await siteLogout(data.csrf);}else try{localStorage.setItem('wickcentral-pending-logout','1');}catch{toast('Go online to finish signing out of this browser.');return;}await clearOffline();data=null;notificationState=null;notificationDeviceEnabled=false;offline=false;timeOffset=0;void updateAppBadge();applyTheme();modal.close();if(management)return await management.signedOut();renderLogin();return;}
   if(action==='reset'){confirmDialog('Reset your preferences?','This resets your app name and icon, block labels, mappings, lunch choice, offline saving, and classmate discovery. It does not delete imported courses or personal tasks.','confirm-reset');return;}
    if(action==='confirm-reset'){await api('/api/settings/reset',{method:'POST',body:{}});await clearOffline();modal.close();await refresh();toast('Preferences reset');return;}
   if(action==='disconnect'){confirmDialog('Disconnect Apps Script?','This removes imported courses and assignments, disables automation, and stops accepting bridge updates. Remove the trigger in Apps Script to stop outgoing requests too.','confirm-disconnect');return;}

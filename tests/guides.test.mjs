@@ -33,7 +33,7 @@ test('Next Block publishes only the policies, without a session',async t=>{
     assert.equal(res.status,308);
     assert.equal(res.headers.get('location'),to);
   }
-  for(const path of ['/docs','/docs/','/docs/api','/docs/index.html','/docs/terms','/docs/privacy','/docs/STUDENT_GUIDE.md','/docs/OPERATIONS.md','/docs/site/privacy.html','/docs/incidents/']){
+  for(const path of ['/oauth-guide.html','/docs/OAUTH.md','/docs','/docs/','/docs/api','/docs/index.html','/docs/terms','/docs/privacy','/docs/STUDENT_GUIDE.md','/docs/OPERATIONS.md','/docs/site/privacy.html','/docs/incidents/']){
     assert.equal((await get(path)).status,404,path);
   }
   assert.equal((await (await get('/api/v1/openapi.json')).json()).info.title,'Next Block API');

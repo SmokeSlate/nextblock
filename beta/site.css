@@ -12,6 +12,7 @@ body {
 }
 button,
 input,
+textarea,
 select {
   font: inherit;
   color: inherit;
@@ -4356,3 +4357,12 @@ a {
   #app .settingsHome .bar:has(>.field:not([data-pref=mode])) .field {max-width:65%}
   #app .section-profile #accountSettings button {align-self:stretch}
 }
+
+#app .taskNotes {display:grid;gap:6px}
+#app .taskNotes textarea {resize:vertical;min-height:4em;max-height:28vh;width:100%;line-height:1.45}
+#app .taskReminder:has(:disabled) {color:var(--dim)}
+#app .taskReminder input {accent-color:var(--accent)}
+#app dialog.nativeApproval {background:var(--card);border:0;border-radius:22px}
+#app dialog.nativeApproval p {line-height:1.55;margin:16px 0}
+#app .nativeApproval .btn {width:100%}
+#app .nativeApproval .btn.flat {margin-top:8px}

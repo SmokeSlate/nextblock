@@ -479,6 +479,8 @@ try {
   await click('add');
   await p.fill('#taskname', 'Beta test item');
   await checkFont();
+  await p.fill('#newtask [name=notes]', 'Bring notebook');
+  await p.check('#newtask [name=notify]');
   await p.fill('#taskMinutes', '20');
   await p.fill('#dueTime', '09:15');
   await shot('addTimedTask');
@@ -498,6 +500,8 @@ try {
   };
   await editDeadline();
   assert.equal(await p.inputValue('#taskname'), 'Beta test item');
+  assert.equal(await p.inputValue('#estimate [name=notes]'), 'Bring notebook');
+  assert(await p.isChecked('#estimate [name=notify]'));
   await p.fill('#taskname', '   ');
   await p.click('#estimate button.primary');
   assert(await p.locator('#taskname').evaluate((el) => !el.validity.valid));
@@ -530,6 +534,8 @@ try {
   await click('clearDue:due');
   assert.equal(await p.inputValue('#dueTime'), '');
   assert(await p.isDisabled('#dueTime'));
+  assert(await p.isDisabled('#estimate [name=notify]'));
+  assert(!await p.isChecked('#estimate [name=notify]'));
   await saveDeadline();
   assert.match(await personal.innerText(), /No date/);
   await editDeadline();

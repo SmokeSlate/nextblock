@@ -21,12 +21,7 @@ export async function siteSession() {
   if (!response.ok) throw Error('Could not check your school sign-in.');
   return response.json();
 }
-export async function siteLogout(csrf) {
-  const response = await fetch('/api/logout', {
-    method: 'POST', headers: { 'X-CSRF-Token': csrf }, redirect: 'error',
-  });
-  if (!response.ok && response.status !== 401) throw Error('Could not sign out. Please retry.');
-}
+export { siteLogout } from './core/device.js';
 export async function auth(route, binding, signal) {
   const res = await fetch('/auth/' + route, {
     method: 'POST',
@@ -134,17 +129,14 @@ export class Account {
   }
   async load(date) {
     const start = addDays(monday(date), -14),
-      range = 'start=' + start + '&days=49',
-      today = schoolDate();
+      range = 'start=' + start + '&days=49';
     const [me, settings, courses, schedule, lunch, assignments, tasks, notices, stream] = await Promise.all([
       this.request('me'),
       this.request('settings'),
       this.list('courses'),
       this.request('schedule?' + range),
       this.list('lunch?' + range),
-      this.list(
-        'assignments?status=all&dueFrom=' + addDays(today, -30) + '&dueThrough=' + addDays(today, 90),
-      ),
+      this.list('assignments?status=all'),
       this.list('tasks'),
       // A scoped schedule token need not have permission to read campus notices.
       this.list('announcements').catch(error => {
@@ -223,6 +215,7 @@ export class Account {
         title: t.title,
         estimate: t.estimate_minutes ?? null,
         description: t.notes,
+        notify: !!t.notify,
         id: t.id,
         date: t.due_date,
         dueTime,

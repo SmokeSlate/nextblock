@@ -1,7 +1,7 @@
 import { APP_VERSION } from './core/release-notes.js';
 import { icon } from './icons.js';
 import { forgetToken, loginChanged } from './remember.js';
-import { auth, firstParty } from './api.js';
+import { auth, firstParty, siteLogout } from './api.js';
 
 const root = document.querySelector('#app');
 const issuer = document.documentElement.dataset.accountSite;
@@ -74,8 +74,8 @@ export function frame(body, data, tab, offline) {
     return;
   }
   root.querySelector('#lock')?.addEventListener('click', async (e) => {
-    const response = await fetch('/api/logout', { method:'POST', headers: { 'X-CSRF-Token':data.csrf } });
-    if (!response.ok && response.status !== 401) { e.target.textContent = 'Retry lock'; return; }
+    try { await siteLogout(data.csrf); }
+    catch { e.target.textContent = 'Retry lock'; return; }
     channel?.postMessage('locked');
     location.replace('/');
   });

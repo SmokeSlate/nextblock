@@ -436,6 +436,36 @@ async function schoolLogin() {
     [config.providers?.canvas, '/auth/canvas/start', 'Continue with Canvas'],
     [config.appsScriptReady, '/auth/apps-script', 'Connect Google Classroom'],
   ];
+  if (navigator.userAgent.includes('WickCentralTauri') && !config.demo) {
+    box.replaceChildren();
+    for (const [enabled,path,label] of choices) {
+      if (!enabled) continue;
+      const action=document.createElement('button');
+      action.className='btn primary';
+      action.textContent=label;
+      action.onclick=async()=>{
+        const modal=document.createElement('dialog');
+        modal.setAttribute('aria-label','Approve sign-in');
+        modal.className='nativeApproval';
+        app.append(modal);
+        action.disabled=true;
+        try {
+          const {nativeSignIn}=await import('./core/native-login.js');
+          await nativeSignIn(path.split('/')[2].replace('apps-script',''),{
+            modal,h:esc,openModal(title,body){
+              modal.innerHTML='<h2>'+esc(title)+'</h2>'+body+'<button type="button" class="btn flat">Cancel</button>';
+              modal.querySelector('button').onclick=()=>modal.close();
+              modal.showModal();
+            },
+          });
+        } catch(error) { $('.signin .error').textContent=error.message; }
+        finally { modal.remove(); action.disabled=false; }
+      };
+      box.append(action);
+    }
+    if(!box.children.length)box.textContent='Use a personal token to sign in.';
+    return;
+  }
   box.innerHTML = choices.filter(([enabled]) => enabled).map(([, path, label]) =>
     `<a class="btn primary" href="${path}">${label} ${icon('arrow')}</a>`).join('') ||
     small('School sign-in is unavailable. You can still use a personal token.');
@@ -592,6 +622,7 @@ async function signOut(message = '') {
   const { binding, remembered, csrf } = client || {};
   if (firstParty) {
     try {
+      snapshotRequest?.abort();
       if (csrf) await siteLogout(csrf);
       await forgetToken().catch(() => {});
     } catch {
@@ -685,6 +716,27 @@ async function extendPreview() {
   }
   if (data === snapshot && $('.pendingDay')) $('.pendingDay').outerHTML = nextDayPreview(nextDay(date));
 }
+// The account shell reads the same limited snapshot when the dashboard is offline.
+let snapshotRequest;
+async function refreshOffline(account,view) {
+  if (!account.csrf || !firstParty || !('serviceWorker' in navigator)) return;
+  const enabled=()=>account===client && localStorage.getItem('wickcentral-offline-consent')==='1';
+  try {
+    if (!enabled()) return;
+    snapshotRequest?.abort();
+    const request=snapshotRequest=new AbortController();
+    const [registration,{createOfflineSnapshot},response]=await Promise.all([
+      navigator.serviceWorker.ready,import('./core/offline-data.js'),
+      fetch('/api/bootstrap',{cache:'no-store',signal:AbortSignal.any([request.signal,AbortSignal.timeout(12000)])}),
+    ]);
+    if(!response.ok)return;
+    const source=await response.json();
+    if(request.signal.aborted || !enabled() || source.csrf!==account.csrf || source.user.id!==view.person.id)return;
+    const {blockNames,rooms}=view.presentation.calendarSettings();
+    const snapshot=createOfflineSnapshot({data:source,blockNames,rooms});
+    registration.active?.postMessage({type:'SAVE_OFFLINE_SNAPSHOT',snapshot});
+  } catch { /* Leave the previous valid snapshot intact on a failed refresh. */ }
+}
 async function refresh(initial = false, remember = false) {
   if (loading || !client || writePending) return;
   const active = client;
@@ -707,6 +759,7 @@ async function refresh(initial = false, remember = false) {
     const newAlerts = previousPosts && !data.stream.error && next.stream?.data.filter(post =>
       !post.dismissed && !previousPosts.some(old => old.id === post.id));
     data = next;
+    void refreshOffline(active,next);
     render(!initial);
     if (initial) showPage(null, date);
     if (warning) notify(warning);
@@ -1596,10 +1649,7 @@ function work() {
     D(
       'split',
       stack(
-        (body || empty('Nothing here.')) +
-          small(
-            'Showing synced assignments from 30 days ago through the next 90 days, plus all personal tasks.',
-          ),
+        body || empty('Nothing here.'),
         15,
       ) + panel(head('Classes') + classRows()),
     )
@@ -2063,6 +2113,11 @@ function deadlineFields(day, clock = '') {
 function updateDeadline(form) {
   const { due, dueTime } = form.elements;
   dueTime.disabled = !due.value;
+  const reminder=form.elements.namedItem('notify');
+  if(reminder){
+    reminder.disabled=!due.value;
+    if(!due.value)reminder.checked=false;
+  }
   if (!due.value && !due.validity.badInput) dueTime.value = '';
   for (const field of [due, dueTime]) {
     form.querySelector('[data-action="clearDue:' + field.name + '"]').hidden = !field.value;
@@ -2081,8 +2136,9 @@ function taskEditor(task, index) {
       ${row('<label for="taskname">Task name</label>', completion)}
       <textarea id="taskname" name="title" class="field" maxlength="300" rows="1" placeholder="What do you need to do?" required>${esc(task?.title)}</textarea>
     </div>
-    ${task?.description ? D('description', esc(task.description)) : ''}
+    <label class="taskNotes">Notes<textarea class="field" name="notes" maxlength="2000" rows="2" placeholder="Add notes">${esc(task?.description || '')}</textarea></label>
     ${deadlineFields(task ? task.date : date, task?.dueTime)}
+    <label class="flex taskReminder"><input type="checkbox" name="notify" ${task?.notify?'checked':''} ${task&&!task.date?'disabled':''}>Remind me on the due date</label>
     ${estimate}
     <div class="taskActions">
       ${task ? button(icon('trash') + '<span>Delete</span>', 'deleteTask', 'btn flat removeTask', 'Delete task') : ''}
@@ -2748,6 +2804,8 @@ app.addEventListener('submit', (e) => {
       const day = f.get('due') || null;
       const clock = f.get('dueTime') || '';
       if (f.get('title') !== task.title) changes.title = f.get('title');
+      if (f.get('notes').trim() !== (task.description || '')) changes.notes = f.get('notes').trim();
+      if (f.has('notify') !== task.notify) changes.notify = f.has('notify');
       if (f.has('done') !== task.done) changes.done = f.has('done');
       if (day !== task.date || clock !== task.dueTime) {
         changes.due_date = day;
@@ -2779,6 +2837,8 @@ app.addEventListener('submit', (e) => {
       () =>
         client.saveTask({
           title: name,
+          notes: f.get('notes').trim(),
+          notify: f.has('notify'),
           due_date: f.get('due') || null,
           due_time: f.get('dueTime') || null,
           estimate_minutes: Number(f.get('minutes')) || null,
@@ -2819,4 +2879,5 @@ function scheduleTick() {
 scheduleTick();
 document.addEventListener('visibilitychange', tick);
 theme();
+if(firstParty && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js?v=68').catch(()=>{});
 restoreLogin();
