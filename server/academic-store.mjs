@@ -58,7 +58,7 @@ export function replaceAcademicSnapshot(db,userId,provider,snapshot,{now=Date.no
   restoreEstimates();
   restoreStreams?.(acceptedIds);
   cleanSettings(db,userId);autoMapCourses(db,userId);refreshVerification(db,userId,now);
-  db.prepare('UPDATE users SET last_sync=?,sync_error=? WHERE id=?').run(now,(snapshot.warnings||[]).join(' ')||null,userId);
+  if(provider==='classroom')db.prepare('UPDATE users SET last_sync=?,sync_error=? WHERE id=?').run(now,(snapshot.warnings||[]).join(' ')||null,userId);
   return {courses:accepted.length,assignments:assignmentCount,suppressed:courses.length-accepted.length,warnings:snapshot.warnings||[]};
  });
 }

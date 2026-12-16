@@ -239,6 +239,7 @@ test('partial sync diagnostics require course access even when profile access is
  const issue=async scopes=>(await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Sync status',scopes}})).json()).token;
  const warning='Unable to read private studio course';
  replaceAcademicSnapshot(db,'demo-user','classroom',{courses:[],warnings:[warning]});
+ replaceAcademicSnapshot(db,'demo-user','canvas',{courses:[],warnings:[]});
  for(const courseAccess of [false,true]){
   const bearer=await issue(courseAccess?['profile:read','courses:read']:['profile:read']);
   const result=await call('/api/v1/me',{bearer});
@@ -247,6 +248,8 @@ test('partial sync diagnostics require course access even when profile access is
   assert.ok(data.syncError);
   assert.equal(JSON.stringify(data).includes(warning),courseAccess);
  }
+ replaceAcademicSnapshot(db,'demo-user','classroom',{courses:[],warnings:[]});
+ assert.equal(db.prepare("SELECT sync_error FROM users WHERE id='demo-user'").get().sync_error,null);
 });
 
 test('an estimate-only edit preserves a second client’s changes to the task',async t=>{
