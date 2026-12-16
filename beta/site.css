@@ -4375,3 +4375,16 @@ a {
 #app .tile.examTile.conflict {
   background: color-mix(in srgb, var(--dim) 10%, var(--card));
 }
+
+#app .kitGrid.examGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#app .examGrid .kit-next .kitText {
+  width: 100%;
+  margin-top: 0;
+}
+@media (max-width: 760px) {
+  #app .examGrid .featured {
+    grid-column: 1 / -1;
+  }
+}

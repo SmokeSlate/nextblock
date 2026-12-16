@@ -1107,9 +1107,6 @@ function tileKit(slots, blocks) {
   const next = slots[first.i + 1];
   const last = slots.at(-1);
   const mealSlot = slots.find((b) => b.lunch);
-  const today = date === schoolDate();
-  const dueNow = activeWork().filter((t) => t.date === date);
-  const task = dueNow[0];
   const tiles = [
     [
       'current',
@@ -1129,6 +1126,26 @@ function tileKit(slots, blocks) {
       'book',
       next.action,
     ]);
+  tiles.push(...dailyTiles(mealSlot));
+  tiles.push(['bell', 'Last bell', time(last.end), last.name, 'bell', 'agenda']);
+  const cards = tiles.map(([key, label, name, info, symbol, action], i) =>
+    button(
+      row(D('kitLabel', label), icon(symbol)) +
+        (i ? '' : orbit) +
+        D('kitText', D('kitTitle', name) + D('kitInfo', info)) +
+        (i ? '' : D('kitOpen', periodProgress(first) + 'Open ' + icon('arrow', 'tiny'))),
+      action,
+      'kitTile kit-' + key + (i ? '' : ' featured'),
+    ),
+  );
+  return D('kitGrid', cards[0] + kitBlocks(blocks) + D('kitOther', cards.slice(1).join('')));
+}
+
+function dailyTiles(mealSlot) {
+  const tiles = [];
+  const today = date === schoolDate();
+  const dueNow = activeWork().filter((t) => t.date === date);
+  const task = dueNow[0];
   if (prefs.meal)
     tiles.push([
       'lunch',
@@ -1153,18 +1170,28 @@ function tileKit(slots, blocks) {
       'check',
       task ? 'task:' + data.work.indexOf(task) : 'due:' + date,
     ]);
-  tiles.push(['bell', 'Last bell', time(last.end), last.name, 'bell', 'agenda']);
-  const cards = tiles.map(([key, label, name, info, symbol, action], i) =>
+  return tiles;
+}
+
+function examKit(exams) {
+  const sessions = exams.map(({ label, time }, i) =>
     button(
-      row(D('kitLabel', label), icon(symbol)) +
+      row(D('kitLabel', i ? 'Midterms · Afternoon' : 'Midterms · Morning'), icon(i ? 'book' : 'clock')) +
         (i ? '' : orbit) +
-        D('kitText', D('kitTitle', name) + D('kitInfo', info)) +
-        (i ? '' : D('kitOpen', periodProgress(first) + 'Open ' + icon('arrow', 'tiny'))),
-      action,
-      'kitTile kit-' + key + (i ? '' : ' featured'),
+        D('kitText', D('kitTitle', esc(label)) + D('kitInfo', esc(time))) +
+        D('kitOpen', 'View week ' + icon('arrow', 'tiny')),
+      'go:week',
+      'kitTile featured ' + (i ? 'kit-next' : 'kit-current'),
     ),
   );
-  return D('kitGrid', cards[0] + kitBlocks(blocks) + D('kitOther', cards.slice(1).join('')));
+  const extras = dailyTiles().map(([key, label, name, info, symbol, action]) =>
+    button(
+      row(D('kitLabel', label), icon(symbol)) + D('kitText', D('kitTitle', name) + D('kitInfo', info)),
+      action,
+      'kitTile kit-' + key,
+    ),
+  );
+  return D('kitGrid examGrid', sessions.join('') + extras.join(''));
 }
 
 function homeBase(blocks) {
@@ -1325,9 +1352,9 @@ document.addEventListener('keydown', (e) => {
 app.addEventListener('pointerdown', (e) => {
   if (!e.target.closest('.previewClass')) expandPeriod(null);
 });
-function dashboard(slots, blocks, note, after) {
+function dashboard(slots, blocks, note, after, exams) {
   const kit = prefs.layout === 'Tile Kit';
-  const main = !slots.length
+  const main = exams ? examKit(exams) : !slots.length
     ? D(
         'noSchool',
         feature(
@@ -1469,8 +1496,8 @@ function schedule() {
   const blocks = prefs.earlier || slots.every((b) => b.past) ? slots : slots.filter((b) => !b.past);
   const note = info?.reason && slots.length ? panel(esc(info.reason), 'soft tip') : '';
   const exams = info?.exception?.midterms;
-  if (!exams && (prefs.layout === 'Tile Kit' || prefs.layout === 'Home Base'))
-    return header + dashboard(slots, blocks, note, after);
+  if (prefs.layout === 'Tile Kit' || (!exams && prefs.layout === 'Home Base'))
+    return header + dashboard(slots, blocks, note, after, exams);
   const side = daySide(date);
   let content = '';
   if (exams) {
