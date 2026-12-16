@@ -11,6 +11,7 @@ Install Docker Engine with the Compose plugin, `curl`, and systemd on an x86-64 
 Generate the configuration:
 
 ```sh
+npm ci --ignore-scripts --omit=dev
 node scripts/setup.mjs
 ```
 
@@ -68,6 +69,8 @@ Create a remotely managed named tunnel on a domain you control. Configure its pu
 ```text
 http://localhost:3010
 ```
+
+For a separate connector host, set `WICKCENTRAL_BIND_HOST` to the private interface reachable by that host. Leave it unset for a local connector.
 
 The mb-1 connector runs as a host service, while the app container uses host networking and binds only to loopback. Copy the tunnel token to `/etc/cloudflared/wickcentral.token` with mode `0600`; do not pass it to application code.
 
@@ -131,10 +134,18 @@ The script creates `Next Block Automatic Schedule` as a secondary calendar. It r
 
 ## 8. Backups and upgrades
 
-Use the supplied backup command while the app is running:
+For a direct Node installation, run the backup from the checkout containing the production `.env` and `DATABASE_PATH`.
 
 ```sh
 npm run backup -- ./backups/nextblock-YYYY-MM-DD.db
+```
+
+For mb-1 Docker installations, back up the database in the container volume. Choose a new filename each time.
+
+```sh
+mkdir -p ./backups
+docker compose -f compose.mb1.yml exec app node scripts/backup.mjs /data/nextblock-YYYY-MM-DD.db
+docker compose -f compose.mb1.yml cp app:/data/nextblock-YYYY-MM-DD.db ./backups/
 ```
 
 Store the backup on encrypted media and keep the matching `TOKEN_ENCRYPTION_KEY` separately. A database snapshot contains academic records and retained encrypted mail.

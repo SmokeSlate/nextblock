@@ -4,6 +4,7 @@ The live API is independently covered by tests/api.test.mjs.
 Run from project root after: node scripts/demo.mjs
 """
 from pathlib import Path
+import urllib.parse
 import json, urllib.request, http.cookiejar, re, os
 from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[2]
@@ -27,13 +28,14 @@ const CHAT_MESSAGES=[
 ];
 const stored=new Map();Object.defineProperty(window,'localStorage',{value:{getItem:k=>stored.get(k)||null,setItem:(k,v)=>stored.set(k,String(v)),removeItem:k=>stored.delete(k)}});
 window.__offlineSnapshot=null;const fakeServiceWorker={postMessage(message,ports){if(message.type==='SAVE_OFFLINE_SNAPSHOT')window.__offlineSnapshot=message.snapshot;if(message.type==='CLEAR_OFFLINE_SNAPSHOT')window.__offlineSnapshot=null;ports[0].postMessage({ok:true,snapshot:message.type==='READ_OFFLINE_SNAPSHOT'?window.__offlineSnapshot:undefined});}};
-Object.defineProperty(navigator,'serviceWorker',{value:{register:async()=>({active:fakeServiceWorker}),ready:Promise.resolve({active:fakeServiceWorker}),controller:fakeServiceWorker}});
+Object.defineProperty(navigator,'serviceWorker',{value:{addEventListener(){},removeEventListener(){},register:async()=>({active:fakeServiceWorker}),ready:Promise.resolve({active:fakeServiceWorker}),controller:fakeServiceWorker}});
 window.__requests=[];
 window.fetch=async(input,options={})=>{
  const path=String(input);window.__requests.push({path,method:options.method||'GET'});
  let payload;
  if(path==='/api/public/config')payload=FIXTURE.public;
  else if(path==='/api/bootstrap')payload=FIXTURE.bootstrap;
+ else if(path==='/api/admin/students')payload={students:FIXTURE.admin.students,total:FIXTURE.admin.students.length,limit:50};
  else if(path==='/api/admin/state'){FIXTURE.admin.exceptions=FIXTURE.bootstrap.exceptions;payload=FIXTURE.admin;}
  else if(path==='/api/automation')payload=FIXTURE.automation;
  else if(path==='/api/settings'){
@@ -52,14 +54,15 @@ window.fetch=async(input,options={})=>{
  return new Response(JSON.stringify(payload),{headers:{'Content-Type':'application/json'}});
 };
 """.replace('__FIXTURE__',json.dumps(fixture))
-html=(ROOT/'public/index.html').read_text()
-html=re.sub(r'<link[^>]+>', '',html)
-html=re.sub(r'<script[^>]*>.*?</script>','',html,flags=re.S)
-html=html.replace('</head>','<style>'+ (ROOT/'public/style.css').read_text()+'</style></head>')
-module_paths=['public/core/schedule.js','public/core/schedule-presentation.js','public/core/student-tools.js','public/core/assignments.js','public/core/offline-data.js','public/core/release-notes.js','public/core/onboarding.js','public/icons.js']
-core='\n'.join(re.sub(r'^import .*?;\n','', (ROOT/path).read_text(),flags=re.M).replace('export ','') for path in module_paths)
-app=re.sub(r'^import .*?;\n','',(ROOT/'public/app.js').read_text(),flags=re.M)
-bundle=core+'\n'+app
+module_paths=['public/app.js','public/core/device.js','public/core/lunch-menu.js','public/core/schedule.js','public/core/schedule-presentation.js','public/core/student-tools.js','public/core/assignments.js','public/core/offline-data.js','public/core/release-notes.js','public/core/onboarding.js','public/core/admin-overview.js','public/icons.js']
+assets={'/'+path[7:]:ROOT/path for path in module_paths+['public/style.css']}
+assets['/']=ROOT/'public/index.html'
+def offline_route(route):
+    url=urllib.parse.urlsplit(route.request.url)
+    file=assets.get(url.path)
+    if url.scheme!='https' or url.netloc!='fixture.invalid' or not file:
+        return route.abort()
+    route.fulfill(path=file,content_type={'.html':'text/html','.css':'text/css','.js':'text/javascript'}[file.suffix])
 
 def run():
     out=ROOT/'test-results';out.mkdir(exist_ok=True)
@@ -67,10 +70,11 @@ def run():
     with sync_playwright() as p:
         browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM','/usr/bin/chromium'),headless=True,args=['--no-sandbox'])
         page=browser.new_page(viewport={'width':1440,'height':1050},device_scale_factor=1)
+        page.route('**/*',offline_route)
+        page.set_default_timeout(5000)
         page.on('pageerror',lambda e:report['errors'].append(str(e)))
-        page.set_content(html)
-        page.add_script_tag(content=shim)
-        page.add_script_tag(content=bundle,type='module')
+        page.add_init_script(script=shim)
+        page.goto('https://fixture.invalid/')
         page.wait_for_selector('.hero')
         page.wait_for_timeout(200)
         page.screenshot(path=str(out/'desktop.png'),full_page=True)
@@ -139,6 +143,7 @@ def run():
         assert page.locator('.calendar-day').count()==42
         report['checks'].append('Full-width month calendar renders six complete weeks')
         page.locator('[data-mode="day"]').click()
+        page.locator('[data-action="toggle-lunch-order"]').click()
         page.locator('[data-action="set-lunch-order"][data-order="eat_then_meet"]').click()
         page.wait_for_timeout(150)
         assert page.locator('[data-action="set-lunch-order"][data-order="eat_then_meet"]').get_attribute('class').endswith('active')

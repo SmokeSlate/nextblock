@@ -7,7 +7,7 @@ services:
     environment:
       APP_ORIGIN: https://nextblock.fyi
       PORT: "3010"
-      HOST: 0.0.0.0
+      HOST: ${WICKCENTRAL_BIND_HOST:-127.0.0.1}
       DATABASE_PATH: /data/wickcentral.db
       DEMO_MODE: "false"
       BACKGROUND_SYNC: "true"
