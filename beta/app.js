@@ -1531,6 +1531,14 @@ function schedule() {
     D('dayGrid' + (side ? ' split' : ''), stack(strip() + note + content, 18) + side + nextDayPreview(after))
   );
 }
+function lunchOrder(d) {
+  const day = data.days.get(d) || data.lookAhead?.find(day => day.date === d);
+  if (day?.fixedLunchOrder || !periods(d).some(slot => slot.lunch)) return '';
+  const order = data.settings.lunchOrderDays?.[d] || 'regular';
+  return D('lunchOrder', h('Lunch order for ' + pretty(d), 3) +
+    segment({ regular: 'Regular order', eat_then_meet: 'Eat then meet', meet_then_eat: 'Meet then eat' },
+      order, 'lunchOrder:' + d));
+}
 function lunchTime(d) {
   return periods(d)
     .filter((b) => b.lunch)
@@ -1580,7 +1588,7 @@ function lunch() {
   const slots = periods(date);
   const menus = D(
     'lunchDay',
-    schools.map((_, i) => diningCard(date, i)).join('') + (slots.length ? lunchSchedule(slots) : ''),
+    lunchOrder(date) + schools.map((_, i) => diningCard(date, i)).join('') + (slots.length ? lunchSchedule(slots) : ''),
   );
   const cell = (d, i) => {
     const items = meal(d, i)?.items;
@@ -2304,13 +2312,13 @@ function detail(kind, k, n) {
   } else if (kind === 'menus') {
     heading = 'Lunch';
     body =
-      tag(meta(dayName(k), lunchTime(k))) +
+      tag(meta(dayName(k), lunchTime(k))) + lunchOrder(k) +
       D('menuPair', schools.map((_, i) => diningCard(k, i, true)).join(''));
   } else if (kind === 'menu') {
     heading = schools[n][1];
     const record = meal(k, n);
     body =
-      tag(meta(dayName(k), lunchTime(k))) +
+      tag(meta(dayName(k), lunchTime(k))) + lunchOrder(k) +
       D(
         '',
         record?.items.map((t) => D('mealentry', esc(t))).join('') ||
@@ -2659,6 +2667,12 @@ app.addEventListener('click', (e) => {
   const target = e.target.closest('[data-action]');
   if (!target || !data) return;
   const [a, k, n] = target.dataset.action.split(':');
+  if (a === 'lunchOrder') {
+    if (target.getAttribute('aria-pressed') === 'true') return;
+    const lunchOrderEdit = { date: k, order: n === 'regular' ? null : n };
+    return mutate(() => client.request('settings', 'PATCH', { lunchOrderEdit }), target, null,
+      'Lunch order saved for ' + pretty(k));
+  }
   if (a === 'dismissPost') return dismissPosts(k,target);
   if (a === 'profile') return;
   if (a === 'deleteTask') {

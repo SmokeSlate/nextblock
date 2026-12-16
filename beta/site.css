@@ -248,6 +248,21 @@ a {
   white-space: nowrap;
   font-size: 13px;
 }
+#app .lunchOrder {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+}
+#app .lunchOrder .switch {
+  max-width: 100%;
+}
+#app .lunchOrder .switch button {
+  white-space: normal;
+  flex: 1 1 auto;
+  padding: 8px;
+}
 #app .switch .on {
   background: var(--card);
   box-shadow: 0 1px 5px #1b332617;

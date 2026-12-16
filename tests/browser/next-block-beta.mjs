@@ -402,7 +402,19 @@ try {
   await p.locator('.lunchPeriod.soft').click();
   assert.deepEqual(await allDishes(p.locator('dialog .diningcard').first()), [...longLunch].sort());
   await shot('longPopup');
-  await click('close');
+  const order = (day, value, scope = '.workarea') =>
+    p.locator(scope + ' [data-action="lunchOrder:2026-09-' + day + ':' + value + '"]');
+  const selectedOrder = (day, value) => order(day, value).and(p.locator('[aria-pressed="true"]')).waitFor();
+  await order('09', 'eat_then_meet', 'dialog').click();
+  await selectedOrder('09', 'eat_then_meet');
+  await click('date:2026-09-10');
+  await selectedOrder('10', 'regular');
+  await order('10', 'meet_then_eat').click();
+  await selectedOrder('10', 'meet_then_eat');
+  await click('date:2026-09-09');
+  await selectedOrder('09', 'eat_then_meet');
+  await order('09', 'regular').click();
+  await selectedOrder('09', 'regular');
   await click('menuView:full');
   assert.equal(
     await p.locator('.menuline.soft .weekDishes').first().locator('small').count(),
@@ -417,10 +429,14 @@ try {
   await p.setViewportSize({ width: 1280, height: 844 });
   await click('menuView:highlights');
   await click('date:2026-09-10');
+  await selectedOrder('10', 'meet_then_eat');
+  await order('10', 'regular').click();
+  await selectedOrder('10', 'regular');
   assert.equal(await p.locator('.lunchPeriod').count(), 7);
   assert.match(await p.locator('.lunchPeriod.soft').innerText(), /Includes lunch/);
   await click('date:2026-09-07');
   assert.equal(await p.locator('.lunchPeriod').count(), 0);
+  assert.equal(await p.locator('.lunchOrder').count(), 0);
   await click('today');
   await click('menu:2026-09-08:0');
   assert((await p.locator('.mealentry').count()) > 0);
@@ -1314,6 +1330,8 @@ try {
   await click('menuView:full');
   await click('lunchDate:2026-09-09');
   assert((await p.locator('.lunchDay').boundingBox()).y < 400);
+  const picker = await p.locator('.lunchDay .lunchOrder').boundingBox();
+  assert(picker.y >= 0 && picker.y + picker.height <= p.viewportSize().height);
   await click('go:work');
   assert(await p.locator('.clicktext').count());
   await click('go:day');

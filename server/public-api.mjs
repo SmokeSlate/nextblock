@@ -71,6 +71,13 @@ function editManualClasses(current,edits){
 }
 function saveSettings(db,env,user,body){
  const before=settingsFor(db,user.id),profile=publicUser(user,env);
+ if(body.lunchOrderEdit!==undefined){
+  if(body.lunchOrderDays!==undefined)throw new HttpError(400,'Choose a single lunch edit or a full list');
+  const edit=object(body.lunchOrderEdit),day=date(edit.date),days={...before.lunchOrderDays};
+  if(edit.order===null)delete days[day];
+  else days[day]=edit.order;
+  body={...body,lunchOrderDays:days};
+ }
  if(body.manualClassEdits!==undefined){
   if(body.manualClasses!==undefined)throw new HttpError(400,'Choose either individual edits or a class list');
   body={...body,manualClasses:editManualClasses(before.manualClasses||[],body.manualClassEdits)};
@@ -123,7 +130,18 @@ export async function apiV1Route({db,env,req,res,url,json,user,scope}){
   if((Object.hasOwn(body,'manualClassEdits')||courseFields.some(key=>Object.hasOwn(body,key)))&&!permits(scope,'courses:write'))throw new HttpError(403,'Changing class settings requires courses:write');
   return json(res,{data:visibleSettings(saveSettings(db,env,user,body),scope)});
  }
- if(path==='/api/v1/schedule'&&method==='GET'){const start=date(url.searchParams.get('start')||schoolDate()),days=listNumber(url.searchParams.get('days'),{fallback:7,min:1,max:90}),config=getConfig(db),exceptions=getExceptions(db),settings=settingsFor(db,userId),presentation=schedulePresentation(settings,courseViews(db,userId).courses);return json(res,{data:Array.from({length:days},(_,i)=>{const day=daySchedule(addDays(start,i),config,exceptions,settings);return {...day,slots:presentation.displaySlots(day.slots)};}),meta:{start,days}});}
+ if(path==='/api/v1/schedule'&&method==='GET'){
+  const start=date(url.searchParams.get('start')||schoolDate()),days=listNumber(url.searchParams.get('days'),{fallback:7,min:1,max:90});
+  const config=getConfig(db),exceptions=getExceptions(db),settings=settingsFor(db,userId);
+  const presentation=schedulePresentation(settings,courseViews(db,userId).courses);
+  const data=Array.from({length:days},(_,i)=>{
+   const day=daySchedule(addDays(start,i),config,exceptions,settings);
+   const {slots,variants}=day.exception||{};
+   const fixedLunchOrder=!!slots&&!variants?.variant1&&!variants?.variant2;
+   return {...day,fixedLunchOrder,slots:presentation.displaySlots(day.slots)};
+  });
+  return json(res,{data,meta:{start,days}});
+ }
  if(path==='/api/v1/courses'&&method==='GET'){const p=page(url),settings=settingsFor(db,userId),views=courseViews(db,userId),chats=courseChatFlags(db,userId),items=views.courses.map(course=>({
    ...course,...(Object.hasOwn(settings.courseNames||{},course.id)?{name:settings.courseNames[course.id],originalName:course.name}:{}),block:settings.courseBlocks?.[course.id]||null,
    chatEnabled:chats.get(course.id)||false
