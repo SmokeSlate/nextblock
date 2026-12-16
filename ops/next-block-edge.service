@@ -1,0 +1,17 @@
+[Unit]
+Description=Next Block main site and beta redirects
+After=network.target docker.service
+
+[Service]
+ExecStart=/usr/local/bin/node /usr/local/lib/next-block/edge.mjs
+Restart=on-failure
+RestartSec=2s
+DynamicUser=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_INET AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

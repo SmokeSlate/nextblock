@@ -1,5 +1,5 @@
 [Unit]
-Description=Cloudflare Tunnel for WickCentral
+Description=Cloudflare Tunnel for Next Block
 After=network-online.target docker.service
 Wants=network-online.target
 

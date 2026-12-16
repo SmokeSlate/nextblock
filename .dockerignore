@@ -4,6 +4,11 @@
 node_modules
 src-tauri/target
 data
+docs/**
+!docs/site/
+!docs/site/guide.css
+!docs/site/privacy.html
+!docs/site/terms.html
 *.db*
 test-results
 playwright-report
