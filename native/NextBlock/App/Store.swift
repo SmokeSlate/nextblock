@@ -242,8 +242,9 @@ final class Store {
       let incoming = try await session.perform { token in
         let api = API(token: token)
         var incoming = try await api.load(target)
-        if incoming.day(.now) == nil {
-          incoming.addSchedule(try await api.schedule(.now))
+        let today = Date()
+        if !incoming.coversUpcomingSchedule(at: today) {
+          incoming.addSchedule(try await api.schedule(today))
         }
         return incoming
       }

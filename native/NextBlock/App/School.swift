@@ -1,6 +1,11 @@
 import Foundation
 
 enum School {
+  static let blocks = "ABCDEFG".map(String.init)
+  static func validBlock(_ value: String?) -> String? {
+    guard let value, blocks.contains(value) else { return nil }
+    return value
+  }
   static let zone = TimeZone(identifier: "America/New_York")!
   static let calendar: Calendar = {
     var c = Calendar(identifier: .gregorian)
@@ -61,6 +66,7 @@ struct Preferences: Codable {
   func blockChanges(_ block: String, name: String, room: String, from oldID: String, to newID: String)
     -> [String: [String: String]]
   {
+    guard School.validBlock(block) != nil else { return [:] }
     var changes: [String: [String: String]] = [:]
     if name != (blockNames?[block] ?? "") { changes["blockNames"] = [block: name] }
     if room != (rooms?[block] ?? "") { changes["rooms"] = [block: room] }
@@ -158,6 +164,29 @@ struct SchoolData: Codable {
     let key = School.key(date)
     return days.first { $0.date == key }
   }
+  func coversUpcomingSchedule(at now: Date) -> Bool {
+    day(now) != nil && day(School.add(now, 21)) != nil
+  }
+
+  struct Meeting: Identifiable {
+    let start: Date
+    let period: Period
+    var id: Date { start }
+  }
+  func upcomingMeetings(_ block: String?, at now: Date) -> [Meeting] {
+    guard let block = School.validBlock(block) else { return [] }
+    let today = School.key(now)
+    var meetings: [Meeting] = []
+    for day in days where day.date >= today && day.open {
+      for period in day.slots where period.block == block {
+        guard let end = School.instant(day.date, period.end), end > now,
+          let start = School.instant(day.date, period.start) else { continue }
+        meetings.append(Meeting(start: start, period: period))
+        if meetings.count == 3 { return meetings }
+      }
+    }
+    return meetings
+  }
   func next(_ date: Date) -> Day? {
     let key = School.key(date)
     return days.first { $0.date > key && !$0.slots.isEmpty }
@@ -184,12 +213,12 @@ struct SchoolData: Codable {
   mutating func prepare() {
     courses.removeAll { $0.visibility == "hidden" || $0.visibility == "removed" }
     for i in courses.indices {
-      courses[i].block = prefs.courseBlocks?[courses[i].id] ?? courses[i].block
+      courses[i].block = School.validBlock(prefs.courseBlocks?[courses[i].id] ?? courses[i].block)
     }
     let ids = Set(courses.map(\.id))
     work.removeAll { $0.course_id.map { !ids.contains($0) } ?? false }
     work.sort { ($0.deadline ?? .distantFuture) < ($1.deadline ?? .distantFuture) }
-    for block in "ABCDEFG".map(String.init) where !courses.contains(where: { $0.block == block }) {
+    for block in School.blocks where !courses.contains(where: { $0.block == block }) {
       courses.append(
         Course(
           id: "local-" + block, name: prefs.blockNames?[block]?.nonempty ?? "Block " + block,

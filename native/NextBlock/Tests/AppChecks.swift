@@ -51,6 +51,33 @@ struct AppChecks {
     for _ in 0..<2 { calendar.addSchedule(([day], menus)) }
     precondition(calendar.day(today) != nil && calendar.menu(today, "north") == ["Soup"])
     precondition(calendar.meals.filter { $0.date == key }.count == 2)
+    calendar.courses = [Course(id: "first", name: "First", block: "A"), Course(id: "other", name: "Other", block: "B")]
+    calendar.prefs.courseBlocks = ["first": ""]
+    calendar.prepare()
+    precondition(calendar.courses[0].block == nil && calendar.courses[1].block == "B")
+    for invalid in ["", "AB", "H"] {
+      precondition(prefs.blockChanges(invalid, name: "", room: "", from: "first", to: "other").isEmpty)
+    }
+
+    let friday = School.instant("2026-12-11", "15:00")!
+    let morning = Period(label: "Study", start: "08:00", end: "09:00", type: "class", block: "B")
+    let afternoon = Period(label: "Class", start: "14:00", end: "15:00", type: "class", block: "B")
+    calendar.days = [
+      Day(date: "2026-12-10", open: true, slots: [morning]),
+      Day(date: "2026-12-11", open: true, slots: [morning, afternoon]),
+      Day(date: "2026-12-12", open: false, slots: [])
+    ]
+    precondition(!calendar.coversUpcomingSchedule(at: friday))
+    let next = (0...21).map { offset in
+      Day(date: School.key(School.add(friday, offset)), open: offset == 3, slots: offset == 3 ? [morning] : [])
+    }
+    calendar.addSchedule((next, []))
+    precondition(calendar.coversUpcomingSchedule(at: friday))
+    precondition(calendar.upcomingMeetings("B", at: friday.addingTimeInterval(-60)).first?.period.id == afternoon.id)
+    let monday = School.instant("2026-12-14", "08:00")!
+    precondition(calendar.upcomingMeetings("B", at: friday).first?.start == monday)
+    let preview = WickScheduleResolver.resolve(snapshot: calendar.snapshot("Evergreen"), at: friday)
+    precondition(preview.mode == .nextDay && preview.activeSlot?.startDate == monday)
     let cache = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: cache) }

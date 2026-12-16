@@ -12,23 +12,13 @@
     @Environment(\.reduceAppMotion) private var reduceMotion
     @State private var arrived = false
     @State private var edit = false
-    var block: String? { period?.block ?? course?.block }
+    var block: String? { School.validBlock(period?.block ?? course?.block) }
     var title: String {
       if let period { return data.name(period) }
       return block.flatMap { data.prefs.blockNames?[$0]?.nonempty } ?? course?.name ?? "Class"
     }
     var room: String {
       block.flatMap { data.prefs.rooms?[$0]?.nonempty } ?? course?.room ?? ""
-    }
-    var meetings: [Day] {
-      guard let block else { return [] }
-      return Array(
-        data.days.filter { day in
-          day.date >= School.key(s.date)
-            && day.slots.contains {
-              $0.block == block && (School.instant(day.date, $0.end) ?? .distantPast) > s.now
-            }
-        }.prefix(3))
     }
     var body: some View {
       ScrollView {
@@ -120,25 +110,22 @@
       let tasks = data.work.filter { $0.course_id == c.id }
       if !tasks.isEmpty { PhoneRows(data: data, tasks: tasks) }
       Button("Add task", systemImage: "plus") { s.sheet = .work(nil) }
+      let meetings = data.upcomingMeetings(block, at: s.now)
       if !meetings.isEmpty {
         Text("Next meetings").font(.nextBlock(.headline))
         VStack(spacing: 0) {
-          ForEach(meetings) { day in
-            if let d = School.instant(day.date),
-              let p = day.slots.first(where: { $0.block == block })
-            {
-              Button {
-                s.choose(d)
-                s.page = .day
-                s.sheet = nil
-              } label: {
-                HStack {
-                  Label(School.format(d, "EEE, MMM d"), systemImage: "calendar")
-                  Spacer()
-                  Text(p.hours).foregroundStyle(.secondary)
-                }.font(.nextBlock(.subheadline)).padding(14)
-              }.buttonStyle(Press())
-            }
+          ForEach(meetings) { meeting in
+            Button {
+              s.choose(meeting.start)
+              s.page = .day
+              s.sheet = nil
+            } label: {
+              HStack {
+                Label(School.format(meeting.start, "EEE, MMM d"), systemImage: "calendar")
+                Spacer()
+                Text(meeting.period.hours).foregroundStyle(.secondary)
+              }.font(.nextBlock(.subheadline)).padding(14)
+            }.buttonStyle(Press())
           }
         }.tile(s.look.card(scheme))
       }

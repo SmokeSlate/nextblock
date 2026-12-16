@@ -324,13 +324,9 @@ struct Detail: View {
   func courseBody(_ c: Course) -> some View {
     VStack(alignment: .leading, spacing: 12) {
       if let url = c.url?.secureURL { Link("Open class", destination: url) }
-      if let block = c.block,
-        let day = data.days.first(where: {
-          $0.date >= School.key(s.date) && $0.slots.contains { $0.block == block }
-        })
-      {
+      if let meeting = data.upcomingMeetings(c.block, at: s.now).first {
         Label(
-          "Meets " + School.format(School.instant(day.date) ?? s.date, "EEEE, MMM d"),
+          "Meets " + School.format(meeting.start, "EEEE, MMM d"),
           systemImage: "calendar")
       }
       Divider()
