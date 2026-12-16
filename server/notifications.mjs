@@ -64,12 +64,18 @@ export function createNotificationService(db,env,{send,clock=Date.now,logger=con
  const available=!!(env.pushPublicKey&&env.pushPrivateKey&&env.pushSubject);
  let deliver=send;
  if(!deliver&&available){webpush.setVapidDetails(env.pushSubject,env.pushPublicKey,env.pushPrivateKey);deliver=(subscription,payload)=>webpush.sendNotification(subscription,JSON.stringify(payload),{TTL:3600,urgency:payload.urgent?'high':'normal'});}
- const view=userId=>({available,publicKey:available?env.pushPublicKey:'',deviceCount:db.prepare('SELECT COUNT(*) n FROM push_subscriptions WHERE user_id=?').get(userId).n,preferences:preferenceRow(db,userId)});
+ // A push endpoint does not identify the site that registered it. At cutover,
+ // untagged registrations must opt in on the new site before any more sends.
+ const origin=env.origin||'';
+ const active=origin==='https://nextblock.fyi'?'origin=?':'(origin=? OR origin IS NULL)';
+ const registered=db.prepare(`SELECT 1 FROM push_subscriptions WHERE user_id=? AND id=? AND ${active}`);
+ const hasDevice=(userId,endpoint)=>!!registered.get(userId,subscriptionId(endpoint),origin);
+ const view=userId=>({available,publicKey:available?env.pushPublicKey:'',deviceCount:db.prepare(`SELECT COUNT(*) n FROM push_subscriptions WHERE user_id=? AND ${active}`).get(userId,origin).n,preferences:preferenceRow(db,userId)});
  async function subscribe(userId,value){
   if(!available)throw new HttpError(503,'Push notifications are not configured');
   const item=validSubscription(value),id=subscriptionId(item.endpoint),now=clock(),existing=db.prepare('SELECT user_id FROM push_subscriptions WHERE id=?').get(id);
   if(existing&&existing.user_id!==userId)db.prepare('DELETE FROM push_subscriptions WHERE id=?').run(id);
-  db.prepare('INSERT INTO push_subscriptions(id,user_id,endpoint,p256dh,auth,created_at,last_seen) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET user_id=excluded.user_id,p256dh=excluded.p256dh,auth=excluded.auth,last_seen=excluded.last_seen').run(id,userId,item.endpoint,item.p256dh,item.auth,now,now);
+  db.prepare('INSERT INTO push_subscriptions(id,user_id,endpoint,p256dh,auth,created_at,last_seen,origin) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET origin=excluded.origin,user_id=excluded.user_id,p256dh=excluded.p256dh,auth=excluded.auth,last_seen=excluded.last_seen').run(id,userId,item.endpoint,item.p256dh,item.auth,now,now,origin);
   db.prepare('INSERT OR IGNORE INTO notification_preferences(user_id,assignments,announcements,lunch,updated_at) VALUES(?,?,?,?,?)').run(userId,1,1,1,now);
   return {subscribed:true,deviceCount:view(userId).deviceCount};
  }
@@ -88,14 +94,35 @@ export function createNotificationService(db,env,{send,clock=Date.now,logger=con
  }
  async function sendTest(userId){
   if(!available||!deliver)throw new HttpError(503,'Push notifications are not configured');
-  const rows=db.prepare('SELECT * FROM push_subscriptions WHERE user_id=? ORDER BY created_at LIMIT 20').all(userId);if(!rows.length)throw new HttpError(400,'Turn on notifications on this device first');
-  let sent=0,removed=0;for(const row of rows){const result=await attempt(row,{kind:'test',title:'Next Block notifications are on',body:'Assignment reminders, lunch menus, and school alerts can reach this device.',url:'/#settings',tag:'wickcentral-test'});if(result==='sent')sent++;if(result==='removed')removed++;}return {sent,removed};
+  const rows=db.prepare(`SELECT * FROM push_subscriptions WHERE user_id=? AND ${active} ORDER BY created_at LIMIT 20`).all(userId,origin);if(!rows.length)throw new HttpError(400,'Turn on notifications on this device first');
+  let sent=0,removed=0;
+  for(const row of rows){
+   if(!registered.get(row.user_id,row.id,origin))continue;
+   const result=await attempt(row,{kind:'test',title:'Next Block notifications are on',body:'Assignment reminders, lunch menus, and school alerts can reach this device.',url:'/#settings',tag:'wickcentral-test'});
+   if(result==='sent')sent++;
+   if(result==='removed')removed++;
+  }
+  return {sent,removed};
  }
  async function tick(){
   if(!available||!deliver)return 0;const now=clock();db.prepare('DELETE FROM notification_deliveries WHERE sent_at<?').run(now-90*86400000);let sent=0;
-  const rows=db.prepare('SELECT * FROM push_subscriptions ORDER BY last_seen DESC LIMIT 500').all();
-  for(const row of rows){for(const event of eventsFor(db,row.user_id,preferenceRow(db,row.user_id),now)){if(db.prepare('SELECT 1 FROM notification_deliveries WHERE subscription_id=? AND event_key=?').get(row.id,event.key))continue;const result=await attempt(row,event.payload);if(result==='removed')break;if(result==='sent'){db.prepare('INSERT OR IGNORE INTO notification_deliveries VALUES(?,?,?)').run(row.id,event.key,now);sent++;}}}
+  const rows=db.prepare(`SELECT * FROM push_subscriptions WHERE ${active} ORDER BY last_seen DESC LIMIT 500`).all(origin);
+  const sentBefore=db.prepare('SELECT 1 FROM notification_deliveries WHERE subscription_id=? AND event_key=?');
+  const record=db.prepare('INSERT OR IGNORE INTO notification_deliveries VALUES(?,?,?)');
+  for(const row of rows){
+   for(const event of eventsFor(db,row.user_id,preferenceRow(db,row.user_id),now)){
+    // Logout can revoke a device while an earlier delivery is in flight.
+    if(!registered.get(row.user_id,row.id,origin))break;
+    if(sentBefore.get(row.id,event.key))continue;
+    const result=await attempt(row,event.payload);
+    if(result==='removed')break;
+    if(result==='sent'&&registered.get(row.user_id,row.id,origin)){
+     record.run(row.id,event.key,now);
+     sent++;
+    }
+   }
+  }
   return sent;
  }
- return {view,subscribe,unsubscribe,updatePreferences,sendTest,tick};
+ return {view,hasDevice,subscribe,unsubscribe,updatePreferences,sendTest,tick};
 }

@@ -161,8 +161,10 @@ async function loadNotificationState(session){
  let subscription;
  try{subscription=await registration?.pushManager?.getSubscription();}catch{}
  if(data!==session||offline)return;
+ const device=subscription&&state?.available ? await api('/api/notifications/device',{method:'POST',body:{endpoint:subscription.endpoint}}).catch(()=>null) : null;
+ if(data!==session||offline)return;
  notificationState=state;
- notificationDeviceEnabled=!!subscription;
+ notificationDeviceEnabled=!!device?.enabled;
  const card=root.querySelector('.notification-card');
  if(card&&!card.contains(document.activeElement))card.outerHTML=notificationSettingsCard();
 }
@@ -666,10 +668,6 @@ function setupCanvasPanel(){
  if(canvas.connected)return `<div class="setup-callout success">${icon('check')}<div><strong>Canvas is connected.</strong><span>${canvas.error?h(canvas.error):'Courses appear here after Canvas syncs.'}</span></div></div>`;
  if(canvas.oauth)return `<section class="setup-canvas-panel"><div><strong>Use Canvas?</strong><span>Connect your school Canvas account to import assignments.</span></div>${schoolConnectionAction('canvas','Connect Canvas','')}<details><summary>Use a Canvas token</summary><form id="setup-canvas-form">${canvasTokenField('setup-canvas')}<button class="btn" type="submit">Add Canvas classes</button></form></details></section>`;
  return `<section class="setup-canvas-panel"><div><strong>Use Canvas too?</strong><span>Add your personal access token before organizing classes. This is optional.</span></div><form id="setup-canvas-form">${canvasTokenField('setup-canvas')}<button class="btn" type="submit">Add Canvas classes</button></form></section>`;
-}
-async function refreshNotificationDevice(){
- if(!serviceWorkerRegistration||!('PushManager'in window)){notificationDeviceEnabled=false;return;}
- notificationDeviceEnabled=!!await serviceWorkerRegistration.pushManager.getSubscription();
 }
 function applicationServerKey(value){
  const padding='='.repeat((4-value.length%4)%4),raw=atob((value+padding).replace(/-/g,'+').replace(/_/g,'/')),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);return bytes;

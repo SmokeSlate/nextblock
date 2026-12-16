@@ -104,6 +104,8 @@ export function openDatabase(file){
  if(migrateAppsScriptHealth)db.exec("UPDATE apps_script_connections SET paired_at=last_seen WHERE paired_at=0; UPDATE apps_script_connections SET health_changed_at=last_seen WHERE health_changed_at=0; UPDATE apps_script_connections SET health_state=CASE WHEN revoked_at IS NOT NULL THEN 'revoked' WHEN last_success IS NOT NULL THEN 'healthy' ELSE 'verifying' END");
  const lunchColumns=new Set(db.prepare('PRAGMA table_info(lunch)').all().map(x=>x.name));
  if(!lunchColumns.has('school'))db.exec("ALTER TABLE lunch RENAME TO lunch_legacy; CREATE TABLE lunch(school TEXT NOT NULL,date TEXT NOT NULL,items TEXT NOT NULL,updated_at INTEGER NOT NULL,PRIMARY KEY(school,date)); INSERT INTO lunch(school,date,items,updated_at) SELECT 'north',date,items,updated_at FROM lunch_legacy; DROP TABLE lunch_legacy;");
+ if(!db.prepare('PRAGMA table_info(push_subscriptions)').all().some(column=>column.name==='origin'))
+  db.exec('ALTER TABLE push_subscriptions ADD COLUMN origin TEXT');
  const notificationColumns=new Set(db.prepare('PRAGMA table_info(notification_preferences)').all().map(x=>x.name));
  if(!notificationColumns.has('lunch'))db.exec('ALTER TABLE notification_preferences ADD COLUMN lunch INTEGER NOT NULL DEFAULT 1');
  const canvasColumns=new Set(db.prepare('PRAGMA table_info(canvas_connections)').all().map(x=>x.name));

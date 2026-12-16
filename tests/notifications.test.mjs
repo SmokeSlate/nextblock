@@ -114,3 +114,38 @@ test('VAPID configuration requires a complete valid key pair and contact subject
  assert.throws(()=>environment({...base,VAPID_PRIVATE_KEY:''}),/both VAPID/);
  assert.throws(()=>environment({...base,VAPID_SUBJECT:'javascript:alert(1)'}),/mailto: address or HTTPS/);
 });
+
+test('cutover silences unconfirmed and old-origin devices, logout preserves other confirmed devices',async t=>{
+ const {db,service:legacy}=fixture(t),sent=[];
+ const current=createNotificationService(db,{...env,origin:'https://nextblock.fyi'},{
+  clock:()=>NOW,send:async sub=>sent.push(sub.endpoint)
+ });
+ const device=name=>subscription('https://fcm.googleapis.com/fcm/send/'+name);
+ await legacy.subscribe('demo-user',device('unknown'));
+ db.prepare('UPDATE push_subscriptions SET origin=NULL').run();
+ await legacy.subscribe('demo-user',device('old'));
+ await current.subscribe('demo-user',device('here'));
+ await current.subscribe('demo-user',device('other'));
+ assert.equal(current.view('demo-user').deviceCount,2);
+ assert.equal(current.hasDevice('demo-user',device('unknown').endpoint),false);
+ current.unsubscribe('demo-user',device('here').endpoint);
+ assert.ok(await current.tick()>0);
+ await current.sendTest('demo-user');
+ assert.deepEqual([...new Set(sent)],[device('other').endpoint]);
+ await current.subscribe('demo-user',device('unknown'));
+ assert.equal(current.hasDevice('demo-user',device('unknown').endpoint),true);
+});
+
+test('sign-out during a delivery stops the rest of the batch',async t=>{
+ let deliveries=0;
+ const {db,service}=fixture(t,{send:async sub=>{
+  deliveries++;
+  service.unsubscribe('demo-user',sub.endpoint);
+ }});
+ db.prepare("UPDATE assignments SET due_at='2026-09-08T18:00:00Z' WHERE user_id='demo-user' AND id='1'").run();
+ await service.subscribe('demo-user',subscription());
+ await service.tick();
+ assert.equal(deliveries,1);
+ assert.equal(service.view('demo-user').deviceCount,0);
+ assert.equal(db.prepare('SELECT count(*) n FROM notification_deliveries').get().n,0);
+});

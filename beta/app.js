@@ -409,12 +409,16 @@ function accountFields() {
 
   </form>`;
 }
+function notificationPage(hash = location.hash) {
+  if (hash === '#planner' || hash === '#reminders') return 'work';
+  if (hash === '#lunch') return 'lunch';
+}
 function returnPath(value) {
   if (!value || !value.startsWith('/')) return '';
   const url = new URL(value, location.origin);
   return url.origin === location.origin &&
     (['/manage', '/automation.html', '/oauth/native/connect', '/oauth/authorize'].includes(url.pathname) ||
-     (url.pathname === '/' && /^#settings(?:\/[a-z]+)?$/.test(url.hash) && !url.search))
+     (url.pathname === '/' && (/^#settings(?:\/[a-z]+)?$/.test(url.hash) || notificationPage(url.hash)) && !url.search))
     ? url.pathname + url.search + url.hash : '';
 }
 const params = new URLSearchParams(location.search);
@@ -470,7 +474,7 @@ async function schoolLogin() {
     `<a class="btn primary" href="${path}">${label} ${icon('arrow')}</a>`).join('') ||
     small('School sign-in is unavailable. You can still use a personal token.');
   box.querySelectorAll('a').forEach(a => a.onclick = () => {
-    const path = requestedPath || (location.hash === '#admin' ? '/manage#admin' : settingsHash() ? '/' + location.hash : '');
+    const path = requestedPath || (location.hash === '#admin' ? '/manage#admin' : settingsHash() || notificationPage() ? '/' + location.hash : '');
     if (path) sessionStorage.setItem('nextblock.return', JSON.stringify({path, expires: Date.now()+600000}));
   });
   if (config.demo) {
@@ -484,14 +488,15 @@ async function schoolLogin() {
 async function restoreSchool() {
   const session = await siteSession();
   if (settingsHash()) page = 'settings';
+  else if (notificationPage()) page = notificationPage();
   if (session) {
     let pending;
     try { pending = JSON.parse(sessionStorage.getItem('nextblock.return')); } catch {}
     sessionStorage.removeItem('nextblock.return');
     const path = requestedPath || (pending?.expires > Date.now() ? returnPath(pending.path) : '');
-    if (path.startsWith('/#settings')) {
+    if (path.startsWith('/#')) {
       history.replaceState({}, '', path);
-      page = 'settings';
+      page = notificationPage() || 'settings';
     } else if (path) return location.replace(path);
     if (location.hash === '#admin') return location.replace('/manage#admin');
     if (params.has('auth_error')) {
@@ -656,7 +661,7 @@ async function signOut(message = '') {
 function disconnect(message = '', tokenMode = false) {
   panelLifetime?.abort();
   accountChanged = false;
-  if (settingsHash()) history.replaceState({}, '', '/');
+  if (settingsHash() || notificationPage()) history.replaceState({}, '', '/');
   selectedPeriod = null;
   assignmentView = 'upcoming';
   client?.close();
@@ -2486,10 +2491,12 @@ function savePrefs() {
 window.addEventListener('hashchange', () => {
   if (!firstParty) return;
   if (!data) {
+    if (notificationPage()) page = notificationPage();
     if (settingsHash() && $('#tokenMode')) login();
     return;
   }
-  if (settingsHash()) navigate('settings');
+  if (notificationPage()) navigate(notificationPage());
+  else if (settingsHash()) navigate('settings');
   else if (location.hash === '#admin') location.assign('/manage#admin');
   else if (page === 'settings') navigate('day');
 });
@@ -2525,7 +2532,9 @@ async function navigate(target, day = date) {
   if (day !== date) selectedPeriod = null;
   date = day;
   if (firstParty && target === 'settings' && !settingsHash()) history.pushState({}, '', '#settings');
-  if (firstParty && target !== 'settings' && settingsHash()) history.replaceState({}, '', location.pathname);
+  if (firstParty && target !== 'settings' && (settingsHash() || (notificationPage() && notificationPage() !== target))) {
+    history.replaceState({}, '', location.pathname);
+  }
   page = target;
   filter = 'Open';
   lastError = '';

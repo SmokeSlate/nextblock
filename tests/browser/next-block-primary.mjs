@@ -192,6 +192,16 @@ try {
     }
   }
   assert.equal(context.pages().length,2);
+  const heading = text => p.locator('.pagehead').getByText(text,{exact:true}).first().waitFor();
+  await p.goto(origin+'/#planner');
+  await heading('Work');
+  await p.evaluate(()=>location.hash='lunch');
+  await heading('Lunch');
+  await p.evaluate(()=>location.hash='reminders');
+  await heading('Work');
+  await p.evaluate(()=>sessionStorage.setItem('nextblock.return',JSON.stringify({path:'/#lunch',expires:Date.now()+60000})));
+  await p.goto(origin+'/?login=complete');
+  await heading('Lunch');
   await p.evaluate(()=>sessionStorage.setItem('nextblock.return',JSON.stringify({path:'/#settings/connections',expires:Date.now()+60000})));
   await p.goto(origin+'/?login=complete');
   await p.waitForSelector('#classroom-sync');

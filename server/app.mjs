@@ -226,6 +226,10 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
    }
    if(pathname.startsWith('/api/automation')&&await automationRoute({db,env,req,res,url,user,session,json,worker}))return;
    if(pathname==='/api/notifications'&&method==='GET')return json(res,notificationOps.view(user.id));
+   if(pathname==='/api/notifications/device'&&method==='POST'){
+    const {endpoint}=object(await readJson(req));
+    return json(res,{enabled:notificationOps.hasDevice(user.id,text(endpoint,2048))});
+   }
    if(pathname==='/api/notifications/subscriptions'&&method==='POST')return json(res,await notificationOps.subscribe(user.id,object(await readJson(req))),201);
    if(pathname==='/api/notifications/subscriptions'&&method==='DELETE'){const body=object(await readJson(req));return json(res,notificationOps.unsubscribe(user.id,text(body.endpoint,2048)));}
    if(pathname==='/api/notifications/preferences'&&method==='PATCH')return json(res,{preferences:notificationOps.updatePreferences(user.id,object(await readJson(req)))});
