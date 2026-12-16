@@ -750,7 +750,7 @@ async function refreshOffline(account,view) {
   } catch { /* Leave the previous valid snapshot intact on a failed refresh. */ }
 }
 function deferTaskRefresh() {
-  const dialog = $('dialog[open] .taskEditor')?.closest('dialog');
+  const dialog = $('dialog[open] :is(.taskEditor, #estimate)')?.closest('dialog');
   if (!dialog) return false;
   // The editor's list index belongs to the current snapshot. Keep both until
   // the draft closes, then fetch again unless saving already refreshed it.
@@ -2567,7 +2567,8 @@ async function navigate(target, day = date) {
 async function mutate(action, button, task, message = 'Task added') {
   if (loading || writePending) return notify('Please wait for the current update to finish.');
   const active = client;
-  const editor = button.closest('.taskEditor, .deletePrompt');
+  const owner = button.closest('dialog');
+  const editor = button.closest('.taskEditor, #estimate, .deletePrompt');
   if (editor) {
     $('dialog .error').textContent = '';
     editor.inert = true;
@@ -2577,8 +2578,9 @@ async function mutate(action, button, task, message = 'Task added') {
   try {
     const result = await action();
     if (active !== client) return;
-    $('dialog')?.close();
+    if (owner?.contains(button)) owner.close();
     writePending = false;
+    if (deferTaskRefresh()) return;
     if ((await refresh()) && active === client) {
       if (task) {
         const index = data.work.findIndex((entry) => workKey(entry) === workKey(task));
@@ -2591,8 +2593,8 @@ async function mutate(action, button, task, message = 'Task added') {
     }
   } catch (e) {
     if (active !== client) return;
-    if ($('dialog[open]') && e.status !== 401)
-      $('dialog .error').textContent = $('.deletePrompt')
+    if (owner?.open && owner.contains(button) && e.status !== 401)
+      owner.querySelector('.error').textContent = owner.querySelector('.deletePrompt')
         ? 'Could not delete this task. Please try again.'
         : 'Could not save. Check your connection and retry.';
     else problem(e);
@@ -2666,7 +2668,7 @@ app.addEventListener('click', (e) => {
   }
   if (a === 'close') {
     if ($('.deletePrompt')) return $('dialog').dispatchEvent(new Event('cancel', { cancelable: true }));
-    if (!writePending || !$('dialog .taskEditor')) $('dialog').close();
+    if (!$('dialog [inert]')) $('dialog').close();
     return;
   }
   if (a === 'refresh')

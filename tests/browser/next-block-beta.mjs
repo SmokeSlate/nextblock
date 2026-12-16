@@ -516,19 +516,22 @@ try {
     await p.getByText('Task updated', { exact: true }).waitFor();
     await p.locator('#app.refreshing').waitFor({ state: 'hidden' });
   };
-  // Finish a refresh while either task editor has an unsaved draft.
-  for (const editing of [false,true]) {
+  // Finish a refresh with a personal task or imported estimate draft open.
+  for (const editing of ['new','edit','estimate']) {
     let release;
     const waiting = new Promise(resolve=>{release=resolve;});
     await p.route('**/api/v1/tasks?*',async route=>{await waiting;await fixtureAPI(route);},{times:1});
     const started=p.waitForRequest('**/api/v1/tasks?*');
     await click('refresh');
     await started;
-    if(editing)await editDeadline();else await click('add');
-    await p.fill('#taskname','Unsaved draft');
+    if(editing==='edit') await editDeadline();
+    else if(editing==='estimate') await p.locator('.workItem .clicktext').filter({hasText:'Lab reflection'}).click();
+    else await click('add');
+    const [field,draft]=editing==='estimate'?['#estimate input[name=minutes]','43']:['#taskname','Unsaved draft'];
+    await p.fill(field,draft);
     release();
     await p.locator('#app.refreshing').waitFor({state:'hidden'});
-    assert.equal(await p.inputValue('#taskname'),'Unsaved draft');
+    assert.equal(await p.inputValue(field),draft);
     const retried=p.waitForResponse('**/api/v1/tasks?*');
     await p.keyboard.press('Escape');
     await retried;
@@ -730,7 +733,19 @@ try {
   await p.locator('.assignments .item.done').filter({ hasText: 'Beta test item' }).waitFor();
   assert.equal(await p.locator('.toast').innerText(), 'Task completed');
   assert.equal(db.prepare("SELECT done FROM tasks WHERE title='Beta test item'").get().done, 1);
-  await p.locator('.assignments .item.done').filter({ hasText: 'Beta test item' }).locator('.check').click();
+  const reopen = p.locator('.assignments .item.done').filter({hasText:'Beta test item'}).locator('.check');
+  let finishReopen;
+  const heldReopen = new Promise(resolve=>{finishReopen=resolve;});
+  const taskRoute = '**/api/v1/tasks/'+db.prepare("SELECT id FROM tasks WHERE title='Beta test item'").get().id;
+  await p.route(taskRoute,async route=>{await heldReopen;await fixtureAPI(route);},{times:1});
+  await reopen.click();
+  await p.locator('.check[aria-busy=true]').waitFor();
+  await click('add');
+  await p.fill('#taskname','Draft during checkbox save');
+  finishReopen();
+  await p.locator('.check[aria-busy=true]').waitFor({state:'hidden'});
+  assert.equal(await p.inputValue('#taskname'),'Draft during checkbox save');
+  await click('close');
   await p.locator('.assignments .item:not(.done)').filter({ hasText: 'Beta test item' }).waitFor();
   await click('assignmentView:upcoming');
   const tilePositions = () =>
