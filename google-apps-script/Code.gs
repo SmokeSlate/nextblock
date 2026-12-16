@@ -1,7 +1,7 @@
 /**
- * WickCentral Google bridge bootstrap.
+ * Next Block Google bridge bootstrap.
  * Deploy this centrally as a web app that executes as the user accessing it.
- * The signed runtime is cached in Script Properties and updated from WickCentral.
+ * The signed runtime is cached in Script Properties and updated from Next Block.
  * Do not share edit access or Script Properties with students.
  */
 var RUNTIME_CHECK_INTERVAL_MS_ = 5 * 60 * 1000;
@@ -14,8 +14,8 @@ function doGet(e) {
   try {
     var state = String(e.parameter.state || '');
     var mode = String(e.parameter.mode || 'pair');
-    if (!/^[A-Za-z0-9_-]{40,80}$/.test(state)) throw new Error('The WickCentral sign-in link is invalid or expired.');
-    if (mode !== 'pair' && mode !== 'sync') throw new Error('The WickCentral sync mode is invalid.');
+    if (!/^[A-Za-z0-9_-]{40,80}$/.test(state)) throw new Error('The Next Block sign-in link is invalid or expired.');
+    if (mode !== 'pair' && mode !== 'sync') throw new Error('The Next Block sync mode is invalid.');
     // Installable triggers cannot display Google's consent screen. Confirm the
     // complete manifest scope set while the user is still in the web app flow.
     ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
@@ -26,12 +26,12 @@ function doGet(e) {
     // before our function starts, leaving no error the bridge can catch.
     installSyncTrigger_(true);
     // Setup and repair are not successful until Classroom data reaches
-    // WickCentral. Running the first cycle here lets Google show missing-scope
+    // Next Block. Running the first cycle here lets Google show missing-scope
     // errors while the student is present instead of hiding them in a trigger.
     completeRepairSync_();
     return redirectPage_(paired.callbackUrl);
   } catch (error) {
-    return HtmlService.createHtmlOutput('<!doctype html><meta name="viewport" content="width=device-width"><h1>WickCentral could not connect</h1><p>' + escapeHtml_(error.message) + '</p>');
+    return HtmlService.createHtmlOutput('<!doctype html><meta name="viewport" content="width=device-width"><h1>Next Block could not connect</h1><p>' + escapeHtml_(error.message) + '</p>');
   }
 }
 
@@ -46,13 +46,13 @@ function completeRepairSync_() {
   var reason = category === 'authorization'
     ? 'Google Classroom permission is still missing. Review the requested access and try again.'
     : category === 'configuration'
-      ? 'The bridge configuration is invalid. Ask a WickCentral administrator to check Apps Script settings.'
+      ? 'The bridge configuration is invalid. Ask a Next Block administrator to check Apps Script settings.'
       : category === 'temporary'
-        ? 'WickCentral or Google Classroom could not be reached. Wait a moment and try again.'
+        ? 'Next Block or Google Classroom could not be reached. Wait a moment and try again.'
         : result && result.busy
           ? 'Another sync is still running. Wait a moment and try again.'
           : 'The test sync did not finish. Open Apps Script executions for the detailed error.';
-  throw new Error('WickCentral could not connect or repair Google Classroom sync. ' + reason);
+  throw new Error('Next Block could not connect or repair Google Classroom sync. ' + reason);
 }
 
 function pairingAccount_() {
@@ -77,7 +77,7 @@ function cleanupOneShotTriggers_(triggers) {
     try { ScriptApp.deleteTrigger(trigger); removed++; }
     catch (_) { failed++; }
   });
-  if (failed) console.warn('WickCentral could not remove ' + failed + ' finished setup trigger(s).');
+  if (failed) console.warn('Next Block could not remove ' + failed + ' finished setup trigger(s).');
   return {removed: removed, failed: failed};
 }
 
@@ -98,7 +98,7 @@ function syncWickCentral(force) {
   } catch (error) {
     var failure = recordSyncFailure_(properties, error);
     if (failure.count === 1 || failure.count === 4 || failure.count % 16 === 0) reportSyncFailure_(error, failure);
-    console.warn('WickCentral sync deferred: ' + failure.category + ', retry at ' + new Date(failure.nextRetryAt).toISOString());
+    console.warn('Next Block sync deferred: ' + failure.category + ', retry at ' + new Date(failure.nextRetryAt).toISOString());
     return {ok: false, retryable: failure.retryable, category: failure.category, retryAt: failure.nextRetryAt};
   } finally {
     lock.releaseLock();
@@ -185,7 +185,7 @@ function fetchRuntime_(properties) {
   var secret = String(properties.getProperty('WICKCENTRAL_SHARED_SECRET') || '');
   var configured = String(properties.getProperty('WICKCENTRAL_SCRIPT_URL') || '');
   var url = configured || origin + '/bridge/v1/runtime';
-  if (url !== origin + '/bridge/v1/runtime') throw new Error('WICKCENTRAL_SCRIPT_URL must be the WickCentral runtime endpoint.');
+  if (url !== origin + '/bridge/v1/runtime') throw new Error('WICKCENTRAL_SCRIPT_URL must be the Next Block runtime endpoint.');
   var response, lastError;
   for (var attempt = 0; attempt <= BRIDGE_RETRY_DELAYS_MS_.length; attempt++) {
     try {
@@ -193,19 +193,19 @@ function fetchRuntime_(properties) {
       if (!transientHttpStatus_(response.getResponseCode()) || attempt === BRIDGE_RETRY_DELAYS_MS_.length) break;
     } catch (error) {
       lastError = error;
-      if (attempt === BRIDGE_RETRY_DELAYS_MS_.length) throw bridgeError_('WickCentral runtime could not be reached after ' + (attempt + 1) + ' attempts.', true, 'temporary', 0, attempt + 1);
+      if (attempt === BRIDGE_RETRY_DELAYS_MS_.length) throw bridgeError_('Next Block runtime could not be reached after ' + (attempt + 1) + ' attempts.', true, 'temporary', 0, attempt + 1);
     }
     Utilities.sleep(retryDelay_(response, attempt));
   }
-  if (!response) throw lastError || new Error('WickCentral runtime could not be reached.');
-  if (response.getResponseCode() !== 200) throw bridgeError_('WickCentral runtime update returned HTTP ' + response.getResponseCode() + '.', transientHttpStatus_(response.getResponseCode()), transientHttpStatus_(response.getResponseCode()) ? 'temporary' : 'configuration', response.getResponseCode(), BRIDGE_RETRY_DELAYS_MS_.length + 1);
+  if (!response) throw lastError || new Error('Next Block runtime could not be reached.');
+  if (response.getResponseCode() !== 200) throw bridgeError_('Next Block runtime update returned HTTP ' + response.getResponseCode() + '.', transientHttpStatus_(response.getResponseCode()), transientHttpStatus_(response.getResponseCode()) ? 'temporary' : 'configuration', response.getResponseCode(), BRIDGE_RETRY_DELAYS_MS_.length + 1);
   var source = response.getContentText();
-  if (source.length < 1000 || source.length > 120000) throw new Error('WickCentral returned an invalid runtime size.');
+  if (source.length < 1000 || source.length > 120000) throw new Error('Next Block returned an invalid runtime size.');
   var headers = response.getHeaders(), version = String(headers['X-WickCentral-Runtime-Version'] || headers['x-wickcentral-runtime-version'] || '');
   var signature = String(headers['X-WickCentral-Runtime-Signature'] || headers['x-wickcentral-runtime-signature'] || '');
-  if (!/^\d+\.\d+\.\d+$/.test(version) || source.indexOf('/* WICKCENTRAL_RUNTIME:' + version + ' */') !== 0) throw new Error('WickCentral returned an invalid runtime version.');
+  if (!/^\d+\.\d+\.\d+$/.test(version) || source.indexOf('/* WICKCENTRAL_RUNTIME:' + version + ' */') !== 0) throw new Error('Next Block returned an invalid runtime version.');
   var expected = hex_(Utilities.computeHmacSha256Signature(source, secret, Utilities.Charset.UTF_8));
-  if (!safeEqual_(signature, expected)) throw new Error('WickCentral runtime signature did not match.');
+  if (!safeEqual_(signature, expected)) throw new Error('Next Block runtime signature did not match.');
   return {source: source, version: version};
 }
 
@@ -269,20 +269,20 @@ function post_(kind, payload, options) {
     } catch (error) {
       lastNetworkError = error;
       if (attempt + 1 < maxAttempts) { Utilities.sleep(retryDelay_(null, attempt)); continue; }
-      throw bridgeError_('WickCentral could not be reached after ' + maxAttempts + ' attempts.', true, 'temporary', 0, maxAttempts);
+      throw bridgeError_('Next Block could not be reached after ' + maxAttempts + ' attempts.', true, 'temporary', 0, maxAttempts);
     }
     if (transientHttpStatus_(status) && attempt + 1 < maxAttempts) { Utilities.sleep(retryDelay_(response, attempt)); continue; }
     try { body = JSON.parse(response.getContentText()); } catch (_) { body = null; }
     if (status >= 200 && status < 300) {
-      if (!body) throw bridgeError_('WickCentral returned an unreadable response.', true, 'temporary', status, attempt + 1);
+      if (!body) throw bridgeError_('Next Block returned an unreadable response.', true, 'temporary', status, attempt + 1);
       return body;
     }
-    var message = body && body.error || (transientHttpStatus_(status) ? 'WickCentral is temporarily unavailable.' : 'WickCentral rejected the bridge request.');
+    var message = body && body.error || (transientHttpStatus_(status) ? 'Next Block is temporarily unavailable.' : 'Next Block rejected the bridge request.');
     var trace = responseHeader_(response, 'X-Request-ID');
     if (trace) message += ' Trace ' + trace + '.';
     throw bridgeError_(message + ' HTTP ' + status + '.', transientHttpStatus_(status), transientHttpStatus_(status) ? 'temporary' : status === 401 || status === 403 ? 'authorization' : 'request', status, attempt + 1);
   }
-  throw lastNetworkError || new Error('WickCentral bridge request failed.');
+  throw lastNetworkError || new Error('Next Block bridge request failed.');
 }
 
 function transientHttpStatus_(status) {
@@ -312,7 +312,7 @@ function bridgeError_(message, retryable, category, status, attempts) {
 
 function wickCentralOrigin_(properties) {
   var origin = String(properties.getProperty('WICKCENTRAL_URL') || '').replace(/\/$/, '');
-  if (!/^https:\/\//.test(origin)) throw new Error('Set WICKCENTRAL_URL to the WickCentral HTTPS origin in Script Properties.');
+  if (!/^https:\/\//.test(origin)) throw new Error('Set WICKCENTRAL_URL to the Next Block HTTPS origin in Script Properties.');
   return origin;
 }
 
@@ -332,10 +332,10 @@ function redirectPage_(url) {
   var origin = wickCentralOrigin_(PropertiesService.getScriptProperties());
   var callback = origin + '/auth/apps-script/callback';
   var prefix = callback + '?state=';
-  if (String(url).indexOf(prefix) !== 0) throw new Error('WickCentral returned an unsafe callback URL.');
+  if (String(url).indexOf(prefix) !== 0) throw new Error('Next Block returned an unsafe callback URL.');
   var state = decodeURIComponent(String(url).slice(prefix.length));
-  if (!/^[A-Za-z0-9_-]{40,80}$/.test(state)) throw new Error('WickCentral returned an invalid callback state.');
-  return HtmlService.createHtmlOutput('<!doctype html><html><head><meta name="viewport" content="width=device-width"><base target="_top"><title>Returning to WickCentral</title><style>body{font:16px system-ui;margin:0;display:grid;min-height:100vh;place-items:center;background:#f7f8f5;color:#17231a}.card{max-width:32rem;padding:2rem;text-align:center}button{display:inline-block;margin-top:1rem;padding:.8rem 1.1rem;border:0;border-radius:.65rem;background:#1f6b45;color:white;font:inherit;font-weight:650;cursor:pointer}</style></head><body><main class="card"><h1>Returning to WickCentral</h1><p>Google access is approved. Returning to WickCentral while background sync runs.</p><form id="wickcentral-return" action="' + escapeHtml_(callback) + '" method="get" target="_top"><input type="hidden" name="state" value="' + escapeHtml_(state) + '"><button type="submit">Continue to WickCentral</button></form></main><script>document.getElementById("wickcentral-return").submit();</script></body></html>');
+  if (!/^[A-Za-z0-9_-]{40,80}$/.test(state)) throw new Error('Next Block returned an invalid callback state.');
+  return HtmlService.createHtmlOutput('<!doctype html><html><head><meta name="viewport" content="width=device-width"><base target="_top"><title>Returning to Next Block</title><style>body{font:16px system-ui;margin:0;display:grid;min-height:100vh;place-items:center;background:#f7f8f5;color:#17231a}.card{max-width:32rem;padding:2rem;text-align:center}button{display:inline-block;margin-top:1rem;padding:.8rem 1.1rem;border:0;border-radius:.65rem;background:#1f6b45;color:white;font:inherit;font-weight:650;cursor:pointer}</style></head><body><main class="card"><h1>Returning to Next Block</h1><p>Google access is approved. Returning to Next Block while background sync runs.</p><form id="wickcentral-return" action="' + escapeHtml_(callback) + '" method="get" target="_top"><input type="hidden" name="state" value="' + escapeHtml_(state) + '"><button type="submit">Continue to Next Block</button></form></main><script>document.getElementById("wickcentral-return").submit();</script></body></html>');
 }
 
 function escapeHtml_(value) {

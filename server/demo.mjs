@@ -1,5 +1,6 @@
 import {defaultConfig} from '../public/core/schedule.js';
 import {defaultSettings,transaction} from './db.mjs';
+import {preserveStreams} from './classroom-stream.mjs';
 export function seedDemo(db){
  const c=defaultConfig(2026);c.verified=true;c.anchorDate='2026-09-08';c.sourceNote='FICTIONAL DEMO DATA — not an official North calendar.';
  const now=Date.now();
@@ -21,6 +22,10 @@ export function seedDemo(db){
  db.prepare('INSERT OR REPLACE INTO feed_status VALUES(?,?,?,?)').run('lunch',now,now,null);
  db.prepare('INSERT OR REPLACE INTO feed_status VALUES(?,?,?,?)').run('lunch-south',now,now,null);
  db.prepare('INSERT OR REPLACE INTO announcements VALUES(?,?,?,?,?,?)').run('demo-notice','A shorter Friday','Demo: classes finish at noon on Friday. Check the updated schedule.','2026-09-08','2026-09-11','info');
+ preserveStreams(db,'demo-user',[
+  {courseId:'demo-B',announcement:[{id:'lab',body:'Meet in the science lab tomorrow. Bring your goggles and lab notebook.',postedAt:new Date(now-3600000).toISOString()}],assignment:[],material:[]},
+  {courseId:'demo-A',announcement:[],assignment:[],material:[{id:'reading',title:'Discussion questions',body:'Choose one of the prompts for our next seminar.',postedAt:new Date(now-7200000).toISOString()}]},
+ ],now)(new Set(['demo-A','demo-B']));
  const clubs=[
   ['demo-club-robotics','robotics','Robotics Team','Build, program, and compete with student-designed robots.','STEM','Tuesdays · 3:15 PM','Innovation Lab','["robots","engineering"]','published','approval'],
   ['demo-club-newspaper','student-newspaper','Student Newspaper','Report school stories, take photos, and publish the weekly edition.','Media','Thursdays · Lunch','Library','["writing","photography"]','published','open'],

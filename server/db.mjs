@@ -30,15 +30,21 @@ export function openDatabase(file){
  CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS courses(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,id TEXT NOT NULL,name TEXT NOT NULL,section TEXT NOT NULL,room TEXT NOT NULL,url TEXT NOT NULL,verified_at INTEGER NOT NULL,source TEXT NOT NULL DEFAULT 'classroom',external_id TEXT NOT NULL DEFAULT '',PRIMARY KEY(user_id,id));
  CREATE INDEX IF NOT EXISTS course_members ON courses(id,verified_at);
+ CREATE TABLE IF NOT EXISTS classroom_streams(
+  user_id TEXT NOT NULL,course_id TEXT NOT NULL,kind TEXT NOT NULL,posts TEXT NOT NULL,available INTEGER NOT NULL,
+  PRIMARY KEY(user_id,course_id,kind),
+  FOREIGN KEY(user_id,course_id) REFERENCES courses(user_id,id) ON DELETE CASCADE
+ );
  CREATE TABLE IF NOT EXISTS assignments(user_id TEXT NOT NULL,course_id TEXT NOT NULL,id TEXT NOT NULL,title TEXT NOT NULL,description TEXT NOT NULL,due_at TEXT,url TEXT NOT NULL,state TEXT NOT NULL,late INTEGER NOT NULL,PRIMARY KEY(user_id,course_id,id),FOREIGN KEY(user_id,course_id) REFERENCES courses(user_id,id) ON DELETE CASCADE);
  CREATE INDEX IF NOT EXISTS assignments_by_user_due ON assignments(user_id,due_at IS NULL,due_at,id);
  CREATE TABLE IF NOT EXISTS assignment_capabilities(user_id TEXT NOT NULL,course_id TEXT NOT NULL,assignment_id TEXT NOT NULL,manual_completion_allowed INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(user_id,course_id,assignment_id),FOREIGN KEY(user_id,course_id,assignment_id) REFERENCES assignments(user_id,course_id,id) ON DELETE CASCADE);
+ CREATE TABLE IF NOT EXISTS assignment_estimates(user_id TEXT NOT NULL,course_id TEXT NOT NULL,assignment_id TEXT NOT NULL,estimate_minutes INTEGER NOT NULL CHECK(estimate_minutes BETWEEN 1 AND 1440),PRIMARY KEY(user_id,course_id,assignment_id),FOREIGN KEY(user_id,course_id,assignment_id) REFERENCES assignments(user_id,course_id,id) ON DELETE CASCADE);
  CREATE TABLE IF NOT EXISTS assignment_overrides(user_id TEXT NOT NULL,course_id TEXT NOT NULL,assignment_id TEXT NOT NULL,completed_at INTEGER NOT NULL,PRIMARY KEY(user_id,course_id,assignment_id),FOREIGN KEY(user_id,course_id,assignment_id) REFERENCES assignments(user_id,course_id,id) ON DELETE CASCADE);
  CREATE TABLE IF NOT EXISTS course_preferences(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,canonical_id TEXT NOT NULL,source TEXT NOT NULL,external_id TEXT NOT NULL,name TEXT NOT NULL,disposition TEXT NOT NULL CHECK(disposition IN ('hidden','removed')),updated_at INTEGER NOT NULL,PRIMARY KEY(user_id,canonical_id));
  CREATE TABLE IF NOT EXISTS canvas_connections(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,origin TEXT NOT NULL,canvas_user_id TEXT NOT NULL,canvas_name TEXT NOT NULL,credentials TEXT,connected_at INTEGER NOT NULL,last_sync INTEGER,sync_error TEXT,revoked_at INTEGER,connection_revision INTEGER NOT NULL DEFAULT 1,sync_state TEXT NOT NULL DEFAULT 'idle',next_attempt_at INTEGER,failure_count INTEGER NOT NULL DEFAULT 0);
  CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,title TEXT NOT NULL,due_date TEXT,done INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL);
  CREATE INDEX IF NOT EXISTS tasks_by_user_due ON tasks(user_id,done,due_date IS NULL,due_date,created_at,id);
- CREATE TABLE IF NOT EXISTS task_details(task_id TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,notes TEXT NOT NULL,notify INTEGER NOT NULL CHECK(notify IN (0,1)));
+ CREATE TABLE IF NOT EXISTS task_details(task_id TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,due_time TEXT,estimate_minutes INTEGER CHECK(estimate_minutes BETWEEN 1 AND 1440),notes TEXT NOT NULL,notify INTEGER NOT NULL CHECK(notify IN (0,1)));
  CREATE TABLE IF NOT EXISTS analytics_daily(day TEXT NOT NULL,channel TEXT NOT NULL,requests INTEGER NOT NULL,errors INTEGER NOT NULL,elapsed_ms INTEGER NOT NULL,PRIMARY KEY(day,channel));
  CREATE TABLE IF NOT EXISTS analytics_activity(day TEXT NOT NULL,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,PRIMARY KEY(day,user_id));
  CREATE INDEX IF NOT EXISTS analytics_activity_user ON analytics_activity(user_id);
@@ -66,6 +72,11 @@ export function openDatabase(file){
  CREATE INDEX IF NOT EXISTS club_membership_roster ON club_memberships(club_id,status,role);
  PRAGMA user_version=1;
  `);
+ for(const table of ['api_tokens','oauth_clients']){
+  if(!db.prepare('PRAGMA table_info('+table+')').all().some(x=>x.name==='scope'))db.exec("ALTER TABLE "+table+" ADD COLUMN scope TEXT NOT NULL DEFAULT 'api'");
+ }
+ if(!db.prepare('PRAGMA table_info(task_details)').all().some(x=>x.name==='due_time'))db.exec('ALTER TABLE task_details ADD COLUMN due_time TEXT');
+ if(!db.prepare('PRAGMA table_info(task_details)').all().some(x=>x.name==='estimate_minutes'))db.exec('ALTER TABLE task_details ADD COLUMN estimate_minutes INTEGER CHECK(estimate_minutes BETWEEN 1 AND 1440)');
  const userColumns=new Set(db.prepare('PRAGMA table_info(users)').all().map(x=>x.name));
  if(!db.prepare('PRAGMA table_info(oauth_native_attempts)').all().some(x=>x.name==='browser_session'))db.exec('ALTER TABLE oauth_native_attempts ADD COLUMN browser_session INTEGER NOT NULL DEFAULT 0');
  if(!db.prepare('PRAGMA table_info(apps_script_pairings)').all().some(x=>x.name==='expected_user_id'))db.exec('ALTER TABLE apps_script_pairings ADD COLUMN expected_user_id TEXT REFERENCES users(id) ON DELETE CASCADE');

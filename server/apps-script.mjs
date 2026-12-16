@@ -73,8 +73,8 @@ export function pairAppsScriptUser(db,env,payload){
  const pairing=db.prepare('SELECT * FROM apps_script_pairings WHERE id=?').get(hash(state));
  if(!pairing||pairing.expires_at<Date.now())throw new HttpError(401,'Apps Script pairing expired');
  let user=pairing.expected_user_id?db.prepare('SELECT * FROM users WHERE id=?').get(pairing.expected_user_id):db.prepare("SELECT * FROM users WHERE lower(email)=? AND google_sub NOT LIKE 'canvas:%' ORDER BY created_at LIMIT 1").get(email);
- if(pairing.expected_user_id&&(!user||user.email!==email||!hasSchoolEmailIdentity(user)))throw new HttpError(403,'Use the same Google school account you use to sign in to WickCentral');
- if(user?.account_status==='suspended')throw new HttpError(403,'This WickCentral account is suspended. Contact an administrator');
+ if(pairing.expected_user_id&&(!user||user.email!==email||!hasSchoolEmailIdentity(user)))throw new HttpError(403,'Use the same Google school account you use to sign in to Next Block');
+ if(user?.account_status==='suspended')throw new HttpError(403,'This Next Block account is suspended. Contact an administrator');
  if(pairing.user_id&&pairing.user_id!==user?.id)throw new HttpError(403,'This pairing belongs to another school account');
  const identity='apps-script:'+email,now=Date.now();
  transaction(db,()=>{
@@ -104,6 +104,7 @@ export async function importAppsScriptCycle(db,env,payload,{now=Date.now()}={}){
  if(!user)throw new HttpError(403,'Pair this Apps Script account before syncing');
  const connection=db.prepare('SELECT * FROM apps_script_connections WHERE user_id=? AND revoked_at IS NULL').get(user.id);if(!connection||connection.email!==email)throw new HttpError(403,'Apps Script connection is not active');
  const snapshot=classroomSnapshot(payload),p=profile(db,env,user.id);
+ snapshot.streams=payload.classroom?.streams;
  const report=replaceAcademicSnapshot(db,user.id,'classroom',snapshot,{now});
  transaction(db,()=>{syncIdentityName(db,user.id,{name:account.name||user.google_name||user.name,email,photoUrl:account.photoUrl});db.prepare('UPDATE users SET tokens=NULL WHERE id=?').run(user.id);db.prepare("UPDATE apps_script_connections SET last_seen=?,last_success=?,health_changed_at=CASE WHEN health_state='healthy' THEN health_changed_at ELSE ? END,health_state='healthy' WHERE user_id=?").run(now,now,now,user.id);});
  if(payload.calendarResult){const result=object(payload.calendarResult);setStatus(db,env,user.id,'google',{ok:result.ok===true,at:now,...(result.ok===true?{}:{error:text(String(result.error||'Apps Script calendar sync failed'),800)})});}
@@ -121,7 +122,7 @@ export function reportAppsScriptFailure(db,env,payload,diagnostics){
  const connection=db.prepare('SELECT user_id FROM apps_script_connections WHERE user_id=? AND email=? AND revoked_at IS NULL').get(user.id,email);
  if(!connection)throw new HttpError(403,'Apps Script connection is not active');
  const categories=new Set(['temporary','authorization','configuration','request','unknown']),category=categories.has(payload.category)?payload.category:'unknown',retryable=payload.retryable===true;
- const userError=retryable?'Google Classroom sync hit a temporary service error. WickCentral will retry automatically.':category==='authorization'?'Google Classroom permission expired or was denied. Open Apps Script from Settings to reconnect.':category==='configuration'?'The Apps Script bridge needs an administrator to repair its configuration.':'Google Classroom sync failed. Open Apps Script from Settings if the problem continues.';
+ const userError=retryable?'Google Classroom sync hit a temporary service error. Next Block will retry automatically.':category==='authorization'?'Google Classroom permission expired or was denied. Open Apps Script from Settings to reconnect.':category==='configuration'?'The Apps Script bridge needs an administrator to repair its configuration.':'Google Classroom sync failed. Open Apps Script from Settings if the problem continues.';
  const now=Date.now();db.prepare('UPDATE users SET sync_error=? WHERE id=?').run(userError,user.id);db.prepare("UPDATE apps_script_connections SET last_seen=?,health_changed_at=CASE WHEN health_state='error' THEN health_changed_at ELSE ? END,health_state='error' WHERE user_id=?").run(now,now,user.id);
  const settings=JSON.parse(user.settings);if(settings.automaticBugReports===false)return {reported:false,disabled:true,category,retryable};
  const clean={message:text(String(payload.message||'Apps Script sync failed'),500),stack:text(String(payload.stack||''),4000,true),runtimeVersion:text(String(payload.runtimeVersion||''),80,true),category,retryable,failureCount:Math.max(1,Math.min(1000,Number(payload.failureCount)||1))};

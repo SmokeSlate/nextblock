@@ -1,6 +1,22 @@
-/* WICKCENTRAL_RUNTIME:1.4.0 */
-/** Hosted WickCentral runtime. Loaded only after the bootstrap verifies its HMAC signature. */
+/* WICKCENTRAL_RUNTIME:2.0.2 */
+/** Hosted Next Block runtime. Loaded only after the bootstrap verifies its HMAC signature. */
+// The bootstrap verifies this file with the project's shared HMAC key before running it.
+// Existing installations cache both URLs in Script Properties. Move them together
+// before the first sync, leaving other deployments and their signing keys alone.
+function migrateNextBlockOrigin_() {
+  var props = PropertiesService.getScriptProperties();
+  var old = String(props.getProperty('WICKCENTRAL_URL') || '').replace(/\/$/, '');
+  if (old !== 'https://wc.smke.gg' && old !== 'https://beta.nextblock.fyi') return;
+  var runtime = props.getProperty('WICKCENTRAL_SCRIPT_URL');
+  if (runtime && runtime !== old + '/bridge/v1/runtime') return;
+  props.setProperties({
+    WICKCENTRAL_URL: 'https://nextblock.fyi',
+    WICKCENTRAL_SCRIPT_URL: 'https://nextblock.fyi/bridge/v1/runtime'
+  }, false);
+}
+
 function runSyncCycle_() {
+  migrateNextBlockOrigin_();
   var account = effectiveAccount_();
   var properties = PropertiesService.getUserProperties();
   var previousCalendar = properties.getProperty('CALENDAR_RESULT');
@@ -34,13 +50,17 @@ function classroomSnapshot_() {
   var courses = paged_(function(token) {
     return Classroom.Courses.list({studentId: 'me', courseStates: ['ACTIVE'], pageSize: 100, pageToken: token || undefined});
   }, 'courses');
-  var cleanCourses = [], assignments = [], warnings = [];
+  var cleanCourses = [], assignments = [], warnings = [], streams = [];
+  var unavailable = {};
   courses.forEach(function(course) {
     cleanCourses.push({id: String(course.id), name: course.name || 'Untitled course', section: course.section || '', room: course.room || '', url: safeClassroomUrl_(course.alternateLink)});
+    var stream = {courseId: String(course.id)};
+    streams.push(stream);
     try {
       var work = paged_(function(token) {
         return Classroom.Courses.CourseWork.list(course.id, {courseWorkStates: ['PUBLISHED'], pageSize: 100, pageToken: token || undefined});
       }, 'courseWork');
+      stream.assignment = streamPosts_(work, 'assignment');
       var submissions = paged_(function(token) {
         return Classroom.Courses.CourseWork.StudentSubmissions.list(course.id, '-', {userId: 'me', pageSize: 100, pageToken: token || undefined});
       }, 'studentSubmissions');
@@ -53,8 +73,44 @@ function classroomSnapshot_() {
     } catch (error) {
       warnings.push(String(course.name || 'Course').slice(0, 100) + ': assignments could not be read during this cycle.');
     }
+    // Older deployments have only the coursework scope. Never fail the existing
+    // assignment or calendar sync when optional Classroom feeds are unavailable.
+    ['announcement', 'material'].forEach(function(kind) {
+      if (unavailable[kind]) return;
+      try {
+        var options = {pageSize: 15, orderBy: 'updateTime desc'};
+        var result = kind === 'announcement'
+          ? Classroom.Courses.Announcements.list(course.id, options).announcements
+          : Classroom.Courses.CourseWorkMaterials.list(course.id, options).courseWorkMaterial;
+        stream[kind] = streamPosts_(result || [], kind);
+      } catch (error) {
+        if (/scope|authorization required|insufficient authentication|not have permission to call/i.test(String(error))) unavailable[kind] = true;
+      }
+    });
   });
-  return {courses: cleanCourses, assignments: assignments, warnings: warnings};
+  var snapshot = {courses: cleanCourses, assignments: assignments, warnings: warnings};
+  // Leave room for the signed envelope and calendar result within the bridge's 4 MiB cap.
+  var size = encodeURIComponent(JSON.stringify(snapshot)).replace(/%../g, 'x').length;
+  snapshot.streams = [];
+  streams.forEach(function(stream) {
+    var bytes = encodeURIComponent(JSON.stringify(stream)).replace(/%../g, 'x').length;
+    if (size + bytes < 3800000) { snapshot.streams.push(stream); size += bytes; }
+  });
+  return snapshot;
+}
+
+function streamPosts_(items, kind) {
+  return items.filter(function(item) {
+    return item.id && item.creationTime && (!item.state || item.state === 'PUBLISHED');
+  }).sort(function(a,b) {
+    return Date.parse(b.creationTime) - Date.parse(a.creationTime);
+  }).slice(0,15).map(function(item) {
+    return {
+      id: String(item.id), title: String(item.title || '').slice(0,500),
+      body: String(item.text || item.description || '').slice(0,10000),
+      postedAt: item.creationTime, url: safeClassroomUrl_(item.alternateLink)
+    };
+  });
 }
 
 function paged_(request, key) {
@@ -103,14 +159,14 @@ function syncCalendar_(plan) {
     var properties = PropertiesService.getUserProperties();
     var calendarId = properties.getProperty('CALENDAR_ID');
     if (!calendarId) {
-      var created = Calendar.Calendars.insert({summary: 'WickCentral Automatic Schedule', timeZone: 'America/New_York', description: 'Managed by WickCentral Apps Script. Owner: ' + plan.ownerTag});
+      var created = Calendar.Calendars.insert({summary: 'Next Block Automatic Schedule', timeZone: 'America/New_York', description: 'Managed by Next Block Apps Script. Owner: ' + plan.ownerTag});
       calendarId = created.id;
       if (!calendarId || calendarId === 'primary') throw new Error('Google did not create a secondary calendar.');
       properties.setProperty('CALENDAR_ID', calendarId);
     }
-    if (calendarId === 'primary') throw new Error('WickCentral refuses to modify the primary calendar.');
+    if (calendarId === 'primary') throw new Error('Next Block refuses to modify the primary calendar.');
     var calendar = Calendar.Calendars.get(calendarId);
-    if (String(calendar.description || '').indexOf('Owner: ' + plan.ownerTag) < 0) throw new Error('The saved calendar has a different WickCentral owner marker.');
+    if (String(calendar.description || '').indexOf('Owner: ' + plan.ownerTag) < 0) throw new Error('The saved calendar has a different Next Block owner marker.');
     var existing = paged_(function(token) {
       return Calendar.Events.list(calendarId, {privateExtendedProperty: 'wick_owner=' + plan.ownerTag, maxResults: 2500, showDeleted: false, pageToken: token || undefined});
     }, 'items');

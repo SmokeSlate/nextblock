@@ -36,7 +36,7 @@ async function pages(fetcher,url,{token,origin,label}){
  for(let page=0;next&&page<200;page++){if(seen.has(next))throw new HttpError(502,'Canvas pagination repeated a page');seen.add(next);const result=await fetchJson(fetcher,next,{token,origin,label});if(!Array.isArray(result.body))throw new HttpError(502,`${label} returned an invalid list`);out.push(...result.body);next=nextLink(header(result.response,'link'),origin);}
  if(next)throw new HttpError(502,'Canvas pagination exceeded 200 pages');return out;
 }
-function account(db,env,userId){if(!env.canvasReady)throw new HttpError(503,'Canvas access is not configured on this server');const user=db.prepare('SELECT email FROM users WHERE id=?').get(userId);if(!user)throw new HttpError(404,'This WickCentral account is not available');return user;}
+function account(db,env,userId){if(!env.canvasReady)throw new HttpError(503,'Canvas access is not configured on this server');const user=db.prepare('SELECT email FROM users WHERE id=?').get(userId);if(!user)throw new HttpError(404,'This Next Block account is not available');return user;}
 function credentials(db,env,userId){account(db,env,userId);const row=db.prepare('SELECT * FROM canvas_connections WHERE user_id=? AND revoked_at IS NULL').get(userId);if(!row?.credentials)throw new HttpError(409,'Connect Canvas first');const origin=exactOrigin(env.canvasOrigin);if(exactOrigin(row.origin)!==origin)throw new HttpError(401,'The configured Canvas site changed. Reconnect Canvas');const secret=unseal(row.credentials,env.key,'canvas:'+userId);return {row,secret,origin};}
 
 export const CANVAS_SCOPES=['url:GET|/api/v1/users/:user_id/profile','url:GET|/api/v1/courses','url:GET|/api/v1/courses/:course_id/assignments'];
@@ -68,7 +68,7 @@ export async function canvasProfile(env,token,{fetcher=fetch}={}){
 export function saveCanvasConnection(db,env,userId,profile,secret,now=Date.now()){
  const origin=env.canvasOrigin;
  const linked=db.prepare('SELECT subject FROM canvas_identities WHERE origin=? AND user_id=?').get(origin,userId);
- if(linked&&linked.subject!==profile.subject)throw new HttpError(409,'Choose the Canvas account already linked to this WickCentral account');
+ if(linked&&linked.subject!==profile.subject)throw new HttpError(409,'Choose the Canvas account already linked to this Next Block account');
  const encrypted=seal(secret,env.key,'canvas:'+userId);
  db.prepare("INSERT INTO canvas_connections(user_id,origin,canvas_user_id,canvas_name,credentials,connected_at,last_sync,sync_error,revoked_at,connection_revision,sync_state,next_attempt_at,failure_count) VALUES(?,?,?,?,?,?,NULL,NULL,NULL,1,'idle',?,0) ON CONFLICT(user_id) DO UPDATE SET origin=excluded.origin,canvas_user_id=excluded.canvas_user_id,canvas_name=excluded.canvas_name,credentials=excluded.credentials,connected_at=excluded.connected_at,last_sync=CASE WHEN canvas_connections.origin=excluded.origin AND canvas_connections.canvas_user_id=excluded.canvas_user_id THEN canvas_connections.last_sync ELSE NULL END,sync_error=NULL,revoked_at=NULL,connection_revision=canvas_connections.connection_revision+1,sync_state='idle',next_attempt_at=excluded.next_attempt_at,failure_count=0").run(userId,origin,profile.subject,profile.name,encrypted,now,now);
 }
