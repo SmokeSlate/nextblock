@@ -1,6 +1,8 @@
-# 2026–27 planner import
+# Next Block 2026–27 planner import
 
-WickCentral's built-in 2026–27 schedule was transcribed from the 44 planner pages in the operator-supplied `schedule.zip`. The images stay outside the application and are not served or copied into the repository.
+This is a record of the baseline import. Check the [live schedule](https://nextblock.fyi/) for changes published since import.
+
+Next Block's built-in 2026–27 schedule was transcribed from the 44 planner pages in the operator-supplied `schedule.zip`. The images stay outside the application and are not served or copied into the repository.
 
 The import includes:
 

@@ -1,12 +1,14 @@
 # Per-user PWA customization
 
+> Next Block design record. Screens, hostnames and implementation choices may have changed. See the [current guides](README.md).
+
 ## Problem
 
 Each signed-in user needs their own installed app name and PNG icon. The current manifest, icons, and service-worker cache are shared static files, so overwriting them would leak one account's choices into another account on the same server or browser.
 
 ## Usage
 
-The user opens Settings, enters an app name, chooses one square PNG, and saves. The browser creates 192px and 512px variants. The next install uses that name and icon. Resetting preferences restores the WickCentral name and stock icons.
+The user opens Settings, enters an app name, chooses one square PNG, and saves. The browser creates 192px and 512px variants. The next install uses that name and icon. Resetting preferences restores the Next Block name and stock icons.
 
 ## Shape
 

@@ -1,5 +1,7 @@
 # Admin configuration design
 
+> Next Block design record. Screens, hostnames and implementation choices may have changed. See the [current guides](README.md).
+
 ## Usage first
 
 An administrator opens Admin and lands on Overview. They can answer four questions without visiting every tab:
@@ -44,5 +46,5 @@ Another option was to calculate all status rules directly inside `renderAdmin`. 
 
 ## Synthesis decision
 
-Use a read-only configuration report for server-managed settings and keep operational school data editable through the existing admin APIs. Add one overview instead of another collection of unrelated controls. This gives administrators a clear starting point without turning WickCentral into a process manager or secret vault.
+Use a read-only configuration report for server-managed settings and keep operational school data editable through the existing admin APIs. Add one overview instead of another collection of unrelated controls. This gives administrators a clear starting point without turning Next Block into a process manager or secret vault.
 

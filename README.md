@@ -1,4 +1,6 @@
-# WickCentral automatic schedule
+# Next Block
+
+[Open Next Block](https://nextblock.fyi) · [Privacy](https://nextblock.fyi/privacy) · [Terms](https://nextblock.fyi/terms)
 
 A self-hosted student schedule app with Google Apps Script, Google Classroom and Canvas assignments, class chats, school calendar feeds, phone calendar sync, and a host-local model for lunch summaries.
 
@@ -9,10 +11,10 @@ Students can sign in with Google Workspace or their school's Canvas account. Goo
 Node 22.16 or newer is enough. No package installation is required.
 
 ```sh
-npm run demo
+NEXT_BLOCK_SITE=true npm run demo
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+Open [http://localhost:3000](http://localhost:3000). See [local preview](docs/NEXT_BLOCK_PREVIEW.md) for PowerShell instructions.
 
 You can also run the demo in Docker:
 
@@ -59,15 +61,15 @@ sudo sh scripts/install-llama-mb1.sh
 docker compose -f compose.mb1.yml up -d --build
 ```
 
-The mb-1 deployment binds both WickCentral and llama.cpp to host loopback. Its Cloudflare connector routes the public hostname to `http://localhost:3010`. Do not expose llama.cpp or forward port 11435.
+The mb-1 deployment binds both Next Block and llama.cpp to host loopback. Its Cloudflare connector routes the public hostname to `http://localhost:3010`. Do not expose llama.cpp or forward port 11435.
 
 The server refreshes `SCHOOL_ICS_URL` every 15 minutes while background sync is enabled. School-feed entries that look like closures or special schedules are queued for administrator review; the feed cannot silently change the live rotation calendar.
 
-Canvas is optional. The operator configures one school Canvas site and its API developer key. Existing users can connect Canvas in Settings and then sign in with either linked provider. WickCentral refreshes connected Canvas courses and assignments every 30 minutes. See [Canvas setup](docs/CANVAS_SETUP.md).
+Canvas is optional. The operator configures one school Canvas site and its API developer key. Existing users can connect Canvas in Settings and then sign in with either linked provider. Next Block refreshes connected Canvas courses and assignments every 30 minutes. See [Canvas setup](docs/CANVAS_SETUP.md).
 
-Push notifications are optional per device. Desktop browsers and installed mobile PWAs can receive assignment reminders and school alerts while WickCentral is closed. See [the notification setup](docs/PUSH_NOTIFICATIONS.md).
+Push notifications are optional per device. Desktop browsers and installed mobile PWAs can receive assignment reminders and school alerts while Next Block is closed. See [the notification setup](docs/PUSH_NOTIFICATIONS.md).
 
-A .NET MAUI app with native controls covers Windows, macOS, iOS, and Android. Both it and the Tauri web wrapper open Google and Canvas in the system browser. The .NET app stores WickCentral refresh tokens in device secure storage. See [native builds](docs/NATIVE_BUILDS.md) and [development installers](https://github.com/SmokeSlate/wickcentral/releases).
+Next Block uses SwiftUI for iPhone, iPad and Mac. The Apple targets include WidgetKit and iPhone Live Activities. Windows and Android use .NET MAUI. See [native builds](docs/NATIVE_BUILDS.md) for sign-in, signing and installation.
 
 See [DEPLOY.md](DEPLOY.md) for the full deployment checklist.
 
@@ -83,7 +85,7 @@ Apps Script verifies the effective school account
 Signed, expiring and replay-protected bridge request
                 |
                 v
-WickCentral imports Classroom data
+Next Block imports Classroom data
                 |
                 +--> host-local llama.cpp formats lunch summaries
                 |
@@ -95,7 +97,7 @@ WickCentral imports Classroom data
                          dedicated Google calendar
 ```
 
-Authorization pairs the account, rotates its recurring trigger, and requires one successful Classroom cycle before setup returns to WickCentral. The trigger then targets one signed cycle per minute. The server marks a connection silent if its first verified cycle never arrives, and stale if a previously healthy heartbeat stops. The small deployed bootstrap caches a signed runtime in Script Properties and checks the WickCentral server for updates every five minutes. The Node server never receives the script's Google token.
+Authorization pairs the account, rotates its recurring trigger, and requires one successful Classroom cycle before setup returns to Next Block. The trigger then targets one signed cycle per minute. The server marks a connection silent if its first verified cycle never arrives, and stale if a previously healthy heartbeat stops. The small deployed bootstrap caches a signed runtime in Script Properties and checks the Next Block server for updates every five minutes. The Node server never receives the script's Google token.
 
 Each Workspace domain needs an Apps Script deployment that its students can open for Google Classroom sync. The server's default Google sign-in allowlist accepts North and South Campus accounts, subject to each school's OAuth policy.
 
@@ -109,7 +111,7 @@ Each Workspace domain needs an Apps Script deployment that its students can open
 
 ## Personal API
 
-Create a bearer token in **Settings → Developer API** to use the versioned `/api/v1` interface. It covers schedules, courses, assignments, tasks, lunch menus, notices, notification preferences, settings, classmates, and calendar exports. See [the API guide](docs/API.md) or the live OpenAPI document at `/api/v1/openapi.json`.
+Create a bearer token in **Settings → App access** to use the versioned `/api/v1` interface. It covers schedules, courses, Classroom posts, assignments, tasks, lunch menus, notices, notification preferences, settings, classmates, and calendar exports. See [the API guide](docs/API.md) or the live OpenAPI document at `/api/v1/openapi.json`.
 
 ## Tests
 
@@ -130,7 +132,7 @@ The Apps Script bridge needs a real school account for end-to-end authorization 
 - [Automation behavior](docs/AUTOMATION.md)
 - [Architecture decision](docs/APPS_SCRIPT_ARCHITECTURE.md)
 - [Operations](docs/OPERATIONS.md)
-- [Current automated test report](docs/AUTOMATION_TEST_REPORT.md)
+- [Full documentation index](docs/README.md)
 - [Native build setup](docs/NATIVE_BUILDS.md)
 
 The schedule baseline and attribution remain in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). No student records, Google tokens, model weights, or production credentials are included.

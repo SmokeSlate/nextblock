@@ -3,9 +3,9 @@
 ## Components
 
 ```text
-Browser or installed PWA
+Browser, installed PWA or native app
         |
-        | HTTPS and local session cookie
+        | HTTPS with a session cookie or scoped token
         v
 Node HTTP application ---- SQLite
         ^                    |
@@ -13,9 +13,11 @@ Node HTTP application ---- SQLite
         |
 Central Apps Script web app
         |
-        +---- Classroom and Gmail reads
+        +---- Classroom courses, work and stream posts
         `---- dedicated Google Calendar writes
 ```
+
+The production origin is `https://nextblock.fyi`. The main interface lives in `beta/`. The server publishes the privacy policy and terms from `docs/site/` via `beta/guides.mjs`. The remaining documentation stays outside the public route table.
 
 `server/app.mjs` is the browser and HTTP boundary. `server/provider-auth.mjs` owns Google and Canvas sign-in, provider callbacks, and identity linking. `server/apps-script.mjs` owns bridge pairing, snapshot validation, and import. `server/db.mjs` owns the schema. `server/security.mjs` handles encryption, cookies, request limits, and constant-time secret comparison. `public/core/schedule.js` is shared by browser schedule rendering and server calendar generation.
 
@@ -25,25 +27,25 @@ Central Apps Script web app
 
 ## Authentication
 
-WickCentral login starts with a random ten-minute pairing state and a separate browser-binding cookie. Apps Script reports the effective school email in an HMAC-SHA256 signed request. The server verifies the shared secret, allowed domain, state expiry, and replay nonce. The browser receives a local session only when it returns with the matching pairing cookie.
+Apps Script login starts with a random ten-minute pairing state and a separate browser-binding cookie. Apps Script reports the effective school email in an HMAC-SHA256 signed request. The server verifies the shared secret, allowed domain, state expiry, and replay nonce. The browser receives a local session only when it returns with the matching pairing cookie.
 
-Sessions use 32 random bytes. SQLite stores only the session token's SHA-256 hash, a CSRF token, local user ID, and expiry. HTTPS uses `__Host-` cookie names with Secure, HttpOnly, SameSite=Lax, and Path=/. Every authenticated mutation requires both the configured Origin and the session CSRF header.
+Sessions use 32 random bytes. SQLite stores only the session token's SHA-256 hash, a CSRF token, local user ID, and expiry. HTTPS uses `__Host-` cookie names with Secure, HttpOnly, SameSite=Lax, and Path=/. Every session-authenticated account change requires both the configured Origin and the session CSRF header.
 
 Bridge cycles expire after five minutes and use one-use nonces. The central script and its Script Properties must remain operator-owned. If a student can edit the script or read the shared secret, Classroom membership can no longer be trusted for classmate matching.
 
-Google sign-in requests identity scopes and discards the returned tokens after checking the Workspace identity. Apps Script keeps its own Classroom and Calendar authorization. WickCentral encrypts Canvas OAuth credentials for background sync and links Canvas sign-in by school origin and Canvas user ID.
+Google sign-in requests identity scopes and discards the returned tokens after checking the Workspace identity. Apps Script keeps its own Classroom and Calendar authorization. Next Block encrypts Canvas OAuth credentials for background sync and links Canvas sign-in by school origin and Canvas user ID.
 
 ## Data flow
 
 Each Apps Script cycle sends a complete bounded Classroom snapshot. Node validates course and assignment IDs, relationships, sizes, due dates, and Classroom URLs before replacing the stored snapshot in one transaction. Absent courses lose their assignments and saved block mappings. A non-empty active-course snapshot refreshes student verification.
 
-Gmail is disabled by default. Once enabled in WickCentral, Apps Script sends up to ten recent raw messages on later cycles. Node filters sender domains and exact trusted addresses, parses MIME through the existing Python subprocess, and checks the receiving provider's first `Authentication-Results` header. Raw content hashes make repeated cycles idempotent.
+The manifest does not grant mailbox access. The signed Classroom cycle includes assignments, announcements and materials. The server keeps the latest successful feed per course and post type. Dismissal changes only the alert state for that account. See [Apps Script setup](APPS_SCRIPT_SETUP.md) for permissions and limits.
 
 The local `auto_events` ledger remains the calendar source of truth. Node returns deterministic event IDs, content fingerprints, and bodies. Apps Script lists only events with its private owner marker, inserts or updates the desired set, and removes stale owned events. It refuses `primary` and verifies the owner marker on its stored secondary calendar.
 
 ## Privacy
 
-SQLite contains school emails, course memberships, assignments, preferences, tasks, event titles, and retained encrypted mail content. Assignment and profile fields are not separately encrypted. Protect the host, volume, backups, `.env`, and Script Properties.
+SQLite contains school emails, course memberships, assignments, Classroom posts, preferences, tasks and event titles. Assignment and profile fields are not separately encrypted. Protect the host, volume, backups, `.env`, and Script Properties.
 
 Classmate matching requires both users to opt in, an exact shared Classroom course ID, the same school domain, and verification newer than 24 hours. Students may hide individual courses. The API never returns peer emails.
 
@@ -53,6 +55,8 @@ The service worker caches a fixed public shell and never intercepts `/api/`, `/a
 
 | Route | Access and purpose |
 |---|---|
+| `GET /privacy`, `/terms` | Public policies |
+| `/api/v1/*` | [Scoped API for apps and scripts](API.md) |
 | `GET /healthz` | Public Node and SQLite health |
 | `GET /api/public/config` | Public setup state without secrets |
 | `GET /auth/apps-script` | Begin browser-bound Apps Script pairing or manual sync, using a self-closing popup when requested |
@@ -61,7 +65,7 @@ The service worker caches a fixed public shell and never intercepts `/api/`, `/a
 | `GET /auth/{google,canvas}/callback` | Exchange the provider code and finish sign-in or account linking |
 | `POST /api/auth/{google,canvas}/link` | Authorize a provider connection from the current account |
 | `POST /bridge/v1/pair` | Signed Apps Script identity pairing |
-| `POST /bridge/v1/cycle` | Signed Classroom, Gmail, and Calendar-result cycle |
+| `POST /bridge/v1/cycle` | Signed Classroom snapshot and Calendar results |
 | `POST /bridge/v1/report` | Signed, scrubbed Apps Script failure report |
 | `GET /api/bootstrap` | Current user's profile, courses, assignments, tasks, and schedule data |
 | `PATCH /api/settings` | Sanitized user preferences |
@@ -73,4 +77,4 @@ The service worker caches a fixed public shell and never intercepts `/api/`, `/a
 
 ## Deployment checks still required
 
-Local tests do not prove school authorization, Apps Script domain behavior, per-user trigger creation, quotas, real Gmail headers, live Calendar writes, device installation, backups, or the current school timetable. Test those with approved accounts before inviting students.
+Local tests do not prove school authorization, Apps Script domain behavior, per-user trigger creation, quotas, live Calendar writes, device installation, backups, or the current school timetable. Test those with approved accounts before inviting students.

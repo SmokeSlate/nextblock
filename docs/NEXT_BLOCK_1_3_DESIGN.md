@@ -1,4 +1,6 @@
-# WickCentral 1.3 design
+# Next Block 1.3 design
+
+> Next Block design record. Screens, hostnames and implementation choices may have changed. See the [current guides](README.md).
 
 ## Decision
 

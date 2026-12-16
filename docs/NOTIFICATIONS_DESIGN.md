@@ -1,12 +1,14 @@
 # Push notifications design
 
+> Next Block design record. Screens, hostnames and implementation choices may have changed. See the [current guides](README.md).
+
 ## User flow
 
 1. A signed-in student opens Settings and chooses **Turn on notifications**.
-2. The browser asks for permission from that click. WickCentral subscribes the current browser or installed PWA and stores the Web Push subscription for that user.
+2. The browser asks for permission from that click. Next Block subscribes the current browser or installed PWA and stores the Web Push subscription for that user.
 3. The student can enable assignment reminders and school alerts for the account. Each browser or installed phone remains a separate delivery target.
 4. The background process sends assignment reminders during the 24 hours before an incomplete assignment is due and sends active school announcements once.
-5. Selecting a notification opens WickCentral at Assignments or Schedule.
+5. Selecting a notification opens Next Block at Assignments or Schedule.
 
 ## Candidate A: foreground browser notifications
 
@@ -78,7 +80,7 @@ sendTestNotification()
 - Subscription endpoints and keys never appear in bootstrap or account-to-account data.
 - A device receives one notification for each event key.
 - HTTP 404 and 410 responses remove dead subscriptions.
-- Push is optional. Missing VAPID configuration does not stop WickCentral.
+- Push is optional. Missing VAPID configuration does not stop Next Block.
 - Assignment reminders exclude submitted, returned, and completed work.
 - Payloads contain only the assignment or announcement title, course or timing summary, and a same-origin app path.
 

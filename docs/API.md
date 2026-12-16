@@ -1,27 +1,27 @@
-# WickCentral API
+# Next Block API
 
-WickCentral exposes a versioned API at `/api/v1`. Apps should use OAuth 2.0 authorization code with PKCE. Personal tokens remain available for your own scripts and shortcuts in **Settings → Developer API**. A personal token appears once.
+Next Block exposes a versioned API at `/api/v1`. Apps should use OAuth 2.0 authorization code with PKCE. Personal tokens remain available for your own scripts and shortcuts in **Settings → App access**. A personal token appears once.
 
 ## OAuth 2.0 for apps
 
-Register a public client in **Settings → Developer API → Register an app**. Enter its name and one to five redirect URIs. WickCentral returns a client ID. There is no client secret. The first-party native app uses the built-in client ID `wickcentral-native`.
+Register a public client in **Settings → App access → Register an app**. Enter its name and one to five redirect URIs. Next Block returns a client ID. There is no client secret. Register your own app even if you also use the official client.
 
-Supported redirects are HTTPS, a reverse-domain private scheme such as `com.example.planner:/oauth2redirect`, and loopback `http://127.0.0.1/oauth2redirect`. For loopback, register the URI without a port; the app can choose an available port for each attempt. Redirects must have a path and cannot have a query or fragment. WickCentral checks exact registration, except for the loopback port.
+Supported redirects are HTTPS, a reverse-domain private scheme such as `com.example.planner:/oauth2redirect`, and loopback `http://127.0.0.1/oauth2redirect`. For loopback, register the URI without a port; the app can choose an available port for each attempt. Redirects must have a path and cannot have a query or fragment. Next Block checks exact registration, except for the loopback port.
 
 1. Generate a fresh random PKCE verifier of 43 to 128 URL-safe characters, `code_challenge = BASE64URL(SHA256(verifier))` without padding, and a separate random state of at least 16 characters.
-2. Open `/oauth/authorize?response_type=code&client_id=CLIENT_ID&redirect_uri=ENCODED_REDIRECT&scope=api&code_challenge=CHALLENGE&code_challenge_method=S256&state=STATE` in the system browser. The user signs in and approves the request. The redirect returns a single-use code and the state. Verify state.
+2. Open `/oauth/authorize?response_type=code&client_id=CLIENT_ID&redirect_uri=ENCODED_REDIRECT&scope=schedule%3Aread&code_challenge=CHALLENGE&code_challenge_method=S256&state=STATE` in the system browser. The user signs in and approves the request. The redirect returns a single-use code and the state. Verify state.
 3. POST a form to `/oauth/token` with `grant_type=authorization_code`, `client_id`, the exact `redirect_uri` used above, `code`, and `code_verifier`.
 4. Send the returned access token as `Authorization: Bearer ...` to `/api/v1`. It lasts 15 minutes. Refresh with a form POST to `/oauth/token` containing `grant_type=refresh_token`, `client_id`, and the current `refresh_token`. Save the replacement refresh token securely. Each use rotates it; replay revokes the connection. A refresh token expires after 30 days without use.
 5. On disconnect, POST `client_id` and `token` to `/oauth/revoke`. Revoking an app registration in Settings also revokes its active grants.
 
-The supported endpoints and PKCE method are published at `/.well-known/oauth-authorization-server`. WickCentral serves a [browser guide](https://wc.smke.gg/oauth-guide.html). OAuth scope `api` grants the user's `/api/v1` access, including personal writes. It does not grant operator administration or expose third-party credentials. Use the system browser for sign in and secure device storage for refresh tokens. [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252.html) covers native app browser redirects; [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html) covers PKCE and refresh rotation.
+The supported endpoints and PKCE method are published at `/.well-known/oauth-authorization-server`. Next Block serves a [browser guide](https://nextblock.fyi/oauth-guide.html). The legacy `api` permission grants full access to the personal API, including writes. It does not grant operator administration or expose third-party credentials. Use the system browser for sign in and secure device storage for refresh tokens. [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252.html) covers native app browser redirects; [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html) covers PKCE and refresh rotation.
 
 ```sh
-curl https://wc.smke.gg/api/v1/me \
+curl https://nextblock.fyi/api/v1/me \
   -H "Authorization: Bearer wc_pat_YOUR_TOKEN"
 ```
 
-Every JSON collection uses this shape:
+Paginated collections such as courses and tasks return this shape. The Classroom stream returns `data`, `feeds` and `canDismiss` with no pagination.
 
 ```json
 {
@@ -31,6 +31,18 @@ Every JSON collection uses this shape:
 ```
 
 Use `limit` from 1 to 500 and `offset` from 0 to 10000. API responses are not cached. Browser clients may call the API through CORS without cookies.
+
+## Permissions and account settings
+
+In Settings, open App access and choose permissions for each token or OAuth app. OAuth clients can request a space-separated subset of their registration. For example, `scope=schedule%3Aread%20tasks%3Awrite` lets a planner read the calendar and manage personal tasks. Approval shows the requested permissions. Token exchange and refresh keep those permissions. Disconnect an app or revoke a token to stop access.
+
+The metadata field `scopes_supported` lists available permissions. Each operation in [OpenAPI](https://nextblock.fyi/api/v1/openapi.json) names its required scope. A write permission includes reads for that resource. Chat, classmates, club rosters and course data have separate permissions. Missing access returns HTTP 403.
+
+Use `settings:read` for `GET /api/v1/settings` and `settings:write` for `PATCH /api/v1/settings`. Send the fields you want to change as JSON. For example, `{"displayName":"Alex","grade":"10","lunchVariant":"variant1"}` changes a name, grade and lunch period. Grades are strings from 9 to 12. Use `variant1` for later lunch, `variant2` for earlier lunch, or an empty string for the school default. Only verified students can enable `discoverable`. Device appearance and Keychain credentials remain local.
+
+To rename an imported class, update its entry in `courseNames`. A class without a provider goes in `manualClasses` with a unique `id` of `manual:` followed by a lowercase UUID, a `name` and optional `block` and `room`. Submit up to 100 manual classes. Read settings first and preserve other entries when sending an updated list or name map. Manual classes also appear under `GET /courses` with `source` set to `manual`.
+
+Personal scripts and OAuth apps use bearer credentials. Creating tokens, registering apps and revoking connections require the signed-in account settings session and CSRF protection. Existing full-access tokens and registrations retain `api` for compatibility.
 
 ## Resources
 
@@ -49,10 +61,13 @@ Use `limit` from 1 to 500 and `offset` from 0 to 10000. API responses are not ca
 | `GET` | `/api/v1/clubs/{id}/members` | Read a club roster as a leader |
 | `PATCH` | `/api/v1/clubs/{id}/members/{userId}` | Manage a club member as a leader |
 | `GET` | `/api/v1/assignments` | List assignments |
+| `PATCH` | `/api/v1/assignments/{courseId}/{assignmentId}/estimate` | Set or clear the signed-in user's time estimate |
 | `GET`, `POST` | `/api/v1/tasks` | List or create personal tasks |
 | `GET`, `PATCH`, `DELETE` | `/api/v1/tasks/{id}` | Read, update, or delete one task |
 | `GET` | `/api/v1/lunch?start=YYYY-MM-DD&days=7` | Read North and South Campus menus |
 | `GET` | `/api/v1/announcements?date=YYYY-MM-DD` | Read notices, optionally active on one date |
+| `GET` | `/api/v1/stream` | Read your visible Classroom posts with `stream:read`. Each post includes its ID, course ID, kind, title, body, posting time, original link and dismissal state. |
+| `PATCH` | `/api/v1/stream` | Dismiss up to 500 alerts with `stream:write`. Send `{"ids":["POST_ID"]}`. Dismissal keeps the post in the stream and leaves Classroom unchanged. |
 | `GET`, `PATCH` | `/api/v1/notifications` | Read or update notification categories |
 | `GET`, `PATCH` | `/api/v1/settings` | Read or update profile and schedule settings |
 | `GET` | `/api/v1/calendar.ics` | Download an authenticated calendar snapshot |
@@ -62,16 +77,20 @@ Assignment filters are `status=upcoming|completed|all`, `courseId`, `dueFrom`, a
 Create a task:
 
 ```sh
-curl https://wc.smke.gg/api/v1/tasks \
+curl https://nextblock.fyi/api/v1/tasks \
   -H "Authorization: Bearer wc_pat_YOUR_TOKEN" \
   -H "Content-Type: application/json" \
-  --data '{"title":"Finish lab","due_date":"2026-09-20","notes":"Bring the notebook","notify":true}'
+  --data '{"title":"Finish lab","due_date":"2026-09-20","due_time":"14:30","notes":"Bring the notebook","notify":true}'
 ```
 
-The machine-readable OpenAPI 3.1 document is available at [https://wc.smke.gg/api/v1/openapi.json](https://wc.smke.gg/api/v1/openapi.json).
+The machine-readable OpenAPI 3.1 document is available at [https://nextblock.fyi/api/v1/openapi.json](https://nextblock.fyi/api/v1/openapi.json).
+
+For a timed deadline, send `due_date` as YYYY-MM-DD and `due_time` as 24-hour HH:MM in Eastern time. Send `due_time: null` to keep the date and remove the time. Clearing the date also clears the time. For a one-time import, include `if_time_unset_on` with the expected date in a PATCH request. The API returns 409 if the date changed or the task already has a due time. Older servers omit `due_time` from responses.
+
+Personal tasks and imported assignments return `estimate_minutes`. Send a whole number from 1 to 1440 to set it or `null` to remove it. Use the task POST or PATCH endpoint for personal tasks and the assignment estimate endpoint for imported work. Estimates stay private to the account and do not change the assignment in Canvas or Classroom.
 
 Tasks accept optional `notes` of up to 2,000 characters and a boolean `notify`, which defaults to false. Notifications require a due date and a registered push device. An incomplete task is eligible for one push per device starting at 8 a.m. Eastern on its due date. PATCH leaves omitted fields as saved. Clearing a due date also clears its notification.
 
 ## Security
 
-Bearer tokens grant access to the owner's WickCentral data and personal write actions. Store them as passwords and never put them in URLs. WickCentral stores only SHA-256 hashes of personal, OAuth access, and OAuth refresh tokens. Revoke unused personal tokens and app connections in Settings. These tokens do not expose Google, Canvas, mailbox, push-subscription, or server credentials. They cannot call operator administration routes.
+Bearer tokens grant access to the owner's Next Block data and personal write actions. Store them as passwords and never put them in URLs. Next Block stores only SHA-256 hashes of personal, OAuth access, and OAuth refresh tokens. Revoke unused personal tokens and app connections in Settings. These tokens do not expose Google, Canvas, mailbox, push-subscription, or server credentials. They cannot call operator administration routes.

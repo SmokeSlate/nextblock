@@ -1,5 +1,7 @@
 # Navigation, profile, and calendar presentation
 
+> Next Block design record. Screens, hostnames and implementation choices may have changed. See the [current guides](README.md).
+
 ## Caller usage
 
 ```js

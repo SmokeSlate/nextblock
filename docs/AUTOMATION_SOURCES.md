@@ -1,4 +1,6 @@
-# Sources and provenance
+# Next Block sources and provenance
+
+This records the original source review. Use [Automation](AUTOMATION.md) for the services currently enabled and [Apps Script setup](APPS_SCRIPT_SETUP.md) for the current Google permissions.
 
 Checked during implementation on September 8, 2026. Public pages and API documentation establish source locations and integration behavior; they do not prove live school authorization or that a feed can be fetched from a particular server.
 
@@ -15,7 +17,7 @@ Checked during implementation on September 8, 2026. Public pages and API documen
 
 The school-year PDF was inspected, including its page image. Its holiday/closing information is a reference for the existing review proposals, not proof of a daily rotation anchor or a published bus time. The current dining page and official bus links were located. The lunch ICS fetch and bus PDF download were not successfully completed in the build environment. No real daily menu or specific bus route/time was fabricated. Confirm the live feed and your personal trip selections on deployment. Scanned attachments and linked portal documents not actually fetched remain review items.
 
-The prior WickCentral app is the source of the inherited schedule engine and configured feed URL. Attribution remains in `THIRD_PARTY_NOTICES.md`. The timetable engine's original source does not independently verify a later academic year's bell pattern or lunch mapping.
+The prior Next Block app is the source of the inherited schedule engine and configured feed URL. Attribution remains in `THIRD_PARTY_NOTICES.md`. The timetable engine's original source does not independently verify a later academic year's bell pattern or lunch mapping.
 
 ## Integration references
 

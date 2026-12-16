@@ -1,8 +1,10 @@
 # Apps Script trigger failures on student accounts
 
+> This October 2026 report describes a past incident. For current Next Block permissions, deployment and repair instructions, see [Apps Script setup](../APPS_SCRIPT_SETUP.md).
+
 ## Outcome
 
-The failing executions do not reach `syncWickCentral`. The evidence points to a Google-side prerequisite that differs between the project owner and student accounts, not to WickCentral's server, runtime, Classroom parsing, or User Properties.
+The failing executions do not reach `syncWickCentral`. The evidence points to a Google-side prerequisite that differs between the project owner and student accounts, not to Next Block's server, runtime, Classroom parsing, or User Properties.
 
 The first setting to verify is access to the standalone Apps Script project file. Google documents that users need at least view access to a standalone script for its installable triggers to run. A domain-accessible web-app deployment is separate from access to the script file. This exactly fits the observed pattern: students can run the deployed web app interactively and create a trigger, but the trigger fails at 0 seconds; the project owner can run both.
 
@@ -12,7 +14,7 @@ If every affected student already has view access to the script file, the remain
 
 The production database was read without returning names, email addresses, course data, or assignment data.
 
-- 1 connection is healthy. It belongs to the configured WickCentral administrator account.
+- 1 connection is healthy. It belongs to the configured Next Block administrator account.
 - 9 student connections are stale.
 - 1 student connection is silent and has never completed a cycle.
 - Each stale student's last successful contact occurred at pairing time, within seconds of the pair request for recent accounts. That matches the explicit interactive cycle run by `completeRepairSync_()`; no later scheduled contact arrived.
@@ -40,7 +42,7 @@ The property scopes are also not consistent with the owner-only pattern:
 
 ## Why Repair Google sync appears to help
 
-The current repair flow proves an interactive sync, not a background-trigger sync. `completeRepairSync_()` sends the same `/cycle` request used by the trigger, and `importAppsScriptCycle()` marks that account healthy. If Google's later time-driven execution is rejected before the handler begins, WickCentral cannot tell until the heartbeat becomes stale 15 minutes later.
+The current repair flow proves an interactive sync, not a background-trigger sync. `completeRepairSync_()` sends the same `/cycle` request used by the trigger, and `importAppsScriptCycle()` marks that account healthy. If Google's later time-driven execution is rejected before the handler begins, Next Block cannot tell until the heartbeat becomes stale 15 minutes later.
 
 This explains why a student can press Repair, see fresh data, and then need Repair again the next time: the button refreshes data once, but it cannot repair missing project-file access or a Workspace policy that blocks background authorization.
 

@@ -1,5 +1,7 @@
 # Apps Script bridge health
 
+For a missing Classroom stream, check the deployment permissions in [Apps Script setup](APPS_SCRIPT_SETUP.md) before investigating trigger health. A successful assignment sync can coexist with a denied announcements or materials feed.
+
 ## Problem
 
 Google can reject an installable trigger before `syncWickCentral` starts. In that case the bridge receives neither a cycle nor an error report. The existing connection record only stores contact timestamps, so pairing can look successful even when the first Classroom import never happened. `users.last_sync` is also shared by Classroom and Canvas, which can hide a stopped Classroom bridge.
@@ -48,7 +50,7 @@ A derived-only detector using `last_seen` and `last_success` would avoid a migra
 
 ## Open questions and risks
 
-- Should WickCentral notify students after a bridge enters `silent` or `stale`? The first version limits this to in-app warnings and the admin queue to avoid notification spam.
+- Should Next Block notify students after a bridge enters `silent` or `stale`? The first version limits this to in-app warnings and the admin queue to avoid notification spam.
 - Google does not expose the reason for a pre-handler rejection, so the detector must label it as a missing heartbeat rather than claiming authorization definitely failed.
 
 ## Next implementation step

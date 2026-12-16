@@ -10,7 +10,11 @@ Use one Node process with one local SQLite volume. Do not point multiple app ins
 
 Keep `.env`, `TOKEN_ENCRYPTION_KEY`, and `APPS_SCRIPT_SHARED_SECRET` outside Git. Keep the matching Apps Script property private. Rotate the bridge secret only as a coordinated change in both places.
 
-`ADMIN_EMAILS` grants application calendar administration to exact addresses reported by the trusted bridge. It does not grant Google Workspace or Classroom roles. Use `VERIFIED_STUDENT_EMAILS` only for operator-verified exceptions when an approved student has no active Classroom course.
+`ADMIN_EMAILS` grants administrative access to the specified, verified school accounts. It does not grant Google Workspace or Classroom roles. Use `VERIFIED_STUDENT_EMAILS` only for operator-verified exceptions when an approved student has no active Classroom course.
+
+## Privacy policy and terms
+
+Release `beta/guides.mjs` with `docs/site/` and restart the Node application. The policies are assembled once at startup. Verify `/privacy` and `/terms` without a session. Check that `/docs` and `/docs/api` return 404. Update the policy dates when their contents change.
 
 ## Health and logs
 
@@ -36,14 +40,14 @@ SQLite uses WAL mode and foreign keys. Back up before upgrades.
 For direct Node execution:
 
 ```sh
-node --env-file-if-exists=.env scripts/backup.mjs /secure/backups/wickcentral-2026-09-09.db
+node --env-file-if-exists=.env scripts/backup.mjs /secure/backups/nextblock-2026-12-15.db
 ```
 
 For Docker:
 
 ```sh
 docker compose -f compose.mb1.yml exec app node scripts/backup.mjs /data/manual-backup.db
-docker compose -f compose.mb1.yml cp app:/data/manual-backup.db ./wickcentral-backup.db
+docker compose -f compose.mb1.yml cp app:/data/manual-backup.db ./nextblock-backup.db
 ```
 
 Use a new filename for every backup. Store backups on encrypted media and retain the matching `TOKEN_ENCRYPTION_KEY` separately. Snapshots contain private academic data.
@@ -59,7 +63,7 @@ npm run check
 npm test
 ```
 
-Back up the database and `.env`. Rebuild with the same Compose project and volumes. Bump the cache name in `public/sw.js` when changing public assets.
+Back up the database and `.env`. Rebuild with the same Compose project and volumes. Bump the shell cache version in `public/sw.js` when changing cached assets. Keep the private snapshot cache name stable.
 
 Apps Script deployments are versioned separately. After changing `Code.gs` or the manifest, create or update the web app deployment and verify the `/exec` URL still matches `.env`.
 
@@ -81,9 +85,9 @@ The verified-student badge proves only a recent active-course snapshot or an ope
 
 ## Disconnect and deletion
 
-Disconnecting the bridge in WickCentral rejects later cycles, removes imported Classroom data, disables automation, and revokes private feed links. It does not delete the Google-owned Apps Script trigger or secondary calendar.
+Disconnecting the bridge in Next Block rejects later cycles, removes imported Classroom data, disables automation, and revokes private feed links. It does not delete the Google-owned Apps Script trigger or secondary calendar.
 
-Remove the student's `syncWickCentral` trigger in Apps Script and revoke the script under the Google account when access should end at the source. Account deletion removes active WickCentral records, but operator backups expire under the backup retention policy.
+Remove the student's `syncWickCentral` trigger in Apps Script and revoke the script under the Google account when access should end at the source. Account deletion removes active Next Block records, but operator backups expire under the backup retention policy.
 
 ## Scale
 
