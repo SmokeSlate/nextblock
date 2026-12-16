@@ -5,7 +5,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'sqlite-standby-files.ps1')
-if (-not $PrimaryFenced) { throw 'Stop the mb-1 SQLite primary and disable its restart policy, or power-fence mb-1, before using -PrimaryFenced.' }
+if (-not $PrimaryFenced) { throw 'Stop the primary SQLite service and disable its restart policy, or power-fence the primary host, before using -PrimaryFenced.' }
 
 $backupRoot = Join-Path $env:ProgramData 'WickCentral-Backup'
 $standbyRoot = Join-Path $env:ProgramData 'WickCentral-Standby'
@@ -27,7 +27,7 @@ Copy-Item -LiteralPath $snapshot -Destination $database -Force
 if (-not (Test-WickCentralSnapshot -Path $database)) { throw 'Copied standby database failed integrity checks' }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'sqlite-healthcheck.mjs') -Destination (Join-Path $standbyRoot 'healthcheck.mjs') -Force
 
-$args = @('run','-d','--name','wc-sqlite-standby','--init','--restart','unless-stopped','--publish','127.0.0.1:3010:3010','--mount',"type=bind,source=$standbyRoot,target=/data",'--env-file',$envFile,'-e','HOST=0.0.0.0','-e','PORT=3010','-e','DATABASE_PATH=/data/wickcentral.db','-e','BACKGROUND_SYNC=true','-e','AI_BACKGROUND_SYNC=false','-e','APP_ORIGIN=https://wc.smke.gg','--health-cmd','node /data/healthcheck.mjs','--health-interval','15s','--health-timeout','5s','--health-retries','3','--entrypoint','/usr/local/bin/node',$AppImage,'server/index.mjs')
+$args = @('run','-d','--name','wc-sqlite-standby','--init','--restart','unless-stopped','--publish','127.0.0.1:3010:3010','--mount',"type=bind,source=$standbyRoot,target=/data",'--env-file',$envFile,'-e','HOST=0.0.0.0','-e','PORT=3010','-e','DATABASE_PATH=/data/wickcentral.db','-e','BACKGROUND_SYNC=true','-e','AI_BACKGROUND_SYNC=false','-e','APP_ORIGIN=https://nextblock.fyi','--health-cmd','node /data/healthcheck.mjs','--health-interval','15s','--health-timeout','5s','--health-retries','3','--entrypoint','/usr/local/bin/node',$AppImage,'server/index.mjs')
 & docker @args | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Could not start the standby service' }
 $ready = $false

@@ -1,0 +1,18 @@
+[Unit]
+Description=WickCentral SQLite primary access for the standby PC edge
+After=network-online.target tailscaled.service docker.service
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/etc/wickcentral-tailnet.env
+ExecStart=/usr/bin/socat TCP4-LISTEN:3014,bind=${PRIMARY_TAILNET_IP},reuseaddr,fork,range=${STANDBY_TAILNET_IP}:255.255.255.255 TCP:127.0.0.1:3010
+Restart=on-failure
+RestartSec=2s
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

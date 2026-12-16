@@ -1,0 +1,27 @@
+[Unit]
+Description=WickCentral native edge load balancer
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+ExecStart=/usr/local/bin/node /usr/local/lib/wickcentral-edge/edge-proxy.mjs --config /etc/wickcentral-edge.json
+Restart=on-failure
+RestartSec=2s
+TimeoutStopSec=250s
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=256M
+CPUQuota=50%
+
+[Install]
+WantedBy=multi-user.target
