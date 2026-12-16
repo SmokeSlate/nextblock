@@ -359,7 +359,7 @@
                 systemImage: "checkmark.circle"
               ).font(.nextBlock(.headline))
             } else {
-              Text("DUE TODAY").font(.nextBlock(.caption2, weight: .bold)).tracking(1)
+              Text(School.dueLabel(date, now: s.now).uppercased()).font(.nextBlock(.caption2, weight: .bold)).tracking(1)
             }
             Spacer()
             if row { Text(minutes > 0 ? "\(minutes) min" : "Open work").font(.nextBlock(.subheadline)) }

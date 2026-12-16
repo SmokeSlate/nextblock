@@ -251,7 +251,7 @@ struct Detail: View {
   }
   @ViewBuilder var sharedContent: some View {
     switch item {
-    case .work(let work): WorkEditor(item: work, day: s.date)
+    case .work(let work, let day): WorkEditor(item: work, day: day ?? s.date)
     case .calendar:
       DatePicker(
         "Choose a day",

@@ -22,6 +22,9 @@ enum School {
     formatters.setObject(f, forKey: pattern as NSString)
     return f.string(from: date)
   }
+  static func dueLabel(_ day: Date, now: Date) -> String {
+    key(day) == key(now) ? "Due today" : "Due " + format(day, "MMM d")
+  }
   static func key(_ date: Date) -> String { format(date, "yyyy-MM-dd") }
   static func add(_ date: Date, _ n: Int) -> Date {
     calendar.date(byAdding: .day, value: n, to: date)!

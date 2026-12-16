@@ -361,7 +361,7 @@ struct OtherTiles: View {
       }
       HStack(spacing: 10) {
         mini(
-          "Due today", "checkmark", due.isEmpty ? "All clear" : "\(due.count) left",
+          School.dueLabel(s.date, now: s.now), "checkmark", due.isEmpty ? "All clear" : "\(due.count) left",
           due.first?.title ?? "Nothing left for this date", 17
         ) {
           s.assignmentFilter = "Today"

@@ -11,7 +11,8 @@
     var openCourse: ((Course) -> Void)? = nil
     @Environment(\.reduceAppMotion) private var reduceMotion
     @State private var arrived = false
-    @State private var edit = false
+    private struct Editor: Identifiable { let id = UUID() }
+    @State private var edit: Editor?
     var block: String? { School.validBlock(period?.block ?? course?.block) }
     var title: String {
       if let period { return data.name(period) }
@@ -54,9 +55,9 @@
               if let course, let openCourse {
                 action("Open class", "book.closed", 14) { openCourse(course) }
               }
-              action("Add task", "plus", 15) { s.sheet = .work(nil) }
+              action("Add task", "plus", 15) { s.sheet = .work(nil, day: day) }
               if block != nil {
-                action(course?.source == "manual" ? "Edit class" : "Edit block", "pencil", 16) { edit = true }
+                action(course?.source == "manual" ? "Edit class" : "Edit block", "pencil", 16) { edit = Editor() }
               }
             }
           } else if let course {
@@ -71,10 +72,15 @@
       }
       .navigationTitle(period == nil ? "Class" : "")
       .presentationBackground(.ultraThinMaterial)
-      .sheet(isPresented: $edit) {
+      .sheet(item: $edit) { editor in
+        let finish: (UUID?) -> Void = { owner in
+          guard edit?.id == editor.id, owner == nil || owner == s.sheetID else { return }
+          edit = nil
+          if let owner { s.closeSheet(owner) }
+        }
         if let course, course.source == "manual" {
-          ManualClassSettings(course: course)
-        } else if let block { BlockSettings(data: data, block: block) }
+          ManualClassSettings(course: course, finish: finish)
+        } else if let block { BlockSettings(data: data, block: block, finish: finish) }
       }
     }
     func action(_ title: String, _ icon: String, _ i: Int, _ perform: @escaping () -> Void)
@@ -103,7 +109,7 @@
       if block != nil || c.source == "manual" {
         let action = c.source == "manual" ? "Edit class" : (c.id.hasPrefix("local-") ? "Link a class" : "Edit block")
         Button(action, systemImage: "pencil") {
-          edit = true
+          edit = Editor()
         }
       }
       Text("Work").font(.nextBlock(.headline))
@@ -135,8 +141,8 @@
 
   struct ManualClassSettings: View {
     @Environment(Store.self) private var s
-    @Environment(\.dismiss) private var dismiss
     let course: Course
+    let finish: (UUID?) -> Void
     @State private var name = ""
     @State private var room = ""
     @State private var block = ""
@@ -159,7 +165,7 @@
           block = course.block ?? ""
         }
         .toolbar {
-          ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+          ToolbarItem(placement: .cancellationAction) { Button("Cancel") { finish(nil) } }
           ToolbarItem(placement: .confirmationAction) {
             Button("Save") { save() }.disabled(
               s.busy || s.saving || name.nonempty == nil || name.count > 100 || room.count > 100)
@@ -173,17 +179,15 @@
         s.message = "Refresh your classes and try again."
         return
       }
-      let updated = classes.map { c in
-        c.id == course.id
-          ? ["id": c.id, "name": name, "room": room, "block": block]
-          : ["id": c.id, "name": c.name, "room": c.room, "block": c.block]
-      }
+      var changes = ["id": course.id]
+      if name != course.name { changes["name"] = name }
+      if room != (course.room ?? "") { changes["room"] = room }
+      if block != (course.block ?? "") { changes["block"] = block }
+      guard changes.count > 1 else { finish(nil); return }
       let owner = s.sheetID
       Task {
-        if await s.saveChanges("settings", "PATCH", ["manualClasses": updated], close: false) {
-          guard owner == s.sheetID else { return }
-          dismiss()
-          s.closeSheet(owner)
+        if await s.saveChanges("settings", "PATCH", ["manualClassEdits": [changes]], close: false) {
+          finish(owner)
         }
       }
     }
@@ -191,8 +195,8 @@
 
   struct BlockSettings: View {
     @Environment(Store.self) private var s
-    @Environment(\.dismiss) private var dismiss
     let data: SchoolData, block: String
+    let finish: (UUID?) -> Void
     @State private var name = ""
     @State private var room = ""
     @State private var courseID = ""
@@ -217,7 +221,7 @@
         }
         .navigationTitle("Edit block").navigationBarTitleDisplayMode(.inline)
         .toolbar {
-          ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+          ToolbarItem(placement: .cancellationAction) { Button("Cancel") { finish(nil) } }
           ToolbarItem(placement: .confirmationAction) {
             Button("Save") { save() }.disabled(
               s.busy || s.saving || room.count > 100 || name.count > 100)
@@ -238,13 +242,11 @@
     func save() {
       guard let initialPrefs else { return }
       let fields = initialPrefs.blockChanges(block, name: name, room: room, from: original, to: courseID)
-      guard !fields.isEmpty else { dismiss(); return }
+      guard !fields.isEmpty else { finish(nil); return }
       let owner = s.sheetID
       Task {
         if await s.saveChanges("settings", "PATCH", fields, close: false) {
-          guard owner == s.sheetID else { return }
-          dismiss()
-          s.closeSheet(owner)
+          finish(owner)
         }
       }
     }

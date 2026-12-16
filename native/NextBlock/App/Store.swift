@@ -20,14 +20,14 @@ enum SectionID: String, CaseIterable, Identifiable {
   }
 }
 enum Sheet: Identifiable {
-  case work(Work?)
+  case work(Work?, day: Date? = nil)
   case period(Period, Date)
   case meal(Date)
   case course(Course)
   case calendar, connections, themes, account, profile, search, settings, appearance, widgets, setup
   var id: String {
     switch self {
-    case .work(let w): "work" + (w?.key ?? "")
+    case .work(let w, let day): "work" + (w?.key ?? "") + (day.map(School.key) ?? "")
     case .period(let p, _): p.id
     case .meal: "meal"
     case .course(let c): c.id

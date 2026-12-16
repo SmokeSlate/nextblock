@@ -81,6 +81,9 @@ struct AppChecks {
     precondition(calendar.nextClass(at: friday.addingTimeInterval(-3660))?.period.id == afternoon.id)
     calendar.prefs.blockNames = ["B": "Science"]
     precondition(calendar.course("B")?.name == "Other" && calendar.name(morning) == "Science")
+    precondition(School.dueLabel(friday, now: friday) == "Due today")
+    precondition(School.dueLabel(monday, now: friday) == "Due Dec 14")
+    precondition(Sheet.work(nil, day: monday).id != Sheet.work(nil, day: friday).id)
     let preview = WickScheduleResolver.resolve(snapshot: calendar.snapshot("Evergreen"), at: friday)
     precondition(preview.mode == .nextDay && preview.activeSlot?.startDate == monday)
     let cache = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
