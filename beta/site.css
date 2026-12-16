@@ -4366,3 +4366,12 @@ a {
 #app dialog.nativeApproval p {line-height:1.55;margin:16px 0}
 #app .nativeApproval .btn {width:100%}
 #app .nativeApproval .btn.flat {margin-top:8px}
+
+#app .tile.examTile {
+  background: var(--mint);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+#app .tile.examTile.conflict {
+  background: color-mix(in srgb, var(--dim) 10%, var(--card));
+}

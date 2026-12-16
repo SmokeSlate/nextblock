@@ -727,7 +727,7 @@ async function connect(token, mode) {
 }
 function nextDay(d) {
   return [...data.days.values(), ...(data.lookAhead || [])].find(
-    (day) => day.date > d && day.open && day.slots.length,
+    (day) => day.date > d && day.open && (day.slots.length || day.exception?.midterms),
   )?.date;
 }
 // Search past long breaks without making the initial page or its lunch data wait.
@@ -979,6 +979,14 @@ function timetable(days, rows = false) {
     rows ? 'weekRows' : 'timetable',
     days
       .map((d) => {
+        const exams = data.days.get(d)?.exception?.midterms;
+        if (exams) {
+          const cards = exams.map(({ label, time }) =>
+            button(small(esc(time)) + '<b>' + esc(label) + '</b>', 'day:' + d,
+              'tile examTile' + (label === 'Conflicts' ? ' conflict' : '')),
+          ).join('');
+          return D('weekDay', dayButton(d, 'day') + cards);
+        }
         const slots = periods(d);
         const tiles = slots
           .map((b) =>
@@ -1003,7 +1011,7 @@ function timetable(days, rows = false) {
     '--days:' +
       days.length +
       ';--periods:' +
-      Math.max(0, ...days.map((d) => data.days.get(d)?.slots.length || 0)),
+      Math.max(0, ...days.map((d) => data.days.get(d)?.exception?.midterms?.length || data.days.get(d)?.slots.length || 0)),
   );
 }
 const orbit =
@@ -1252,6 +1260,13 @@ function nextDayPreview(day) {
         : 'Checking the calendar…';
     return D('nextPreview pendingDay', small('Next school day') + message);
   }
+  const exams = (data.days.get(day) || data.lookAhead?.find((entry) => entry.date === day))?.exception?.midterms;
+  if (exams) {
+    return D('nextPreview', button(
+      small('Midterms · ' + pretty(day)) + '<b>' + esc(exams[0].label) + ' · ' + esc(exams[0].time) + '</b>',
+      'day:' + day, 'previewDate',
+    ));
+  }
   const slots = periods(day);
   const hours = time(slots[0].start) + ' – ' + time(slots.at(-1).end);
   return D(
@@ -1443,18 +1458,30 @@ function schedule() {
   if (week) {
     const grid = timetable(days, prefs.weekLayout === 'Rows');
     const side = (prefs.meal ? mealBox(date) : '') + (prefs.due ? upcoming() : '');
-    return header + stack(grid + (side ? D('twocol', side) : ''));
+    const notice = days.some((d) => data.days.get(d)?.exception?.midterms)
+      ? panel('Midterms · The rotation pauses for exam week.', 'soft tip')
+      : '';
+    return header + stack(notice + grid + (side ? D('twocol', side) : ''));
   }
   const slots = periods(date),
     live = slots.find((b) => b.live),
     after = nextDay(date);
   const blocks = prefs.earlier || slots.every((b) => b.past) ? slots : slots.filter((b) => !b.past);
   const note = info?.reason && slots.length ? panel(esc(info.reason), 'soft tip') : '';
-  if (prefs.layout === 'Tile Kit' || prefs.layout === 'Home Base')
+  const exams = info?.exception?.midterms;
+  if (!exams && (prefs.layout === 'Tile Kit' || prefs.layout === 'Home Base'))
     return header + dashboard(slots, blocks, note, after);
   const side = daySide(date);
   let content = '';
-  if (!slots.length) {
+  if (exams) {
+    const rows = exams.map(({ label, time }) =>
+      D('item', small(esc(time)) + '<b>' + esc(label) + '</b>'),
+    ).join('');
+    content = stack(
+      feature('Midterms · Morning', esc(exams[0].label), esc(exams[0].time)) +
+      panel('<h3>Schedule</h3>' + rows),
+    );
+  } else if (!slots.length) {
     content = feature('School calendar', esc(info?.reason || 'No classes'), dayName(date));
   } else if (prefs.layout === 'Planner') {
     content = timetable(Array.from({ length: 3 }, (_, i) => addDays(date, i)));

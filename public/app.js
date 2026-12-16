@@ -345,9 +345,9 @@ function lunchOrderPicker(day){
  const button=(value,label)=>`<button class="lunch-order-option ${chosen===value||!chosen&&!value?'active':''}" data-action="set-lunch-order" data-order="${value}" aria-pressed="${chosen===value}" ${disabled()}>${h(label)}</button>`;
  return `<section class="lunch-order-panel" id="lunch-order-panel" aria-labelledby="lunch-order-title"><div class="lunch-order-copy"><div><h2 id="lunch-order-title">Lunch order for ${h(fmt(selected,{weekday:'long'}))}</h2><p>${chosen?'Your personal choice controls this date.':effective?"The school's special-day order is selected.":'Use your regular grade or profile choice.'} This also updates your calendar.</p></div></div><div class="lunch-order-options" role="group" aria-label="Personal lunch order for ${h(dateLong(selected))}">${button('','Regular order')}${button('meet_then_eat','Meet then eat')}${button('eat_then_meet','Eat then meet')}</div></section>`;
 }
-function scheduleNotices(day){
+function scheduleNotices(day,examWeek=false){
  const live=selected===today();
- return activeNotices().filter(n=>n.severity==='urgent').map(n=>`<div class="banner ${n.severity==='urgent'?'urgent':'info'}">${icon('bell')}<p><strong>${h(n.title)}</strong>${h(n.body)}</p></div>`).join('')+(live&&data.exceptions[addDays(today(),1)]?`<div class="banner">${icon('info')}<p><strong>Tomorrow: ${h(data.exceptions[addDays(today(),1)].label)}</strong>Check the published schedule before your next school day.</p></div>`:'')+(day.exception&&day.open?`<div class="banner">${icon('clock')}<p><strong>${h(day.exception.label)}</strong>This date uses adjusted periods. ${day.exception.countsForRotation===false?'The rotation does not advance.':'The rotation advances normally.'}</p></div>`:'');
+ return activeNotices().filter(n=>n.severity==='urgent').map(n=>`<div class="banner ${n.severity==='urgent'?'urgent':'info'}">${icon('bell')}<p><strong>${h(n.title)}</strong>${h(n.body)}</p></div>`).join('')+(live&&data.exceptions[addDays(today(),1)]?`<div class="banner">${icon('info')}<p><strong>Tomorrow: ${h(data.exceptions[addDays(today(),1)].label)}</strong>Check the published schedule before your next school day.</p></div>`:'')+(examWeek?`<div class="banner">${icon('clock')}<p>Midterms · The rotation pauses for exam week.</p></div>`:day.exception&&day.open&&!day.exception.midterms?`<div class="banner">${icon('clock')}<p><strong>${h(day.exception.label)}</strong>This date uses adjusted periods. ${day.exception.countsForRotation===false?'The rotation does not advance.':'The rotation advances normally.'}</p></div>`:'');
 }
 function campusNotes(){
  return activeNotices().filter(n=>n.severity!=='urgent').map(n=>`<section class="campus-note"><h3>${icon('bell')} ${h(n.title)}</h3><p>${h(n.body)}</p></section>`).join('');
@@ -409,7 +409,7 @@ function weekAhead(first){
   const day=displayDay(date);
   if(!day.open&&!day.exception&&[0,6].includes(weekday(date)))continue;
   const last=day.slots.at(-1);
-  const label=day.open?`Day ${day.rotationIndex+1}${last?' · Ends '+timeLabel(last.end):''}`:'No classes';
+  const label=day.exception?.midterms?'':day.open?`Day ${day.rotationIndex+1}${last?' · Ends '+timeLabel(last.end):''}`:'No classes';
   rows.push(`<button data-date="${date}" data-open-day><time datetime="${date}">${h(fmt(date,{weekday:'short'})+' '+Number(date.slice(-2)))}</time><span>${label}${day.reason&&day.exception?`<small>${h(day.reason)}</small>`:''}</span>${icon('chevron')}</button>`);
  }
  return `<section class="week-ahead"><h2>Week ahead</h2>${rows.join('')}</section>`;
@@ -436,7 +436,7 @@ function nextDayPreview(){
  const classes=day.slots.filter(s=>s.block).map(s=>`<li><span class="block" data-block="${h(s.block)}">${h(s.block)}</span><span>${h(slotName(s))}</span><time datetime="${s.start}">${timeLabel(s.start).replace(/ (AM|PM)$/,'')}</time></li>`).join('');
  return `<section class="next-day">
   <div class="section-head"><h2>${h(label)}</h2><button class="icon-btn" data-date="${date}" data-open-day aria-label="Open schedule for ${h(dateLong(date))}">${icon('arrow')}</button></div>
-  <p>Day ${day.rotationIndex+1}${hours}</p>
+  ${day.exception?.midterms?'':`<p>Day ${day.rotationIndex+1}${hours}</p>`}
   ${day.reason?`<p class="next-exception">${h(day.reason)}</p>`:''}
   ${classes?`<ul>${classes}</ul>`:first?`<p>${h(slotName(first))}</p>`:''}
  </section>`;
@@ -464,7 +464,8 @@ function renderWeekCalendar(){
  const times=regularStarts.map(time=>`<time>${h(clock(time))}</time>`).join('');
  const columns=days.map((day,index)=>{
   const date=dates[index],current=date===today()?currentSlot(day.slots,schoolMinutes(now())):null;
-  const events=day.slots.map((slot,row)=>{
+  const exams=day.exception?.midterms;
+  const events=exams?exams.map(({label,time})=>`<button class="planner-slot exam-slot${label==='Conflicts'?' conflict':''}" data-date="${date}" data-open-day><small>${h(time)}</small><strong>${h(label)}</strong></button>`).join(''):day.slots.map((slot,row)=>{
    const room=slot.block?roomFor(slot.block):'';
    const label=[slot.start!==regularStarts[row]?clock(slot.start):'',slot.block,(room||'').replace(/^[a-z]+ (\d+[a-z]?)$/i,'$1')].filter(Boolean).join(' · ');
    const detail=[slotName(slot),timeLabel(slot.start),timeLabel(slot.end),room].filter(Boolean).join(' · ');
@@ -473,14 +474,15 @@ function renderWeekCalendar(){
   }).join('');
   const label=day.reason||day.exception?.label;
   return `<section class="week-column ${date===selected?'selected':''}" ${index>4&&!weekend?'hidden':''}>
-   <h2><button data-date="${date}" data-open-day aria-label="Open ${h(dateLong(date))}${label?', '+h(label):''}" title="${h(label||dateLong(date))}">${h(fmt(date,{weekday:'short'}))} <b>${Number(date.slice(-2))}</b></button>${day.open?`<span class="planner-day-detail">Day ${day.rotationIndex+1}${day.slots.length?' · Ends '+timeLabel(day.slots.at(-1).end):''}</span>`:''}</h2>
+   <h2><button data-date="${date}" data-open-day aria-label="Open ${h(dateLong(date))}${label?', '+h(label):''}" title="${h(label||dateLong(date))}">${h(fmt(date,{weekday:'short'}))} <b>${Number(date.slice(-2))}</b></button>${day.open?`<span class="planner-day-detail">${exams?'Midterms':'Day '+(day.rotationIndex+1)}${day.slots.length?' · Ends '+timeLabel(day.slots.at(-1).end):''}</span>`:''}</h2>
    ${day.open?events:'<p>'+h(label||'No school')+'</p>'}</section>`;
  }).join('');
  const header=compact?'':phoneLayout.matches?`<div class="page-heading day-heading"><h1><button class="phone-date" data-action="date-picker" aria-label="Choose a date">${h(fmt(selected,{month:'long'}))} ${icon('down')}</button></h1>${scheduleViewSwitch()}</div><div class="phone-week-nav">${weekNavigation()}<button class="btn small" data-action="jump-today">Today</button>${scheduleDayActions('small')}</div>`:`<div class="page-heading planner-heading"><h1>${h(fmt(selected,{month:'long',year:'numeric'}))}</h1>${weekNavigation()}<div class="heading-actions">${scheduleDateActions()}${scheduleViewSwitch()}${scheduleDayActions()}</div></div>`;
  const toggle=dates.indexOf(selected)<5&&!days.slice(5).some(day=>day.open)?`<button class="weekends" data-action="weekends" aria-pressed="${weekend}">${weekend?'Hide':'Show'} weekends</button>`:'';
- frame(header+scheduleNotices(selectedDay())+`<div class="planner-layout"><div class="week-board"><div class="week-overview ${weekend?'all-days':''}" tabindex="0" aria-label="Weekly schedule"><div class="week-times" aria-hidden="true"><span></span>${times}</div>${columns}</div>${toggle}</div><aside>${workPreview(true)}${campusNotes()}</aside></div>`,compact?scheduleHeader():'');
+ const examWeek=days.some(day=>day.exception?.midterms);
+ frame(header+scheduleNotices(selectedDay(),examWeek)+`<div class="planner-layout"><div class="week-board"><div class="week-overview ${weekend?'all-days':''}" tabindex="0" aria-label="Weekly schedule"><div class="week-times" aria-hidden="true"><span></span>${times}</div>${columns}</div>${toggle}</div><aside>${workPreview(true)}${campusNotes()}</aside></div>`,compact?scheduleHeader():'');
  const grid=root.querySelector('.week-overview'),column=grid.querySelector('.selected');
- grid.style.setProperty('--rows',Math.max(2,regularStarts.length+1));
+ grid.style.setProperty('--rows',Math.max(examWeek?3:2,regularStarts.length+1));
  const timeWidth=grid.querySelector('.week-times').offsetWidth;
  grid.scrollLeft=column.offsetLeft-timeWidth-(grid.clientWidth-timeWidth-column.offsetWidth)/2;
 }
@@ -498,13 +500,15 @@ function renderToday(){
  if(previewClosed)title=nextDate?dateLong(nextDate):'Schedule';
  else if(phoneLayout.matches&&live)title='Today';
  else if(!phoneLayout.matches&&!live&&!compact)title='Schedule';
- const hero=day.open?`<section class="hero daybook"><div class="hero-top"><span class="eyebrow">${!focus?'Day '+(day.rotationIndex+1):!live?'First period':current.next?'Up next':'In class'}${focus?.block?' · Block '+h(focus.block):''}</span>${focus&&live?'<span id="hero-countdown"></span>':''}</div>
+ const exams=day.exception?.midterms;
+ const hero=exams?`<section class="hero daybook"><div class="hero-top"><span class="eyebrow">Midterms · Morning</span></div>
+ <h2>${h(exams[0].label)}</h2><p>${h(exams[0].time)}</p></section>`:day.open?`<section class="hero daybook"><div class="hero-top"><span class="eyebrow">${!focus?'Day '+(day.rotationIndex+1):!live?'First period':current.next?'Up next':'In class'}${focus?.block?' · Block '+h(focus.block):''}</span>${focus&&live?'<span id="hero-countdown"></span>':''}</div>
  <h2>${focus?h(slotName(focus)):day.slots.length?'School’s out':'Schedule pending'}</h2>
  <p>${focus?`${timeLabel(focus.start)}${focus.block&&roomFor(focus.block)?' · '+h(roomFor(focus.block)):''}`:day.slots.length?'No more classes today.':'Check your school’s updates.'}</p>
  </section>`:previewClosed?closedDay(day,nextDate):empty(day.reason||'A day to recharge.',day.exception?'This date is marked as a non-instructional day. The rotation pauses.':'No regular classes are scheduled for this date.','sun',`<button class="btn" data-action="next-school">Find next school day ${icon('arrow')}</button>`);
  const elapsed=live&&focus?day.slots.filter(slot=>minutes(slot.end)<=schoolMinutes(now())).length:0;
  const earlier=elapsed?`<button class="earlier" data-action="earlier" aria-expanded="${earlierDate===selected}">${earlierDate===selected?'Hide earlier periods':'Earlier · '+elapsed} ${icon('down')}</button>`:'';
- const timeline=lineup.slots.slice(earlierDate===selected?0:elapsed).map(s=>{const past=!previewClosed&&live&&minutes(s.end)<=schoolMinutes(now()),isNow=live&&s===current.current,lunch=s.type==='lunch'||s.containsLunch;
+ const timeline=lineup.exception?.midterms?.map(({label,time})=>`<article class="exam-row"><span>${h(time)}</span><strong>${h(label)}</strong></article>`).join('')||lineup.slots.slice(earlierDate===selected?0:elapsed).map(s=>{const past=!previewClosed&&live&&minutes(s.end)<=schoolMinutes(now()),isNow=live&&s===current.current,lunch=s.type==='lunch'||s.containsLunch;
   const lunchControl=lunch&&!previewClosed;
   const detail=s.block?roomFor(s.block)||'Add a room in Settings':lunchControl?(lunchOrderOpen?'Choose your lunch order below':'Choose lunch order'):s.type==='advisory'?'Check in and get ready':'';
   const content=`<div class="period-time" title="${timeLabel(s.start)} to ${timeLabel(s.end)}"><span>${timeLabel(s.start).replace(/ (AM|PM)$/,'')}</span>${s.transition?`<span class="period-transition" title="Scheduled changeover"><span class="visually-hidden">Changeover at </span>${timeLabel(s.transition)}</span>`:''}<span>${timeLabel(s.end)}</span></div><div class="block" ${s.block?`data-block="${s.block}"`:''}>${s.block||icon(lunch?'food':s.type==='assembly'?'users':s.type==='advisory'?'sun':'clock')}</div><div class="period-info"><h3>${h(slotName(s))}</h3><p>${h(detail)}</p></div><div class="period-end">${lunchControl?`${isNow?'<span class="chip">NOW</span>':''}${icon('chevron',`lunch-chevron ${lunchOrderOpen?'open':''}`)}`:isNow?'<span class="chip">NOW</span>':past?icon('check'):s.block?`<button class="icon-btn" data-action="block-details" data-block="${s.block}" aria-label="Details for ${h(slotName(s))}">${icon('chevron')}</button>`:''}</div>`;
@@ -519,7 +523,7 @@ function renderToday(){
  const jump=nextDate?`<button class="open-next" data-date="${nextDate}" data-open-day>Open this day ${icon('arrow')}</button>`:'';
  const emptyLineup=previewClosed?'':'<p class="small-note">No periods scheduled.</p>';
  const primary=`<div class="primary-col">${hero}<section class="daily-section">
-  <div class="section-head"><h2>${h(title)}</h2>${lineupActions}${phoneLayout.matches&&day.open?`<span class="rotation-day">Day ${day.rotationIndex+1}</span>`:''}</div>
+  <div class="section-head"><h2>${h(title)}</h2>${lineupActions}${phoneLayout.matches&&day.open&&!exams?`<span class="rotation-day">Day ${day.rotationIndex+1}</span>`:''}</div>
   ${daySummary(lineup,live&&!previewClosed)}
   <div class="timeline">${timeline||emptyLineup}</div>${earlier}${jump}
  </section></div>`;

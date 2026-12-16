@@ -21,7 +21,7 @@ export function seedReferenceCalendar(db){
 /** One-time import of the printed 2026–27 Upper School planner supplied by the operator. */
 export function seedPlannerCalendar(db){
  const marker='planner-calendar-2026-27-v4';
- const midtermMarker='planner-calendar-2026-27-v5';
+ const midtermMarker='planner-calendar-2026-27-v6';
  const imported=key=>db.prepare('SELECT key FROM settings WHERE key=?').get(key);
  if(imported(marker)&&imported(midtermMarker))return false;
  const current=getConfig(db);if(!current.startDate.startsWith('2026-'))return false;
@@ -31,7 +31,9 @@ export function seedPlannerCalendar(db){
     for(const {date} of midterms){
      const original=validateException({date,label:'Upper School exams · no regular classes',kind:'special',countsForRotation:false,slots:[]});
      const updated=validateException(plannerExceptions.find(item=>item.date===date));
-     db.prepare('UPDATE exceptions SET value=?,updated_at=? WHERE date=? AND value=?').run(JSON.stringify(updated),now,date,JSON.stringify(original));
+     // The first midterm import had the corrected label but no session cards.
+     const labelOnly={...original,label:updated.label};
+     db.prepare('UPDATE exceptions SET value=?,updated_at=? WHERE date=? AND value IN (?,?)').run(JSON.stringify(updated),now,date,JSON.stringify(original),JSON.stringify(labelOnly));
     }
     const exams=plannerAnnouncements.find(item=>item.id==='planner-2027-01-exams');
     const originalBody='Jan 12: History at 9:00 am, Computer Science at 1:00 pm. Jan 13: Modern Language & Classics at 9:00 am, conflicts at 1:00 pm. Jan 14: Math at 9:00 am, English at 1:00 pm. Jan 15: Science at 9:00 am, conflicts from 1:00–3:00 pm.';

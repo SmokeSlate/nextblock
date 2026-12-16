@@ -138,6 +138,11 @@ test('January midterms match the November update on each day and in the announce
  const exams=plannerAnnouncements.find(item=>item.id==='planner-2027-01-exams');
  expected.forEach((summary,i)=>{
   const day=daySchedule(`2027-01-${12+i}`,plannerConfig,indexed());
+  const sessions=day.exception.midterms;
+  assert.equal(sessions.length,2);
+  assert.equal(sessions[0].time,'9:00 AM');
+  assert.equal(sessions[1].time,i===3?'1:00–3:00 PM':'1:00 PM');
+  assert.deepEqual(sessions.map(session=>session.label),summary.split(', ').map(part=>part.split(/ at | from /)[0]));
   assert.equal(day.reason,`Midterms · ${summary}`);
   assert.equal(day.exception.countsForRotation,false);
   assert.deepEqual(day.slots,[]);
@@ -145,10 +150,10 @@ test('January midterms match the November update on each day and in the announce
  });
 });
 
-test('v5 updates original midterms once and keeps operator edits',()=>{
+test('v6 updates original midterms once and keeps operator edits',()=>{
  const db=openDatabase(':memory:');try{
   seedPlannerCalendar(db);
-  const reset=()=>db.prepare("DELETE FROM settings WHERE key='planner-calendar-2026-27-v5'").run();
+  const reset=()=>db.prepare("DELETE FROM settings WHERE key='planner-calendar-2026-27-v6'").run();
   reset();
   const oldBody='Jan 12: History at 9:00 am, Computer Science at 1:00 pm. Jan 13: Modern Language & Classics at 9:00 am, conflicts at 1:00 pm. Jan 14: Math at 9:00 am, English at 1:00 pm. Jan 15: Science at 9:00 am, conflicts from 1:00–3:00 pm.';
   const setBody=db.prepare("UPDATE announcements SET body=? WHERE id='planner-2027-01-exams'");
@@ -158,8 +163,11 @@ test('v5 updates original midterms once and keeps operator edits',()=>{
    const label=date==='2027-01-12'?'Upper School exams · no regular classes':'Custom';
    db.prepare('UPDATE exceptions SET value=? WHERE date=?').run(JSON.stringify(validateException({date,label,kind:'special',countsForRotation:false,slots:[]})),date);
   }
+  const {midterms,...labelOnly}=getExceptions(db)['2027-01-14'];
+  db.prepare('UPDATE exceptions SET value=? WHERE date=?').run(JSON.stringify(labelOnly),labelOnly.date);
   assert.equal(seedPlannerCalendar(db),true);
-  assert.equal(getExceptions(db)['2027-01-12'].label,indexed()['2027-01-12'].label);
+  assert.deepEqual(getExceptions(db)['2027-01-12'],indexed()['2027-01-12']);
+  assert.deepEqual(getExceptions(db)['2027-01-14'].midterms,midterms);
   assert.equal(getExceptions(db)['2027-01-13'].label,'Custom');
   assert.equal(readBody(),plannerAnnouncements.find(item=>item.id==='planner-2027-01-exams').body);
   assert.equal(seedPlannerCalendar(db),false);

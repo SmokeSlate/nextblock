@@ -26,7 +26,12 @@ export const midterms=[
  ['2027-01-13','English','Conflicts'],
  ['2027-01-14','Math','Computer Science'],
  ['2027-01-15','Science','Conflicts']
-].map(([date,am,pm])=>({date,summary:`${am} at 9:00 am, ${pm} ${date==='2027-01-15'?'from 1:00–3:00 pm':'at 1:00 pm'}`}));
+].map(([date,am,pm])=>{
+ const friday=date==='2027-01-15';
+ const midterms=[{label:am,time:'9:00 AM'},{label:pm,time:friday?'1:00–3:00 PM':'1:00 PM'}];
+ const summary=midterms.map(({label,time})=>label+(time.includes('–')?' from ':' at ')+time.toLowerCase()).join(', ');
+ return {date,summary,midterms};
+});
 
 export const plannerExceptions=[
  {date:'2026-09-08',label:'Opening Ceremony',kind:'special',countsForRotation:false,slots:[s('All-School Assembly at North Campus','08:15','09:45','assembly'),advisory('09:45','10:00'),s('Class meetings','10:00','10:20'),c('A','10:30','10:50'),c('B','11:00','11:20'),c('C','11:30','11:50'),c('D','12:00','12:20'),s('Lunch','12:30','13:20','lunch'),c('E','13:30','13:50'),c('F','14:00','14:20'),c('G','14:30','14:50')]},
@@ -47,7 +52,7 @@ export const plannerExceptions=[
  {date:'2026-12-18',label:'All-School Holiday Assembly · early dismissal',kind:'special',countsForRotation:true,variants:{variant1:[advisory(),s('All-School Holiday Assembly at North Campus','08:15','10:00','assembly'),c('F','10:00','10:25'),c('G','10:35','11:00'),c('A','11:10','11:35'),s('Lunch','11:35','12:00','lunch'),c('B','12:00','12:25'),c('C','12:35','13:00')],variant2:[advisory(),s('All-School Holiday Assembly at North Campus','08:15','10:00','assembly'),c('F','10:00','10:25'),c('G','10:35','11:00'),s('Lunch','11:00','11:25','lunch'),c('A','11:25','11:50'),c('B','12:00','12:25'),c('C','12:35','13:00')]}} ,
  ...['2026-12-21','2026-12-22','2026-12-23','2026-12-24','2026-12-25','2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01'].map(date=>closed(date,'Winter Break · no school')),
  examReview('2027-01-07','Exam Review Day A–G',['A','B','C','D','E','F','G']),examReview('2027-01-08','Exam Review Day G–A',['G','F','E','D','C','B','A']),closed('2027-01-11','Upper School Reading Day · no school'),
- ...midterms.map(({date,summary})=>noRegular(date,`Midterms · ${summary}`)),closed('2027-01-18','Martin Luther King Jr. Day · no school'),
+ ...midterms.map(({date,summary,midterms})=>({...noRegular(date,`Midterms · ${summary}`),midterms})),closed('2027-01-18','Martin Luther King Jr. Day · no school'),
  {date:'2027-01-19',label:'Exam Return Day A–G',kind:'special',countsForRotation:false,slots:[advisory(),c('A','08:10','08:25'),c('B','08:35','08:50'),c('C','09:00','09:15'),c('D','09:25','09:40'),c('E','09:50','10:05'),c('F','10:15','10:30'),c('G','10:40','10:55'),s('Lunch','11:00','11:50','lunch'),s('One-on-one advisee meetings','12:00','14:00','advisory')]},
  {date:'2027-01-20',label:'Day 1 · planner rotation reset',kind:'special',rotationIndex:0},
  {date:'2027-01-21',label:'Martin Luther King Jr. Assembly · adjusted schedule',kind:'special',variants:{variant1:[advisory(),s('Assembly','08:15','09:30','assembly'),c('F','09:40','10:25'),c('G','10:35','11:20'),c('A','11:30','12:15'),s('Lunch','12:15','12:45','lunch'),c('B','12:55','13:40'),c('C','13:50','14:35')],variant2:[advisory(),s('Assembly','08:15','09:30','assembly'),c('F','09:40','10:25'),c('G','10:35','11:20'),s('Lunch','11:20','11:50','lunch'),c('A','12:00','12:45'),c('B','12:55','13:40'),c('C','13:50','14:35')]}},
