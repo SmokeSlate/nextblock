@@ -127,3 +127,45 @@ test('planner v4 replaces only the original November 12 entry',()=>{
   assert.deepEqual(getExceptions(db)[old.date],customFilm);
  }finally{db.close();}
 });
+
+test('January midterms match the November update on each day and in the announcement',()=>{
+ const expected=[
+  'History at 9:00 am, Modern Languages & Classics at 1:00 pm',
+  'English at 9:00 am, Conflicts at 1:00 pm',
+  'Math at 9:00 am, Computer Science at 1:00 pm',
+  'Science at 9:00 am, Conflicts from 1:00–3:00 pm'
+ ];
+ const exams=plannerAnnouncements.find(item=>item.id==='planner-2027-01-exams');
+ expected.forEach((summary,i)=>{
+  const day=daySchedule(`2027-01-${12+i}`,plannerConfig,indexed());
+  assert.equal(day.reason,`Midterms · ${summary}`);
+  assert.equal(day.exception.countsForRotation,false);
+  assert.deepEqual(day.slots,[]);
+  assert.ok(exams.body.includes(`Jan ${12+i}: ${summary}.`));
+ });
+});
+
+test('v5 updates original midterms once and keeps operator edits',()=>{
+ const db=openDatabase(':memory:');try{
+  seedPlannerCalendar(db);
+  const reset=()=>db.prepare("DELETE FROM settings WHERE key='planner-calendar-2026-27-v5'").run();
+  reset();
+  const oldBody='Jan 12: History at 9:00 am, Computer Science at 1:00 pm. Jan 13: Modern Language & Classics at 9:00 am, conflicts at 1:00 pm. Jan 14: Math at 9:00 am, English at 1:00 pm. Jan 15: Science at 9:00 am, conflicts from 1:00–3:00 pm.';
+  const setBody=db.prepare("UPDATE announcements SET body=? WHERE id='planner-2027-01-exams'");
+  const readBody=()=>db.prepare("SELECT body FROM announcements WHERE id='planner-2027-01-exams'").get().body;
+  setBody.run(oldBody);
+  for(const date of ['2027-01-12','2027-01-13']){
+   const label=date==='2027-01-12'?'Upper School exams · no regular classes':'Custom';
+   db.prepare('UPDATE exceptions SET value=? WHERE date=?').run(JSON.stringify(validateException({date,label,kind:'special',countsForRotation:false,slots:[]})),date);
+  }
+  assert.equal(seedPlannerCalendar(db),true);
+  assert.equal(getExceptions(db)['2027-01-12'].label,indexed()['2027-01-12'].label);
+  assert.equal(getExceptions(db)['2027-01-13'].label,'Custom');
+  assert.equal(readBody(),plannerAnnouncements.find(item=>item.id==='planner-2027-01-exams').body);
+  assert.equal(seedPlannerCalendar(db),false);
+  reset();
+  setBody.run('Custom');
+  seedPlannerCalendar(db);
+  assert.equal(readBody(),'Custom');
+ }finally{db.close();}
+});
