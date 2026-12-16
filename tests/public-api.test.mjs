@@ -7,6 +7,7 @@ import {seedDemo} from '../server/demo.mjs';
 import {createApp} from '../server/app.mjs';
 import {hash} from '../server/security.mjs';
 import {createClub} from '../server/clubs.mjs';
+import {replaceAcademicSnapshot} from '../server/academic-store.mjs';
 import {setCourseChatApproval} from '../server/course-chat.mjs';
 
 async function fixture(t){
@@ -30,6 +31,22 @@ test('personal API tokens are shown once, stored as hashes, and revocable',async
  response=await call('/api/bootstrap',{browser:true});const bootstrap=await response.json();assert.equal(bootstrap.apiTokens[0].prefix,created.record.prefix);assert.ok(!JSON.stringify(bootstrap).includes(created.token));
  response=await call('/api/v1/me',{bearer:created.token});assert.equal(response.status,200);assert.equal((await response.json()).data.id,'demo-user');
  assert.equal((await call('/api/developer/tokens/'+created.record.id,{method:'DELETE',browser:true})).status,200);assert.equal((await call('/api/v1/me',{bearer:created.token})).status,401);
+});
+
+test('Classroom posts and dismissals require distinct scopes from campus notices',async t=>{
+ const {call}=await fixture(t);
+ const token=async scope=>(await (await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Stream test',scopes:[scope]}})).json()).token;
+ const read=await token('stream:read'),write=await token('stream:write');
+ const endpoint='/api/v1/stream';
+ assert.equal((await call(endpoint,{bearer:await token('announcements:read')})).status,403);
+ const {data,canDismiss}=await(await call(endpoint,{bearer:read})).json();
+ assert.equal(canDismiss,false);
+ const body={ids:data.map(p=>p.id)};
+ assert.equal((await call(endpoint,{bearer:read,method:'PATCH',body})).status,403);
+ assert.equal((await call(endpoint,{bearer:write,method:'PATCH',body})).status,200);
+ const result=await(await call(endpoint,{bearer:read})).json();
+ assert.equal(result.data.length,2);
+ assert.ok(result.data.every(p=>p.dismissed));
 });
 
 test('API v1 reads core resources and applies owner-scoped writes',async t=>{
@@ -75,6 +92,68 @@ test('task notes and push preferences survive partial API updates',async t=>{
  assert.equal(changed.notes,'Check the fridge');assert.equal(changed.notify,true);
  const {data:cleared}=await(await patch({due_date:null})).json();
  assert.equal(cleared.notify,false);assert.equal(cleared.due_date,null);
+});
+
+test('personal tasks can set, move, and clear a school time independently',async t=>{
+ const {call}=await fixture(t);
+ const {token:bearer}=await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Task editor'}})).json();
+ const create=body=>call('/api/v1/tasks',{method:'POST',bearer,body:{title:'Project',...body}});
+ const due_date='2026-09-10';
+ assert.equal((await create({due_time:'08:00'})).status,400);
+ for(const due_time of ['24:00','9:30','17:60','10:12:00',12])assert.equal((await create({due_date,due_time})).status,400);
+ const {data:task}=await(await create({due_date,due_time:'00:00',notes:'Keep',notify:true})).json();
+ assert.equal(task.due_time,'00:00');
+ const path='/api/v1/tasks/'+task.id;
+ const patch=async body=>(await(await call(path,{method:'PATCH',bearer,body})).json()).data;
+ const importTime=day=>call(path,{method:'PATCH',bearer,body:{if_time_unset_on:day,due_time:'11:30'}});
+ assert.equal((await importTime(due_date)).status,409);
+ assert.equal((await patch({done:true})).due_time,'00:00');
+ assert.equal((await patch({due_date:'2026-09-12'})).due_time,'00:00');
+ assert.equal((await patch({due_time:null})).due_date,'2026-09-12');
+ assert.equal((await(await call(path,{bearer})).json()).data.due_time,null);
+ assert.equal((await importTime(due_date)).status,409);
+ assert.equal((await(await importTime('2026-09-12')).json()).data.due_time,'11:30');
+ const changed=await patch({due_time:'23:59'});
+ assert.equal(changed.notes,'Keep'); assert.equal(changed.notify,true); assert.equal(changed.done,true);
+ assert.equal((await patch({due_date:null})).due_time,null);
+ assert.equal((await(await call(path,{bearer})).json()).data.due_time,null);
+});
+
+test('estimates are private, survive edits and provider refreshes, and can be cleared',async t=>{
+ const {db,call}=await fixture(t);
+ const {token:bearer}=await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Estimates'}})).json();
+ const patch=(path,body)=>call('/api/v1/'+path,{method:'PATCH',bearer,body});
+ const taskPath='tasks/demo-task', path='assignments/demo-B/1/estimate';
+ const read=async path=>(await(await call('/api/v1/'+path,{bearer})).json()).data;
+ for(const estimate_minutes of [0,1441,-5,2.5,'25',true]) {
+  assert.equal((await patch(taskPath,{estimate_minutes})).status,400);
+  assert.equal((await patch(path,{estimate_minutes})).status,400);
+ }
+ assert.equal((await patch(path,{})).status,400);
+ assert.equal((await patch(taskPath,{estimate_minutes:25})).status,200);
+ await patch(taskPath,{title:'New title',done:true});
+ assert.equal((await read(taskPath)).estimate_minutes,25);
+ await patch(taskPath,{estimate_minutes:null});
+ assert.equal((await read(taskPath)).estimate_minutes,null);
+ assert.equal((await patch(path,{estimate_minutes:15})).status,200);
+ const snapshot={courses:[{id:'demo-B',name:'Science',url:'https://classroom.google.com/'}],
+  assignments:[{courseId:'demo-B',id:'1',title:'Updated',url:'https://classroom.google.com/'}]};
+ replaceAcademicSnapshot(db,'demo-user','classroom',snapshot);
+ const assignments=await read('assignments?status=all');
+ assert.equal(assignments[0].estimate_minutes,15);
+ assert.equal(assignments[0].title,'Updated');
+ assert.equal((await patch(path,{estimate_minutes:null})).status,200);
+ assert.equal((await read('assignments?status=all'))[0].estimate_minutes,null);
+ replaceAcademicSnapshot(db,'demo-user','classroom',{courses:[]});
+ replaceAcademicSnapshot(db,'demo-jamie','classroom',snapshot);
+ assert.equal((await patch(path,{estimate_minutes:10})).status,404);
+ replaceAcademicSnapshot(db,'demo-user','canvas',snapshot);
+ await patch(path,{estimate_minutes:1440});
+ replaceAcademicSnapshot(db,'demo-user','canvas',snapshot);
+ assert.equal((await read('assignments?status=all'))[0].estimate_minutes,1440);
+ assert.equal(db.prepare("SELECT count(*) n FROM assignment_estimates WHERE user_id='demo-jamie'").get().n,0);
+ replaceAcademicSnapshot(db,'demo-user','canvas',{courses:[]});
+ assert.equal(db.prepare('SELECT count(*) n FROM assignment_estimates').get().n,0);
 });
 
 test('API v1 supports club membership and approved class chat',async t=>{

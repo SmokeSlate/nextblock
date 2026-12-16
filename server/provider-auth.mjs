@@ -78,16 +78,16 @@ function createUser(db,identity,profile,now){
  return db.prepare('SELECT * FROM users WHERE id=?').get(id);
 }
 
-function active(user){if(user?.account_status==='suspended')throw new HttpError(403,'This WickCentral account is suspended. Contact an administrator');return user;}
+function active(user){if(user?.account_status==='suspended')throw new HttpError(403,'This Next Block account is suspended. Contact an administrator');return user;}
 
 function googleUser(db,profile,existing,now){
  const identity='google:'+profile.subject;
  const bound=db.prepare('SELECT * FROM users WHERE google_sub IN (?,?)').get(identity,profile.subject);
  const legacy=db.prepare('SELECT * FROM users WHERE google_sub=?').get('apps-script:'+profile.email);
- if(existing&&(bound&&bound.id!==existing.id||legacy&&legacy.id!==existing.id||hasSchoolEmailIdentity(existing)&&!bound&&existing.email!==profile.email))throw new HttpError(409,'This Google account cannot be linked to the current WickCentral account');
+ if(existing&&(bound&&bound.id!==existing.id||legacy&&legacy.id!==existing.id||hasSchoolEmailIdentity(existing)&&!bound&&existing.email!==profile.email))throw new HttpError(409,'This Google account cannot be linked to the current Next Block account');
  const user=active(existing||bound||legacy)||createUser(db,identity,profile,now);
  const emailOwner=db.prepare("SELECT id FROM users WHERE lower(email)=? AND google_sub NOT LIKE 'canvas:%' AND id<>? LIMIT 1").get(profile.email,user.id);
- if(emailOwner)throw new HttpError(409,'This school email belongs to another WickCentral account');
+ if(emailOwner)throw new HttpError(409,'This school email belongs to another Next Block account');
  if(user.email!==profile.email)db.prepare("UPDATE apps_script_connections SET revoked_at=?,health_state='revoked',health_changed_at=? WHERE user_id=? AND revoked_at IS NULL").run(now,now,user.id);
  db.prepare('UPDATE users SET google_sub=?,email=?,domain=?,tokens=NULL,last_login=? WHERE id=?').run(identity,profile.email,profile.domain,now,user.id);
  syncIdentityName(db,user.id,{name:profile.name,email:profile.email,photoUrl:profile.photoUrl});
@@ -97,17 +97,17 @@ function googleUser(db,profile,existing,now){
 function canvasUser(db,env,profile,secret,existing,now){
  const {canvasOrigin:origin}=env;
  const bound=db.prepare('SELECT u.* FROM canvas_identities i JOIN users u ON u.id=i.user_id WHERE i.origin=? AND i.subject=?').get(origin,profile.subject);
- if(existing&&bound&&existing.id!==bound.id)throw new HttpError(409,'This Canvas account already signs in to another WickCentral account');
+ if(existing&&bound&&existing.id!==bound.id)throw new HttpError(409,'This Canvas account already signs in to another Next Block account');
  let user=active(existing||bound);
  if(!user){
   const identity=profile.emails.map(email=>schoolEmail(email,env.domains)).find(Boolean);
   if(!identity)throw new HttpError(403,'Use a Canvas account with an approved school email');
-  if(db.prepare('SELECT 1 FROM users WHERE lower(email)=?').get(identity.email))throw new HttpError(409,'Sign in to your existing WickCentral account and connect Canvas in Settings');
+  if(db.prepare('SELECT 1 FROM users WHERE lower(email)=?').get(identity.email))throw new HttpError(409,'Sign in to your existing Next Block account and connect Canvas in Settings');
   user=createUser(db,'canvas:'+hash(origin+'\n'+profile.subject),{...identity,name:profile.name},now);
  }
  if(!bound){
   const previous=db.prepare('SELECT 1 FROM canvas_identities WHERE origin=? AND user_id=?').get(origin,user.id);
-  if(previous)throw new HttpError(409,'Choose the Canvas account already linked to this WickCentral account');
+  if(previous)throw new HttpError(409,'Choose the Canvas account already linked to this Next Block account');
   db.prepare('INSERT INTO canvas_identities VALUES(?,?,?)').run(origin,profile.subject,user.id);
  }
  const connection=db.prepare('SELECT revoked_at FROM canvas_connections WHERE user_id=? AND origin=?').get(user.id,origin);

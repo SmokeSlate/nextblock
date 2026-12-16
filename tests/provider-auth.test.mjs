@@ -20,7 +20,7 @@ const session=response=>cookie(response,'wickcentral_session');
 
 async function fixture(t,options={}){
  const db=openDatabase(':memory:');
- const env=environment({APP_ORIGIN:'http://127.0.0.1',TOKEN_ENCRYPTION_KEY:randomBytes(32).toString('base64'),DEMO_MODE:'false',BETA_MODE:'false',ALLOWED_GOOGLE_DOMAINS:'example.invalid',ADMIN_EMAILS:options.admin||'',VERIFIED_STUDENT_EMAILS:options.admin||'',CANVAS_ORIGIN:canvasOrigin,CANVAS_OAUTH_CLIENT_ID:'canvas-key',CANVAS_OAUTH_CLIENT_SECRET:'canvas-secret',GOOGLE_OAUTH_CLIENT_ID:'google-key',GOOGLE_OAUTH_CLIENT_SECRET:'google-secret',BACKGROUND_SYNC:'false'});
+ const env=environment({APP_ORIGIN:'http://127.0.0.1',TOKEN_ENCRYPTION_KEY:randomBytes(32).toString('base64'),DEMO_MODE:'false',BETA_MODE:'false',ALLOWED_GOOGLE_DOMAINS:'example.invalid',ADMIN_EMAILS:options.admin||'',VERIFIED_STUDENT_EMAILS:options.admin||'',CANVAS_ORIGIN:canvasOrigin,CANVAS_OAUTH_CLIENT_ID:'canvas-key',CANVAS_OAUTH_CLIENT_SECRET:'canvas-secret',GOOGLE_OAUTH_CLIENT_ID:'google-key',GOOGLE_OAUTH_CLIENT_SECRET:'google-secret',APPS_SCRIPT_WEB_APP_URL:'https://script.google.com/macros/s/deployment/exec',APPS_SCRIPT_SHARED_SECRET:'s'.repeat(48),BACKGROUND_SYNC:'false'});
  const oauth={google:new Map(),canvas:new Map()},requests=[];
  const providerFetch=async(url,{body,headers,redirect})=>{
   requests.push([url.href,body?.get('grant_type')||headers?.Authorization]);assert.equal(redirect,'error');
@@ -70,7 +70,7 @@ async function fixture(t,options={}){
   return {path,browserCookie,callback:()=>call(path,{cookies:[browserCookie,browser]})};
  }
  const bootstrap=async browser=>(await call('/api/bootstrap',{cookies:[browser]})).json();
- return {db,env,call,flow,bootstrap,requests};
+ return {db,env,call,flow,bootstrap,requests,oauth};
 }
 
 test('Google migrates an Apps Script identity, checks browser and nonce, and consumes state once',async t=>{
@@ -96,7 +96,7 @@ test('Google migrates an Apps Script identity, checks browser and nonce, and con
 test('Canvas refuses to merge by email, can be linked with a live session, and refreshes encrypted credentials',async t=>{
  const {db,env,call,flow,bootstrap,requests}=await fixture(t);
  const browser=session(await (await flow('google')).callback()),{user,csrf}=await bootstrap(browser);
- const direct=await (await flow('canvas')).callback();assert.equal(session(direct),undefined);assert.match(decodeURIComponent(direct.headers.get('Location')),/existing\+WickCentral/);
+ const direct=await (await flow('canvas')).callback();assert.equal(session(direct),undefined);assert.match(decodeURIComponent(direct.headers.get('Location')),/existing\+Next\+Block/);
  assert.equal((await call('/api/auth/canvas/link',{method:'POST',cookies:[browser]})).status,403);
  const lost=await flow('canvas',{browser,csrf});
  assert.match((await call(lost.path,{cookies:[lost.browserCookie]})).headers.get('Location'),/auth_error/);
@@ -146,4 +146,20 @@ test('native browser handoff and webview sign-in only redeem their own PKCE code
  assert.equal((await redeem('/oauth/native/session',{},'x'.repeat(43))).status,400);
  assert.equal((await bootstrap(session(await redeem('/oauth/native/session')))).user.id,user.id);
  assert.equal((await redeem('/oauth/native/session')).status,400);
+});
+
+test('Apps Script and a personal Canvas token still work with both OAuth providers configured',async t=>{
+ const {call,flow,bootstrap,oauth}=await fixture(t);
+ const script=await call('/auth/apps-script?newtab=1');
+ assert.equal(script.status,302);
+ assert.equal(new URL(script.headers.get('location')).origin,'https://script.google.com');
+ const browser=session(await (await flow('google')).callback()),{csrf}=await bootstrap(browser);
+ const accessToken='existing-personal-token';
+ oauth.canvas.set(accessToken,canvasProfile);
+ const response=await call('/api/canvas',{method:'POST',cookies:[browser],csrf,body:{accessToken}});
+ assert.equal(response.status,200,await response.text());
+ const {canvas}=await bootstrap(browser);
+ assert.equal(canvas.connected,true);
+ assert.equal(canvas.oauth,true);
+ assert.equal(canvas.signInLinked,false);
 });
