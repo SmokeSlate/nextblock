@@ -58,7 +58,7 @@ public sealed class NativeNotifications(WickCentralApi api)
                 if (!DateTimeOffset.TryParse(assignment.DueAt, out var due) || due <= now || due > now.AddDays(7)) continue;
                 var alert = due.AddDays(-1);
                 items.Add(new SchoolNotification($"assignment:{assignment.CourseId}:{assignment.Id}:{assignment.DueAt}", "Assignment",
-                    assignment.Title, $"{assignment.CourseName} Â· Due {due.ToLocalTime():ddd, MMM d 'at' h:mm tt}", due,
+                    assignment.Title, $"{assignment.CourseName} \u00B7 Due {due.ToLocalTime():ddd, MMM d 'at' h:mm tt}", due,
                     alert > now ? alert : null));
             }
         }
@@ -86,11 +86,21 @@ public sealed class NativeNotifications(WickCentralApi api)
 
     public async Task RefreshAfterVisibilityChange()
     {
+        var session = api.SessionEnded;
+        var version = api.VisibilityVersion;
         // Cancel first so a failed refresh cannot leave a hidden course queued.
-        await gate.WaitAsync();
-        try { await CancelPending(); }
+        await gate.WaitAsync(session);
+        try
+        {
+            if (version != api.VisibilityVersion) return;
+            await CancelPending();
+        }
         finally { gate.Release(); }
-        await Sync();
+        try { await Sync(); }
+        catch (OperationCanceledException) when (session.IsCancellationRequested || version != api.VisibilityVersion)
+        {
+            // Sign-out or a newer visibility change has taken over the alert queue.
+        }
     }
 
     public async Task Sync()

@@ -26,7 +26,7 @@ New-Item -ItemType Directory -Path $output -Force | Out-Null
 & $iscc "/DPublishDir=$((Resolve-Path native/WickCentral.App/bin/Release/net8.0-windows10.0.19041.0/win10-x64/publish).Path)" "/DAppVersion=$VERSION" "/O$output" native/release/windows.iss
 ```
 
-Sign the resulting `Next Block-Setup.exe` with the release Authenticode certificate and verify its signature. The installer closes a running copy, replaces the app in the user's local Programs directory, and can reopen it.
+Sign the resulting `NextBlock-Setup.exe` with the release Authenticode certificate and verify its signature. The installer closes a running copy, replaces the app in the user's local Programs directory, and can reopen it.
 
 On macOS, install the DMG builder once on the Apple silicon Mac:
 
