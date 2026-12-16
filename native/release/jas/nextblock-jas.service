@@ -1,0 +1,19 @@
+[Unit]
+Description=Renew the Next Block widget through JAS after an app-only refresh
+After=jas.service
+Requisite=jas.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/nextblock-jas.conf
+ExecStart=/usr/bin/python3 -IB /usr/local/lib/nextblock-jas/renew.py
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictAddressFamilies=AF_INET AF_UNIX
+TimeoutStartSec=75

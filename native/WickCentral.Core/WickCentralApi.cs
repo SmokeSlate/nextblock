@@ -8,7 +8,7 @@ namespace WickCentral.Core;
 
 public sealed class WickCentralApi(HttpClient http)
 {
-    public static readonly Uri ProductionOrigin = new("https://wc.smke.gg/");
+    public static readonly Uri ProductionOrigin = new("https://nextblock.fyi/");
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     public string? Token { get; set; }
     public string? RefreshToken { get; private set; }
@@ -246,7 +246,7 @@ public sealed class WickCentralApi(HttpClient http)
     {
         await EnsureAccessToken(cancellationToken);
         using var request = new HttpRequestMessage(method, new Uri(ProductionOrigin, path));
-        if (string.IsNullOrWhiteSpace(Token)) throw new InvalidOperationException("Connect your WickCentral account first.");
+        if (string.IsNullOrWhiteSpace(Token)) throw new InvalidOperationException("Connect your Next Block account first.");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token);
         if (body is not null) request.Content = JsonContent.Create(body, options: Json);
         using var response = await http.SendAsync(request, cancellationToken);
@@ -257,11 +257,11 @@ public sealed class WickCentralApi(HttpClient http)
             try { message = JsonDocument.Parse(errorPayload).RootElement.GetProperty("error").GetString(); }
             catch (JsonException) { }
             catch (KeyNotFoundException) { }
-            throw new WickCentralApiException((int)response.StatusCode, message ?? $"WickCentral returned {(int)response.StatusCode}.");
+            throw new WickCentralApiException((int)response.StatusCode, message ?? $"Next Block returned {(int)response.StatusCode}.");
         }
         var bodyJson = SanitizeJsonSurrogates(await response.Content.ReadAsStringAsync(cancellationToken));
         return JsonSerializer.Deserialize<T>(bodyJson, Json)
-            ?? throw new InvalidDataException("WickCentral returned an empty response.");
+            ?? throw new InvalidDataException("Next Block returned an empty response.");
     }
 
     public static string SanitizeJsonSurrogates(string json)
@@ -389,7 +389,7 @@ public sealed class WickCentralApi(HttpClient http)
                 var fetched = await FetchDays(windowStart, 21, ct);
                 if (version != Volatile.Read(ref scheduleVersion)) continue;
                 if (fetched.Count != 21 || fetched.Where((day, index) => day.Date != windowStart.AddDays(index).ToString("yyyy-MM-dd")).Any())
-                    throw new InvalidDataException("WickCentral returned an incomplete schedule.");
+                    throw new InvalidDataException("Next Block returned an incomplete schedule.");
                 var snapshot = new Dictionary<DateOnly, SchoolDay>();
                 for (var index = 0; index < fetched.Count; index++) snapshot[windowStart.AddDays(index)] = fetched[index];
                 scheduleCacheStart = windowStart;
@@ -486,11 +486,36 @@ public sealed class WickCentralApi(HttpClient http)
         RemoveCache("tasks");
         return data;
     }
+    public async Task SaveTaskDetails(PersonalTask? original, string title, DateOnly? date, TimeOnly? time, int? estimate, bool done, CancellationToken ct = default)
+    {
+        var fields = new Dictionary<string, object?>();
+        if (original?.Title != title) fields["title"] = title;
+        var day = date?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var clock = date is null ? null : time?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        if (day != original?.DueDate || clock != original?.DueTime)
+        {
+            fields["due_date"] = day;
+            fields["due_time"] = clock;
+        }
+        if (original?.EstimateMinutes != estimate) fields["estimate_minutes"] = estimate;
+        if (original?.Done != done) fields["done"] = done;
+        if (fields.Count == 0) return;
+        var route = original is null ? "api/v1/tasks" : $"api/v1/tasks/{Uri.EscapeDataString(original.Id)}";
+        await Send<Envelope<PersonalTask>>(original is null ? HttpMethod.Post : HttpMethod.Patch, route, fields, ct);
+        RemoveCache("tasks");
+    }
+
+    public async Task SetAssignmentEstimate(Assignment item, int? minutes, CancellationToken ct = default)
+    {
+        await Send<Envelope<JsonElement>>(HttpMethod.Patch, $"api/v1/assignments/{Uri.EscapeDataString(item.CourseId)}/{Uri.EscapeDataString(item.Id)}/estimate", new { estimate_minutes = minutes }, ct);
+        RemoveCache("assignments_all", "assignments_upcoming");
+    }
+
     public async Task DeleteTask(string id, CancellationToken ct = default)
     {
         await EnsureAccessToken(ct);
         using var request = new HttpRequestMessage(HttpMethod.Delete, new Uri(ProductionOrigin, $"api/v1/tasks/{Uri.EscapeDataString(id)}"));
-        if (string.IsNullOrWhiteSpace(Token)) throw new InvalidOperationException("Connect your WickCentral account first.");
+        if (string.IsNullOrWhiteSpace(Token)) throw new InvalidOperationException("Connect your Next Block account first.");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token);
         using var response = await http.SendAsync(request, ct);
         if (!response.IsSuccessStatusCode) throw new WickCentralApiException((int)response.StatusCode, "Could not delete the task.");

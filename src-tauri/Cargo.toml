@@ -1,8 +1,8 @@
 [package]
 name = "wickcentral"
 version = "1.1.0"
-description = "WickCentral native shell"
-authors = ["WickCentral"]
+description = "Next Block native shell"
+authors = ["Next Block"]
 edition = "2021"
 
 [lib]

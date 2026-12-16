@@ -7,12 +7,12 @@
 
 [Setup]
 AppId=gg.smke.wickcentral
-AppName=WickCentral
+AppName=Next Block
 AppVersion={#AppVersion}
 AppPublisher=SmokeSlate
 DefaultDirName={localappdata}\Programs\WickCentral
-DefaultGroupName=WickCentral
-OutputBaseFilename=WickCentral-Setup
+DefaultGroupName=Next Block
+OutputBaseFilename=NextBlock-Setup
 OutputDir=.
 Compression=lzma2
 SolidCompression=yes
@@ -27,11 +27,11 @@ UninstallDisplayIcon={app}\WickCentral.App.exe
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\WickCentral"; Filename: "{app}\WickCentral.App.exe"
-Name: "{autodesktop}\WickCentral"; Filename: "{app}\WickCentral.App.exe"; Tasks: desktopicon
+Name: "{autoprograms}\Next Block"; Filename: "{app}\WickCentral.App.exe"
+Name: "{autodesktop}\Next Block"; Filename: "{app}\WickCentral.App.exe"; Tasks: desktopicon
 
 [Tasks]
 Name: desktopicon; Description: "Create a desktop shortcut"; Flags: unchecked
 
 [Run]
-Filename: "{app}\WickCentral.App.exe"; Description: "Open WickCentral"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\WickCentral.App.exe"; Description: "Open Next Block"; Flags: nowait postinstall skipifsilent

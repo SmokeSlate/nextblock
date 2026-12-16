@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using WickCentral.Core;
-#if IOS
+#if IOS && NEXTBLOCK_WIDGETS
 using Foundation;
 #endif
 
@@ -15,7 +15,7 @@ public static class LiveActivityService
     private const string ManualStopDateKey = "wickcentral.liveActivity.manualStopDate";
     public static event Action? StateChanged;
 
-#if IOS
+#if IOS && NEXTBLOCK_WIDGETS
     private static readonly TimeZoneInfo SchoolZone = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -49,7 +49,7 @@ public static class LiveActivityService
     {
         get
         {
-#if IOS
+#if IOS && NEXTBLOCK_WIDGETS
             return OperatingSystem.IsIOSVersionAtLeast(16, 2);
 #else
             return false;
@@ -72,7 +72,7 @@ public static class LiveActivityService
     {
         get
         {
-#if IOS
+#if IOS && NEXTBLOCK_WIDGETS
             if (!IsSupported) return false;
             try { return NativeAreEnabled() == 1; }
             catch { return false; }
@@ -86,7 +86,7 @@ public static class LiveActivityService
     {
         get
         {
-#if IOS
+#if IOS && NEXTBLOCK_WIDGETS
             if (!IsSupported) return false;
             try { return NativeIsActive() == 1; }
             catch { return false; }
@@ -98,7 +98,7 @@ public static class LiveActivityService
 
     public static void SyncFromCache(WickCentralApi api, bool force = false)
     {
-#if IOS
+#if IOS && NEXTBLOCK_WIDGETS
         try
         {
             var nowTicks = DateTimeOffset.UtcNow.Ticks;
@@ -142,11 +142,11 @@ public static class LiveActivityService
 
     public static async Task<(bool Ok, string Message)> StartOrUpdateAsync(WickCentralApi api)
     {
-#if IOS
+#if IOS && NEXTBLOCK_WIDGETS
         if (!IsSupported)
             return (false, "Live Activities require iOS 16.2 or newer.");
         if (!AreActivitiesEnabled)
-            return (false, "Turn on Live Activities for WickCentral in iOS Settings.");
+            return (false, "Turn on Live Activities for Next Block in iOS Settings.");
 
         var snapshot = BuildSnapshotFromCache(api);
         if (snapshot is null)
@@ -197,7 +197,7 @@ public static class LiveActivityService
 
     public static void EndLiveActivity(bool manual = true)
     {
-#if IOS
+#if IOS && NEXTBLOCK_WIDGETS
         if (manual)
         {
             var todayKey = SchoolClock.Today().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -211,7 +211,7 @@ public static class LiveActivityService
 
     public static void ClearAllOnSignOut()
     {
-#if IOS
+#if IOS && NEXTBLOCK_WIDGETS
         try { NativeEndAll(); } catch { }
         try
         {
@@ -228,7 +228,7 @@ public static class LiveActivityService
 #endif
     }
 
-#if IOS
+#if IOS && NEXTBLOCK_WIDGETS
     private static string? ReadNativeError()
     {
         try

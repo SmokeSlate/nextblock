@@ -72,7 +72,8 @@ public sealed record Assignment(
     [property: JsonPropertyName("source")] string? Source,
     [property: JsonPropertyName("completion_url")] string? CompletionUrl,
     [property: JsonPropertyName("late")] bool Late,
-    [property: JsonPropertyName("course_visibility")] string? CourseVisibility);
+    [property: JsonPropertyName("course_visibility")] string? CourseVisibility,
+    [property: JsonPropertyName("estimate_minutes")] int? EstimateMinutes = null);
 
 public sealed record Classmate(
     [property: JsonPropertyName("id")] string Id,
@@ -126,7 +127,9 @@ public sealed record PersonalTask(
     [property: JsonPropertyName("id")] string Id,
     [property: JsonPropertyName("title")] string Title,
     [property: JsonPropertyName("due_date")] string? DueDate,
-    [property: JsonPropertyName("done")] bool Done);
+    [property: JsonPropertyName("done")] bool Done,
+    [property: JsonPropertyName("due_time")] string? DueTime = null,
+    [property: JsonPropertyName("estimate_minutes")] int? EstimateMinutes = null);
 
 public sealed record LunchMenu(
     [property: JsonPropertyName("date")] string Date,

@@ -165,9 +165,9 @@ public sealed class App : Application
             {
                 if (window?.Page is null) return;
 #if NET10_0_OR_GREATER
-                var install = await window.Page.DisplayAlertAsync("WickCentral update", $"Version {release.Version} is ready.\n\n{release.Notes}", "View update", "Later");
+                var install = await window.Page.DisplayAlertAsync("Next Block update", $"Version {release.Version} is ready.\n\n{release.Notes}", "View update", "Later");
 #else
-                var install = await window.Page.DisplayAlert("WickCentral update", $"Version {release.Version} is ready.\n\n{release.Notes}", "View update", "Later");
+                var install = await window.Page.DisplayAlert("Next Block update", $"Version {release.Version} is ready.\n\n{release.Notes}", "View update", "Later");
 #endif
                 if (install) await window.Page.Navigation.PushModalAsync(new UpdatePage(updater, release));
             });
@@ -178,6 +178,6 @@ public sealed class App : Application
     private async Task Revoke(string refresh)
     {
         try { await OAuthFlow.Revoke(new HttpClient(), refresh); }
-        catch { /* The user can revoke the app from WickCentral Settings if offline. */ }
+        catch { /* The user can revoke the app from Next Block Settings if offline. */ }
     }
 }

@@ -1,6 +1,6 @@
 """Capture the disconnected screen on a clean, booted iPhone simulator.
 
-The simulator must not have a saved WickCentral login.
+The simulator must not have a saved Next Block login.
 """
 
 import json
@@ -28,7 +28,7 @@ for _ in range(20):
         time.sleep(0.5)
         continue
     nodes = json.loads(result.stdout)
-    if any(item.get("AXLabel") == "Sign in with WickCentral" for item in nodes):
+    if any(item.get("AXLabel") == "Sign in with Next Block" for item in nodes):
         break
     time.sleep(0.5)
 else:
@@ -38,7 +38,7 @@ screen = next(item["frame"] for item in nodes if item.get("role") == "AXApplicat
 labels = {item.get("AXLabel") for item in nodes}
 assert "Connect your school account" in labels
 assert "Tab Bar" not in labels
-button = next(item["frame"] for item in nodes if item.get("AXLabel") == "Sign in with WickCentral")
+button = next(item["frame"] for item in nodes if item.get("AXLabel") == "Sign in with Next Block")
 assert button["x"] >= 0 and button["x"] + button["width"] <= screen["width"] + 1
 subprocess.run(["xcrun", "simctl", "io", udid, "screenshot", str(out / "connect.png")],
                check=True, text=True, capture_output=True, timeout=45, env=env)

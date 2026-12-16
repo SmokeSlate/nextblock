@@ -29,7 +29,7 @@ for(const entry of entries){
  for await(const chunk of createReadStream(source))hash.update(chunk);
  const digest=hash.digest('hex'),name=`wickcentral-${platform}-${version}-${build}-${digest.slice(0,12)}${expected[platform]}`;
  await copyFile(source,path.join(outputDirectory,name));
- platforms[platform]={url:`https://wc.smke.gg/native-releases/${name}`,sha256:digest,size:info.size};
+ platforms[platform]={url:`https://nextblock.fyi/native-releases/${name}`,sha256:digest,size:info.size};
 }
 if(Object.keys(platforms).length!==entries.length)throw new Error('An installer for each named platform is required');
 const manifest={version,build,notes,platforms};

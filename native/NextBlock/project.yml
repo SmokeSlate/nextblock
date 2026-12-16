@@ -1,0 +1,108 @@
+name: NextBlock
+options:
+  deploymentTarget:
+    iOS: '18.0'
+    macOS: '15.0'
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    MARKETING_VERSION: 2.0.1
+    CURRENT_PROJECT_VERSION: 26
+    CODE_SIGN_STYLE: Automatic
+    NEXTBLOCK_ID: gg.smke.wickcentral.beta
+    NEXTBLOCK_GROUP: group.$(NEXTBLOCK_ID)
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    SWIFT_EMIT_LOC_STRINGS: NO
+    GENERATE_INFOPLIST_FILE: YES
+    CODE_SIGN_ENTITLEMENTS: NextBlock.entitlements
+    INFOPLIST_KEY_CFBundleDisplayName: Next Block
+    ENABLE_HARDENED_RUNTIME: YES
+targetTemplates:
+  app:
+    type: application
+    sources:
+      - App
+      - Shared
+      - Assets.xcassets
+    settings:
+      base:
+        INFOPLIST_FILE: AppInfo.plist
+        PRODUCT_NAME: Next Block
+        PRODUCT_BUNDLE_IDENTIFIER: $(NEXTBLOCK_ID)
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.education
+        INFOPLIST_KEY_NSSupportsLiveActivities: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortraitUpsideDown
+  widget:
+    type: app-extension
+    sources:
+      - Widgets
+      - Shared
+    settings:
+      base:
+        PRODUCT_NAME: NextBlockWidgets
+        PRODUCT_BUNDLE_IDENTIFIER: $(NEXTBLOCK_ID).widget
+        INFOPLIST_FILE: Widget.plist
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+fileGroups:
+  - Fonts/build_fonts.py
+targets:
+  NextBlock:
+    platform: iOS
+    sources: &displayFonts
+      - path: ../WickCentral.App/Resources/Fonts/NextBlockDisplay-Regular.ttf
+        buildPhase: resources
+      - path: ../WickCentral.App/Resources/Fonts/NextBlockDisplay-OFL.txt
+        buildPhase: resources
+      - path: Fonts
+        excludes: ["*.py"]
+        buildPhase: resources
+    settings:
+      base:
+        CODE_SIGN_ENTITLEMENTS: iOS.entitlements
+        SDKROOT: iphoneos
+        SUPPORTED_PLATFORMS: iphoneos iphonesimulator
+        TARGETED_DEVICE_FAMILY: "1,2"
+    templates: [app]
+    dependencies:
+      - target: NextBlockWidgets
+        embed: true
+  NextBlockWidgets:
+    platform: iOS
+    sources: *displayFonts
+    settings:
+      base:
+        CODE_SIGN_ENTITLEMENTS: iOS.entitlements
+        SDKROOT: iphoneos
+        SUPPORTED_PLATFORMS: iphoneos iphonesimulator
+        TARGETED_DEVICE_FAMILY: "1,2"
+    templates: [widget]
+  NextBlockMac:
+    platform: macOS
+    settings:
+      base:
+        SDKROOT: macosx
+        SUPPORTED_PLATFORMS: macosx
+    templates: [app]
+    dependencies:
+      - target: NextBlockMacWidgets
+        embed: true
+  NextBlockMacWidgets:
+    platform: macOS
+    settings:
+      base:
+        SDKROOT: macosx
+        SUPPORTED_PLATFORMS: macosx
+    templates: [widget]
+schemes:
+  NextBlock:
+    build:
+      targets:
+        NextBlock: all
+  NextBlockMac:
+    build:
+      targets:
+        NextBlockMac: all

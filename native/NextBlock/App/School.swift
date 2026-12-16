@@ -1,0 +1,201 @@
+import Foundation
+
+enum School {
+  static let zone = TimeZone(identifier: "America/New_York")!
+  static let calendar: Calendar = {
+    var c = Calendar(identifier: .gregorian)
+    c.timeZone = zone
+    return c
+  }()
+  private static let formatters = NSCache<NSString, DateFormatter>()
+  static func format(_ date: Date, _ pattern: String) -> String {
+    if let cached = formatters.object(forKey: pattern as NSString) { return cached.string(from: date) }
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")
+    f.timeZone = zone
+    f.dateFormat = pattern
+    formatters.setObject(f, forKey: pattern as NSString)
+    return f.string(from: date)
+  }
+  static func key(_ date: Date) -> String { format(date, "yyyy-MM-dd") }
+  static func add(_ date: Date, _ n: Int) -> Date {
+    calendar.date(byAdding: .day, value: n, to: date)!
+  }
+  static func week(_ date: Date) -> [Date] {
+    let first = add(date, 1 - calendar.component(.weekday, from: date))
+    return (0..<7).map { add(first, $0) }
+  }
+  static func instant(_ day: String, _ time: String? = nil) -> Date? {
+    let parts = day.split(separator: "-").compactMap { Int($0) }
+    let hm = (time ?? "12:00").split(separator: ":").compactMap { Int($0) }
+    guard parts.count == 3, hm.count >= 2 else { return nil }
+    return calendar.date(
+      from: DateComponents(
+        year: parts[0], month: parts[1], day: parts[2], hour: hm[0], minute: hm[1]))
+  }
+  static func due(_ value: String?) -> Date? {
+    guard let value else { return nil }
+    return (try? Date(value, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+      ?? (try? Date(value, strategy: .iso8601))
+  }
+  static func label(_ time: String, suffix: Bool = false) -> String {
+    guard let t = instant("2026-01-01", time) else { return time }
+    return format(t, suffix ? "h:mm a" : "h:mm")
+  }
+}
+struct Person: Codable {
+  var name: String?
+  var email: String
+  var studentVerified: Bool?
+  var bridgeState: String?
+  var syncError: String?
+}
+struct Preferences: Codable {
+  var grade, lunchVariant: String?
+  var discoverable: Bool?
+  var blockNames: [String: String]?
+  var rooms: [String: String]?
+  var courseBlocks: [String: String]?
+}
+struct Course: Codable, Identifiable {
+  var id, name: String
+  var block, room, section, visibility, source, url: String?
+}
+struct Period: Codable, Identifiable {
+  var label, start, end, type: String
+  var block: String?
+  var containsLunch: Bool?
+  var transition: String?
+  var id: String { start + label }
+  var lunch: Bool { containsLunch == true || type == "lunch" }
+  var symbol: String {
+    if label == "Morning Meeting" { return "person.3.fill" }
+    return WickThemePalette.symbolName(for: type, containsLunch: lunch)
+  }
+  var hours: String { School.label(start) + " – " + School.label(end) }
+}
+struct Day: Codable, Identifiable {
+  var date: String
+  var open: Bool
+  var reason: String?
+  var rotationIndex: Int?
+  var slots: [Period]
+  var id: String { date }
+}
+struct Meal: Codable {
+  var date, school: String
+  var items: [String]
+}
+struct Work: Codable, Identifiable {
+  var id, title: String
+  var course_id, state, due_at, due_date, due_time, notes, description, url: String?
+  var estimate_minutes: Int?
+  var manual_completion_allowed, done: Bool?
+  var key: String { (course_id ?? "task") + "/" + id }
+  var personal: Bool { course_id == nil }
+  var canToggle: Bool { personal || manual_completion_allowed == true }
+  var finished: Bool {
+    done == true
+      || ["TURNED_IN", "RETURNED", "EXCUSED", "MANUALLY_COMPLETED"].contains(state ?? "")
+  }
+  var deadline: Date? {
+    if let due_date { return School.instant(due_date, due_time ?? "23:59") }
+    return School.due(due_at)
+  }
+  var dueText: String {
+    guard let deadline else { return "No date" }
+    return School.format(
+      deadline, personal && due_time == nil ? "EEE, MMM d" : "EEE, MMM d · h:mm a")
+  }
+  var endpoint: String {
+    if let course_id { return "assignments/\(course_id.pathComponent)/\(id.pathComponent)" }
+    return "tasks/\(id.pathComponent)"
+  }
+}
+extension String {
+  var pathComponent: String { addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "" }
+  var nonempty: String? { trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : self }
+  var secureURL: URL? {
+    guard let u = URL(string: self), u.scheme == "https" else { return nil }
+    return u
+  }
+}
+struct SchoolData: Codable {
+  var person: Person
+  var prefs: Preferences
+  var courses: [Course]
+  var days: [Day]
+  var meals: [Meal]
+  var work: [Work]
+  var updated = Date()
+
+  func day(_ date: Date) -> Day? {
+    let key = School.key(date)
+    return days.first { $0.date == key }
+  }
+  func next(_ date: Date) -> Day? {
+    let key = School.key(date)
+    return days.first { $0.date > key && !$0.slots.isEmpty }
+  }
+  func menu(_ date: Date, _ school: String) -> [String] {
+    let key = School.key(date)
+    return meals.first { $0.date == key && $0.school == school }?.items ?? []
+  }
+  func name(_ period: Period) -> String {
+    guard let block = period.block?.nonempty else { return period.label }
+    return prefs.blockNames?[block]?.nonempty ?? course(block)?.name ?? "Block \(block)"
+  }
+  func room(_ period: Period) -> String {
+    guard let block = period.block else { return "" }
+    return prefs.rooms?[block]?.nonempty ?? course(block)?.room ?? ""
+  }
+  func course(_ block: String) -> Course? {
+    let matches = courses.filter { $0.block == block }
+    return matches.count == 1 ? matches.first : nil
+  }
+  func subject(_ item: Work) -> String {
+    courses.first { $0.id == item.course_id }?.name ?? "Personal task"
+  }
+  mutating func prepare() {
+    courses.removeAll { $0.visibility == "hidden" || $0.visibility == "removed" }
+    for i in courses.indices {
+      courses[i].block = prefs.courseBlocks?[courses[i].id] ?? courses[i].block
+    }
+    let ids = Set(courses.map(\.id))
+    work.removeAll { $0.course_id.map { !ids.contains($0) } ?? false }
+    work.sort { ($0.deadline ?? .distantFuture) < ($1.deadline ?? .distantFuture) }
+    for block in "ABCDEFG".map(String.init) where !courses.contains(where: { $0.block == block }) {
+      courses.append(
+        Course(
+          id: "local-" + block, name: prefs.blockNames?[block]?.nonempty ?? "Block " + block,
+          block: block, room: prefs.rooms?[block], section: "No linked course"))
+    }
+  }
+  func snapshot(_ theme: String) -> WickWidgetSnapshot {
+    let days = days.map { day in
+      let slots: [WickWidgetSlot] = day.slots.compactMap { p in
+        guard let start = School.instant(day.date, p.start),
+          let end = School.instant(day.date, p.end)
+        else { return nil }
+        return WickWidgetSlot(
+          name: name(p), room: room(p), block: p.block, type: p.type, containsLunch: p.lunch,
+          transitionLabel: p.transition.map { School.label($0, suffix: true) },
+          startEpoch: start.timeIntervalSince1970, endEpoch: end.timeIntervalSince1970,
+          startLabel: School.label(p.start, suffix: true),
+          endLabel: School.label(p.end, suffix: true))
+      }
+      return WickWidgetDay(
+        date: day.date, open: day.open, reason: day.reason, rotationIndex: day.rotationIndex,
+        slots: slots)
+    }
+    let tasks = work.compactMap { w -> WickWidgetAssignment? in
+      guard !w.finished, let due = w.deadline, due > Date() else { return nil }
+      return WickWidgetAssignment(
+        title: w.title, courseName: subject(w), dueLabel: w.dueText,
+        dueEpoch: due.timeIntervalSince1970)
+    }
+    return WickWidgetSnapshot(
+      generatedAt: updated.timeIntervalSince1970, theme: theme, days: days,
+      upcomingAssignments: Array(tasks.prefix(12)))
+  }
+}

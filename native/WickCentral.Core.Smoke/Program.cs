@@ -15,7 +15,7 @@ if (args is ["--verify-feed", var feedFile, var platform])
 {
     var bytes = await File.ReadAllBytesAsync(feedFile);
     var feedHttp = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) }));
-    var checkedFeed = await new UpdateClient(feedHttp, new Uri("https://wc.smke.gg/native-releases/stable.json"))
+    var checkedFeed = await new UpdateClient(feedHttp, new Uri("https://nextblock.fyi/native-releases/stable.json"))
         .Check(platform, "0.0", 0);
     if (checkedFeed is null) throw new Exception($"Signed feed has no {platform} release");
     Console.WriteLine($"Pinned key verified {checkedFeed.Version} ({checkedFeed.Build}).");
@@ -37,7 +37,9 @@ var api = new WickCentralApi(new HttpClient(new StubHandler(request =>
         "/api/v1/settings" when request.Method == HttpMethod.Patch => """{"data":{"blockNames":{},"rooms":{},"lunchOrderDays":{"2026-11-09":"eat_then_meet"}}}""",
         "/api/v1/settings" => """{"data":{"blockNames":{},"rooms":{},"lunchOrderDays":{}}}""",
         "/api/v1/courses/course-1" when request.Method == HttpMethod.Patch => """{"data":{"id":"course-1","name":"Math"}}""",
-        "/api/v1/tasks?limit=500" when request.Method == HttpMethod.Get => """{"data":[{"id":"task-1","title":"Read","due_date":null,"done":false}]}""",
+        "/api/v1/tasks?limit=500" when request.Method == HttpMethod.Get => """{"data":[{"id":"task-1","title":"Read","due_date":"2026-11-09","due_time":"15:45","estimate_minutes":25,"done":false}]}""",
+        "/api/v1/assignments?status=all&limit=500" => """{"data":[{"id":"1","course_id":"course-1","title":"Review","course_name":"Math","estimate_minutes":35}]}""",
+        "/api/v1/assignments/course-1/1/estimate" when request.Method == HttpMethod.Patch => """{"data":{"estimate_minutes":null}}""",
         "/api/v1/tasks/task-1" when request.Method == HttpMethod.Patch => """{"data":{"id":"task-1","title":"Read","due_date":null,"done":true}}""",
         _ => throw new Exception($"Unexpected request: {request.Method} {path}")
     };
@@ -64,6 +66,15 @@ await api.SetCourseBlock("course-1", "B");
 if (!requestBodies.Last().Contains("\"block\":\"B\"")) throw new Exception("Course block update failed");
 var task = (await api.Tasks()).Single();
 if ((await api.SetTaskDone(task.Id, true)).Done != true) throw new Exception("Task mutation mapping failed");
+if (task.EstimateMinutes != 25 || task.DueTime != "15:45") throw new Exception("Task details were lost");
+await api.SaveTaskDetails(task, "Study", new DateOnly(2026,11,9), new TimeOnly(15,45), 25, false);
+if (requestBodies.Last() != """{"title":"Study"}""") throw new Exception("Rename should not overwrite time or estimate");
+await api.SaveTaskDetails(task, task.Title, null, null, null, task.Done);
+if (!requestBodies.Last().Contains("\"estimate_minutes\":null") || !requestBodies.Last().Contains("\"due_time\":null")) throw new Exception("Clearing task details failed");
+var assignment = (await api.Assignments("all")).Single();
+if (assignment.EstimateMinutes != 35) throw new Exception("Assignment estimate missing");
+await api.SetAssignmentEstimate(assignment, null);
+if (requestBodies.Last() != """{"estimate_minutes":null}""") throw new Exception("Clearing assignment estimate failed");
 if (requests.Any(request => request.Headers.Authorization?.ToString() != "Bearer wc_pat_test")) throw new Exception("Missing bearer authentication");
 var today = SchoolClock.Today();
 var weekStart = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
@@ -131,7 +142,7 @@ catch (InvalidOperationException error) when (error.Message == "OAuth state did 
 using var releaseKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
 var publicKey = releaseKey.ExportSubjectPublicKeyInfoPem();
 var download = Encoding.UTF8.GetBytes("verified native installer bytes");
-var updateArtifact = new UpdateArtifact("https://wc.smke.gg/native-releases/test.exe", Convert.ToHexString(SHA256.HashData(download)), download.Length);
+var updateArtifact = new UpdateArtifact("https://nextblock.fyi/native-releases/test.exe", Convert.ToHexString(SHA256.HashData(download)), download.Length);
 var updateRelease = new UpdateRelease("1.0.1", 2, "A faster schedule.", new() { ["windows"] = updateArtifact });
 var updatePayload = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(updateRelease));
 var updateSignature = releaseKey.SignData(updatePayload, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
@@ -139,7 +150,7 @@ var envelope = JsonSerializer.Serialize(new UpdateEnvelope(Convert.ToBase64Strin
 var releaseHttp = new HttpClient(new StubHandler(request => request.RequestUri!.AbsolutePath.EndsWith(".json")
     ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(envelope, Encoding.UTF8, "application/json") }
     : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(download) }));
-var updates = new UpdateClient(releaseHttp, new Uri("https://wc.smke.gg/native-releases/stable.json"), publicKey);
+var updates = new UpdateClient(releaseHttp, new Uri("https://nextblock.fyi/native-releases/stable.json"), publicKey);
 if ((await updates.Check("windows", "1.0", 1))?.Version != "1.0.1" ||
     await updates.Check("windows", "1.0.1", 2) is not null || await updates.Check("windows", "1.0", 2) is not null)
     throw new Exception("Update version comparison failed");
@@ -155,7 +166,7 @@ try
 finally { File.Delete(updatePath); }
 var forgedEnvelope = JsonSerializer.Serialize(new UpdateEnvelope(Convert.ToBase64String(Encoding.UTF8.GetBytes("{}")), Convert.ToBase64String(updateSignature)));
 var forgedHttp = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(forgedEnvelope, Encoding.UTF8, "application/json") }));
-try { await new UpdateClient(forgedHttp, new Uri("https://wc.smke.gg/native-releases/stable.json"), publicKey).Check("windows", "1.0", 1); throw new Exception("Forged update feed was accepted"); }
+try { await new UpdateClient(forgedHttp, new Uri("https://nextblock.fyi/native-releases/stable.json"), publicKey).Check("windows", "1.0", 1); throw new Exception("Forged update feed was accepted"); }
 catch (InvalidDataException) { }
 var surrogateLunchApi = new WickCentralApi(new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
 {

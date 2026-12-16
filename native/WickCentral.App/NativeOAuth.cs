@@ -31,8 +31,10 @@ public sealed class NativeOAuth(HttpClient http)
         var choices = new List<(string, string)>();
         if (config?.SignInProviders?.Google == true) choices.Add(("google", "Continue with Google"));
         if (config?.SignInProviders?.Canvas == true) choices.Add(("canvas", "Continue with Canvas"));
-        if (config?.SignInProviders?.Google != true && (config?.AppsScriptReady == true || choices.Count == 0))
-            choices.Add(("", "Sign in with WickCentral"));
+        if (config?.AppsScriptReady == true)
+            choices.Add(("", "Continue through Apps Script"));
+        else if (choices.Count == 0)
+            choices.Add(("", "Continue with your school account"));
         return choices;
     }
 
@@ -51,14 +53,14 @@ public sealed class NativeOAuth(HttpClient http)
         using var startResponse = await http.PostAsync(new Uri(WickCentralApi.ProductionOrigin, "oauth/native/start"), startRequest, timeout.Token);
         startResponse.EnsureSuccessStatusCode();
         var start = await startResponse.Content.ReadFromJsonAsync<StartResponse>(cancellationToken: timeout.Token)
-            ?? throw new InvalidOperationException("WickCentral could not start sign-in.");
+            ?? throw new InvalidOperationException("Next Block could not start sign-in.");
         if (!Uri.TryCreate(start.BrowserUrl, UriKind.Absolute, out var browserUrl) ||
             browserUrl.Scheme != Uri.UriSchemeHttps ||
             browserUrl.Host != WickCentralApi.ProductionOrigin.Host ||
             !string.IsNullOrEmpty(browserUrl.UserInfo) ||
             !browserUrl.IsDefaultPort ||
             browserUrl.AbsolutePath != "/oauth/native/connect")
-            throw new InvalidOperationException("WickCentral returned an invalid sign-in page.");
+            throw new InvalidOperationException("Next Block returned an invalid sign-in page.");
 
         updateStatus?.Invoke($"Check code {start.DisplayCode} in your browser, then allow access.");
         if (!await Browser.Default.OpenAsync(browserUrl, BrowserLaunchMode.External))
@@ -74,12 +76,12 @@ public sealed class NativeOAuth(HttpClient http)
             using var pollResponse = await http.PostAsync(new Uri(WickCentralApi.ProductionOrigin, "oauth/native/poll"), pollRequest, timeout.Token);
             pollResponse.EnsureSuccessStatusCode();
             var result = await pollResponse.Content.ReadFromJsonAsync<PollResponse>(cancellationToken: timeout.Token)
-                ?? throw new InvalidOperationException("WickCentral returned an invalid sign-in response.");
+                ?? throw new InvalidOperationException("Next Block returned an invalid sign-in response.");
             if (result.Status == "pending") continue;
             if (result.Status == "denied") throw new InvalidOperationException("Sign-in was cancelled in the browser.");
             if (result.Status == "approved" && !string.IsNullOrWhiteSpace(result.Code) && result.State is not null)
                 return await OAuthFlow.Exchange(http, authorization, result.Code, result.State, timeout.Token);
-            throw new InvalidOperationException("WickCentral returned an invalid sign-in response.");
+            throw new InvalidOperationException("Next Block returned an invalid sign-in response.");
         }
     }
 }

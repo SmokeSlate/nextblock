@@ -1,10 +1,10 @@
 use tauri::{Url, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 
-const WICKCENTRAL: &str = "https://wc.smke.gg";
+const NEXT_BLOCK_ORIGIN: &str = "https://nextblock.fyi";
 
 fn browser_destination(navigation: &Url) -> Option<Url> {
-    let origin = Url::parse(WICKCENTRAL).ok()?;
+    let origin = Url::parse(NEXT_BLOCK_ORIGIN).ok()?;
     if navigation.origin() != origin.origin() || navigation.path() != "/auth/external" {
         return None;
     }
@@ -38,7 +38,7 @@ pub fn run() {
                         if let Err(error) =
                             handle.opener().open_url(destination.as_str(), None::<&str>)
                         {
-                            eprintln!("Could not open WickCentral in the system browser: {error}");
+                            eprintln!("Could not open Next Block in the system browser: {error}");
                         }
                         return false;
                     }
@@ -48,5 +48,5 @@ pub fn run() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("WickCentral could not start");
+        .expect("Next Block could not start");
 }
