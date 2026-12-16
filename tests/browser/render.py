@@ -35,7 +35,11 @@ window.fetch=async(input,options={})=>{
  let payload;
  if(path==='/api/public/config')payload=FIXTURE.public;
  else if(path==='/api/bootstrap')payload=FIXTURE.bootstrap;
- else if(path.startsWith('/api/admin/students?'))payload={students:FIXTURE.admin.students,total:FIXTURE.admin.students.length,limit:50};
+ else if(path.startsWith('/api/admin/students?')){
+  const query=new URL(path,location.origin).searchParams.get('search').toLowerCase();
+  const students=FIXTURE.admin.students.filter(s=>s.name.toLowerCase().includes(query));
+  payload={students,total:students.length,limit:100};
+ }
  else if(path==='/api/admin/state'){FIXTURE.admin.exceptions=FIXTURE.bootstrap.exceptions;payload=FIXTURE.admin;}
  else if(path==='/api/automation')payload=FIXTURE.automation;
  else if(path==='/api/settings'){
@@ -136,12 +140,12 @@ def run():
         assert len(snapshot['lunch'])==len(bootstrap['lunch'])
         assert snapshot['settings']['courseBlocks']=={}
         page.locator('#offline-schedule').uncheck()
+        page.wait_for_function("document.querySelector('#toast').textContent.includes('Offline data removed')")
         assert page.evaluate("window.__offlineSnapshot") is None
         report['checks'].append('Device-local offline consent stores a restricted schedule, assignment, and lunch snapshot and clears it when disabled')
         page.locator('#profile-form select[name=theme]').select_option('dark')
         page.locator('#profile-form [type=submit]').click()
         page.wait_for_timeout(150)
-        print(page.evaluate('[document.documentElement.dataset.theme,document.querySelector("#toast").textContent,window.__requests.slice(-4)]'),report['errors'])
         page.wait_for_selector('html[data-theme=dark]')
         page.locator('[data-tab="today"]:visible').first.click()
         page.locator('[data-mode="month"]').click()
@@ -161,7 +165,7 @@ def run():
         page.wait_for_timeout(150)
         visit('admin')
         page.wait_for_selector('.admin-overview-hero')
-        assert page.locator('.admin-config-row').count()==7
+        assert page.locator('.admin-config-row').count()==8
         assert page.locator('.admin-action-row').count()>=1
         page.screenshot(path=str(out/'admin-overview.png'),full_page=True)
         report['checks'].append('Admin overview shows readiness, operator work, and server configuration')

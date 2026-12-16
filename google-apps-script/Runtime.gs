@@ -1,4 +1,4 @@
-/* WICKCENTRAL_RUNTIME:2.0.3 */
+/* WICKCENTRAL_RUNTIME:2.0.4 */
 /** Hosted Next Block runtime. Loaded only after the bootstrap verifies its HMAC signature. */
 // The bootstrap verifies this file with the project's shared HMAC key before running it.
 // Existing installations cache both URLs in Script Properties. Move them together
@@ -25,6 +25,7 @@ function runSyncCycle_() {
     name: account.name,
     photoUrl: account.photoUrl,
     classroom: classroomSnapshot_(),
+    calendarPlanVersion: 2,
     calendarResult: previousCalendar ? JSON.parse(previousCalendar) : null
   };
   var response = post_('cycle', payload);
@@ -89,7 +90,7 @@ function classroomSnapshot_() {
       }
     });
   });
-  var snapshot = {courses: cleanCourses, assignments: assignments, warnings: warnings, failedCourseIds: failedCourseIds};
+  var snapshot = {complete: !failedCourseIds.length, courses: cleanCourses, assignments: assignments, warnings: warnings, failedCourseIds: failedCourseIds};
   // Leave room for the signed envelope and calendar result within the bridge's 4 MiB cap.
   var size = encodeURIComponent(JSON.stringify(snapshot)).replace(/%../g, 'x').length;
   snapshot.streams = [];
@@ -157,6 +158,8 @@ function safeClassroomUrl_(value) {
 function syncCalendar_(plan) {
   if (!plan || !plan.enabled) return {ok: true};
   try {
+    var window=plan.window, start=window && Date.parse(window.start), end=window && Date.parse(window.end);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || !Array.isArray(plan.events)) throw new Error('The calendar mirror requires a complete, dated plan.');
     var properties = PropertiesService.getUserProperties();
     var calendarId = properties.getProperty('CALENDAR_ID');
     if (!calendarId) {
@@ -169,11 +172,11 @@ function syncCalendar_(plan) {
     var calendar = Calendar.Calendars.get(calendarId);
     if (String(calendar.description || '').indexOf('Owner: ' + plan.ownerTag) < 0) throw new Error('The saved calendar has a different Next Block owner marker.');
     var existing = paged_(function(token) {
-      return Calendar.Events.list(calendarId, {privateExtendedProperty: 'wick_owner=' + plan.ownerTag, maxResults: 2500, showDeleted: false, pageToken: token || undefined});
+      return Calendar.Events.list(calendarId, {privateExtendedProperty: 'wick_owner=' + plan.ownerTag, maxResults: 2500, showDeleted: false, timeMin: window.start, timeMax: window.end, pageToken: token || undefined});
     }, 'items');
     var remote = {}, desired = {};
     existing.forEach(function(event) { remote[event.id] = event; });
-    (plan.events || []).forEach(function(event) {
+    plan.events.forEach(function(event) {
       desired[event.id] = true;
       var body = event.body;
       body.id = event.id;
@@ -184,7 +187,10 @@ function syncCalendar_(plan) {
       if (!old) Calendar.Events.insert(body, calendarId, {sendUpdates: 'none'});
       else if (!old.extendedProperties || !old.extendedProperties.private || old.extendedProperties.private.wick_hash !== event.fingerprint) Calendar.Events.update(body, calendarId, event.id, {sendUpdates: 'none'});
     });
-    existing.forEach(function(event) { if (!desired[event.id]) Calendar.Events.remove(calendarId, event.id, {sendUpdates: 'none'}); });
+    existing.forEach(function(event) {
+      var begins=Date.parse(event.start && event.start.dateTime);
+      if (begins >= start && begins < end && !desired[event.id]) Calendar.Events.remove(calendarId, event.id, {sendUpdates: 'none'});
+    });
     return {ok: true, calendarId: calendarId};
   } catch (error) {
     return {ok: false, error: String(error.message || error).slice(0, 800)};
