@@ -88,7 +88,11 @@ export async function apiV1Route({db,env,req,res,url,json,user,scope}){
  if(path==='/api/v1/stream'&&method==='GET')return json(res,{...readStream(db,userId),canDismiss:permits(scope,'stream:write')});
  if(path==='/api/v1/stream'&&method==='PATCH')return json(res,dismissStream(db,userId,object(await readJson(req)).ids));
  if(path==='/api/v1'&&method==='GET')return json(res,{version:'v1',resources:['me','schedule','courses','assignments','tasks','lunch','stream','announcements','notifications','settings','clubs','calendar.ics'],openapi:env.origin+'/api/v1/openapi.json'});
- if(path==='/api/v1/me'&&method==='GET')return json(res,{data:publicUser(user,env)});
+ if(path==='/api/v1/me'&&method==='GET'){
+  const data=publicUser(user,env);
+  if(data.syncError&&!permits(scope,'courses:read'))data.syncError='School sync needs attention. Check Connections in Next Block.';
+  return json(res,{data});
+ }
  if(path==='/api/v1/settings'&&method==='GET')return json(res,{data:visibleSettings({...settingsFor(db,userId),displayName:user.name},scope)});
  if(path==='/api/v1/settings'&&method==='PATCH'){
   const body=object(await readJson(req));

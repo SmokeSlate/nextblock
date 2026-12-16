@@ -124,6 +124,7 @@ test('estimates are private, survive edits and provider refreshes, and can be cl
  const {token:bearer}=await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Estimates'}})).json();
  const patch=(path,body)=>call('/api/v1/'+path,{method:'PATCH',bearer,body});
  const taskPath='tasks/demo-task', path='assignments/demo-B/1/estimate';
+ const exported=async()=> (await (await call('/api/account/export',{browser:true})).json()).assignments.find(a=>a.course_id==='demo-B'&&a.id==='1');
  const read=async path=>(await(await call('/api/v1/'+path,{bearer})).json()).data;
  for(const estimate_minutes of [0,1441,-5,2.5,'25',true]) {
   assert.equal((await patch(taskPath,{estimate_minutes})).status,400);
@@ -141,9 +142,11 @@ test('estimates are private, survive edits and provider refreshes, and can be cl
  replaceAcademicSnapshot(db,'demo-user','classroom',snapshot);
  const assignments=await read('assignments?status=all');
  assert.equal(assignments[0].estimate_minutes,15);
+ assert.equal((await exported()).estimate_minutes,15);
  assert.equal(assignments[0].title,'Updated');
  assert.equal((await patch(path,{estimate_minutes:null})).status,200);
  assert.equal((await read('assignments?status=all'))[0].estimate_minutes,null);
+ assert.equal((await exported()).estimate_minutes,null);
  replaceAcademicSnapshot(db,'demo-user','classroom',{courses:[]});
  replaceAcademicSnapshot(db,'demo-jamie','classroom',snapshot);
  assert.equal((await patch(path,{estimate_minutes:10})).status,404);
@@ -229,4 +232,33 @@ test('rejected combined course edits preserve visibility, assignments and estima
  db.exec("CREATE TRIGGER reject_change BEFORE UPDATE OF settings ON users BEGIN SELECT RAISE(ABORT,'fixture failure'); END");
  assert.equal((await call(path,{bearer,method:'PATCH',body:{disposition:'hidden',block:'A'}})).status,500);
  assert.deepEqual(snapshot(),before);
+});
+
+test('partial sync diagnostics require course access even when profile access is granted',async t=>{
+ const {db,call}=await fixture(t);
+ const issue=async scopes=>(await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Sync status',scopes}})).json()).token;
+ const warning='Unable to read private studio course';
+ replaceAcademicSnapshot(db,'demo-user','classroom',{courses:[],warnings:[warning]});
+ for(const courseAccess of [false,true]){
+  const bearer=await issue(courseAccess?['profile:read','courses:read']:['profile:read']);
+  const result=await call('/api/v1/me',{bearer});
+  assert.equal(result.status,200);
+  const {data}=await result.json();
+  assert.ok(data.syncError);
+  assert.equal(JSON.stringify(data).includes(warning),courseAccess);
+ }
+});
+
+test('an estimate-only edit preserves a second client’s changes to the task',async t=>{
+ const {call}=await fixture(t);
+ const issue=async name=>(await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name}})).json()).token;
+ const phone=await issue('Phone'), desktop=await issue('Desktop');
+ const path='/api/v1/tasks/demo-task';
+ const original=(await(await call(path,{bearer:phone})).json()).data;
+ const changes={done:!original.done,notes:'Edited on desktop',notify:true,due_date:'2027-04-12',due_time:'14:30'};
+ assert.equal((await call(path,{method:'PATCH',bearer:desktop,body:changes})).status,200);
+ const saved=await call(path,{method:'PATCH',bearer:phone,body:{estimate_minutes:30}});
+ assert.equal(saved.status,200);
+ const {data}=await saved.json();
+ assert.deepEqual(data,{...original,...changes,estimate_minutes:30});
 });

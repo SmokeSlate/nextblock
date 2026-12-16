@@ -324,7 +324,9 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
     res.writeHead(200,{'Content-Type':'text/calendar; charset=utf-8','Content-Disposition':'attachment; filename="nextblock-schedule.ics"','Cache-Control':'no-store'});return res.end(output);
    }
    if(pathname==='/api/account/export'&&method==='GET'){
-    const info={user:{name:user.name,email:user.email},settings:JSON.parse(user.settings),courses:db.prepare('SELECT id,name,section,room,url,source FROM courses WHERE user_id=?').all(user.id),assignments:db.prepare('SELECT course_id,id,title,description,due_at,url,state,late FROM assignments WHERE user_id=?').all(user.id),removedCourses:courseViews(db,user.id).removed,tasks:listTasks(db,user.id),clubMemberships:db.prepare('SELECT c.name,m.role,m.status,m.joined_at FROM club_memberships m JOIN clubs c ON c.id=m.club_id WHERE m.user_id=?').all(user.id)};
+    const info={user:{name:user.name,email:user.email},settings:JSON.parse(user.settings),courses:db.prepare('SELECT id,name,section,room,url,source FROM courses WHERE user_id=?').all(user.id),assignments:db.prepare(`SELECT a.course_id,a.id,a.title,a.description,a.due_at,a.url,a.state,a.late,e.estimate_minutes
+     FROM assignments a LEFT JOIN assignment_estimates e ON e.user_id=a.user_id AND e.course_id=a.course_id AND e.assignment_id=a.id
+     WHERE a.user_id=?`).all(user.id),removedCourses:courseViews(db,user.id).removed,tasks:listTasks(db,user.id),clubMemberships:db.prepare('SELECT c.name,m.role,m.status,m.joined_at FROM club_memberships m JOIN clubs c ON c.id=m.club_id WHERE m.user_id=?').all(user.id)};
     res.setHeader('Content-Disposition','attachment; filename="nextblock-personal-data.json"');return json(res,info);
    }
    if(pathname==='/api/logout'&&method==='POST'){
