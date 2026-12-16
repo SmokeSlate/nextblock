@@ -2570,8 +2570,10 @@ async function mutate(action, button, task, message = 'Task added') {
   if (loading || writePending) return notify('Please wait for the current update to finish.');
   const active = client;
   const owner = button.closest('dialog');
-  const formError = button.closest('#blockSettings, #accountSettings')?.querySelector('.error');
+  const form = button.closest('#blockSettings, #accountSettings');
+  const formError = form?.querySelector('.error');
   if (formError) formError.textContent = '';
+  if (form) form.inert = true;
   const editor = button.closest('.taskEditor, #estimate, .deletePrompt');
   if (editor) {
     $('dialog .error').textContent = '';
@@ -2598,7 +2600,8 @@ async function mutate(action, button, task, message = 'Task added') {
   } catch (e) {
     if (active !== client) return;
     if (formError?.isConnected && e.status !== 401) {
-      formError.textContent = e.status === 403 ? e.message : 'Could not save your changes. Check your connection and try saving again.';
+      formError.textContent = e.status === 409 ? 'This class changed on another device. Copy your edits before refreshing.' :
+        e.status === 403 ? e.message : 'Could not save your changes. Check your connection and try saving again.';
       return;
     }
     if (owner?.open && owner.contains(button) && e.status !== 401)
@@ -2608,6 +2611,7 @@ async function mutate(action, button, task, message = 'Task added') {
     else problem(e);
   } finally {
     clearTimeout(busy);
+    if (form) form.inert = false;
     if (editor) editor.inert = false;
     button.removeAttribute('aria-busy');
     if (active === client) writePending = false;
@@ -2817,10 +2821,17 @@ app.addEventListener('submit', (e) => {
     }));
     if (manualClasses.some(c => !c.name)) return notify('Enter a class name or remove the empty row.');
     const saved = data.settings.manualClasses || [];
-    if (saved.length !== manualClasses.length || manualClasses.some((row, i) =>
-      Object.keys(row).some(key => row[key] !== (saved[i][key] ?? '')))) {
-      patch.manualClasses = manualClasses;
+    const edits = saved.filter(old => !manualClasses.some(row => row.id === old.id))
+      .map(({id}) => ({id, remove:true}));
+    for (const row of manualClasses) {
+      const old = saved.find(c => c.id === row.id);
+      if (!old) edits.push({...row, create:true});
+      else {
+        const changes = Object.entries(row).filter(([key,value]) => value !== (old[key] ?? ''));
+        if (changes.length) edits.push({id:row.id, ...Object.fromEntries(changes)});
+      }
     }
+    if (edits.length) patch.manualClassEdits = edits;
     const changed = [...e.target.querySelectorAll('[data-rename-course]')].filter(input=>input.value!==input.defaultValue);
     if (changed.length) patch.courseNames = Object.fromEntries(changed.map(input=>[input.dataset.renameCourse,input.value.trim()]));
     if (!Object.keys(patch).length) return notify('No changes to save.');

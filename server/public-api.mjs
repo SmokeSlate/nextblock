@@ -56,8 +56,26 @@ function visibleSettings(settings,scope){
  if(permits(scope,'courses:read'))return settings;
  return Object.fromEntries(Object.entries(settings).filter(([key])=>!courseFields.includes(key)));
 }
+function editManualClasses(current,edits){
+ if(!Array.isArray(edits)||!edits.length||edits.length>200)throw new HttpError(400,'Invalid class edits');
+ const rows=new Map(current.map(row=>[row.id,row])),seen=new Set();
+ for(const edit of edits){
+  const {id,create,remove}=object(edit);
+  if(typeof id!=='string'||seen.has(id)||create&&remove)throw new HttpError(400,'Invalid or duplicate class edit');
+  seen.add(id);
+  if(create===true?rows.has(id):!rows.has(id))throw new HttpError(409,'Classes changed. Refresh before editing this class.');
+  if(remove===true)rows.delete(id);
+  else rows.set(id,{...rows.get(id),...edit});
+ }
+ return [...rows.values()];
+}
 function saveSettings(db,env,user,body){
- const patch=validateSettings(body,{partialBlocks:true}),before=settingsFor(db,user.id),profile=publicUser(user,env);
+ const before=settingsFor(db,user.id),profile=publicUser(user,env);
+ if(body.manualClassEdits!==undefined){
+  if(body.manualClasses!==undefined)throw new HttpError(400,'Choose either individual edits or a class list');
+  body={...body,manualClasses:editManualClasses(before.manualClasses||[],body.manualClassEdits)};
+ }
+ const patch=validateSettings(body,{partialBlocks:true});
  mergeCourseNames(db,user.id,before,patch);
  if(patch.courseBlocks){
   const own=new Set(db.prepare('SELECT id FROM courses WHERE user_id=?').all(user.id).map(row=>row.id));
@@ -102,7 +120,7 @@ export async function apiV1Route({db,env,req,res,url,json,user,scope}){
  if(path==='/api/v1/settings'&&method==='GET')return json(res,{data:visibleSettings({...settingsFor(db,userId),displayName:user.name},scope)});
  if(path==='/api/v1/settings'&&method==='PATCH'){
   const body=object(await readJson(req));
-  if(courseFields.some(key=>Object.hasOwn(body,key))&&!permits(scope,'courses:write'))throw new HttpError(403,'Changing class settings requires courses:write');
+  if((Object.hasOwn(body,'manualClassEdits')||courseFields.some(key=>Object.hasOwn(body,key)))&&!permits(scope,'courses:write'))throw new HttpError(403,'Changing class settings requires courses:write');
   return json(res,{data:visibleSettings(saveSettings(db,env,user,body),scope)});
  }
  if(path==='/api/v1/schedule'&&method==='GET'){const start=date(url.searchParams.get('start')||schoolDate()),days=listNumber(url.searchParams.get('days'),{fallback:7,min:1,max:90}),config=getConfig(db),exceptions=getExceptions(db),settings=settingsFor(db,userId),presentation=schedulePresentation(settings,courseViews(db,userId).courses);return json(res,{data:Array.from({length:days},(_,i)=>{const day=daySchedule(addDays(start,i),config,exceptions,settings);return {...day,slots:presentation.displaySlots(day.slots)};}),meta:{start,days}});}

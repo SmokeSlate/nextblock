@@ -206,7 +206,7 @@ test('a delegated admin cannot manage another club or access courses with settin
  assert.equal((await call(members,{bearer})).status,403);
  assert.equal((await call(members+'/demo-jamie',{bearer,method:'PATCH',body:{}})).status,403);
  const path='/api/v1/settings';
- for(const field of ['courseBlocks','courseNames','manualClasses','hiddenCourses']){
+ for(const field of ['courseBlocks','courseNames','manualClasses','manualClassEdits','hiddenCourses']){
   assert.equal((await call(path,{bearer,method:'PATCH',body:{[field]:{}}})).status,403);
   assert.equal(Object.hasOwn((await(await call(path,{bearer})).json()).data,field),false);
  }
@@ -299,4 +299,18 @@ test('renamed courses follow assignments in Work and bootstrap until cleared',as
    assert.equal(rows.find(row=>row.course_id==='demo-B').course_name,name||'Honors Chemistry');
   }
  }
+});
+
+test('manual class edits from different devices preserve other classes and unrelated fields',async t=>{
+ const {call}=await fixture(t);
+ const {token:bearer}=await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Classes'}})).json();
+ const patch=manualClassEdits=>call('/api/v1/settings',{method:'PATCH',bearer,body:{manualClassEdits}});
+ const a='manual:11111111-1111-1111-1111-111111111111',b='manual:22222222-2222-2222-2222-222222222222';
+ assert.equal((await patch([{id:a,create:true,name:'Studio',block:'A'}])).status,200);
+ assert.equal((await patch([{id:b,create:true,name:'Art'},{id:a,room:'101'}])).status,200);
+ const saved=await(await patch([{id:a,name:'Study'}])).json();
+ assert.deepEqual(saved.data.manualClasses,[{id:a,name:'Study',block:'A',room:'101'},{id:b,name:'Art',block:'',room:''}]);
+ assert.equal((await patch([{id:a,remove:true}])).status,200);
+ assert.equal((await patch([{id:a,name:'Late write'}])).status,409);
+ assert.deepEqual((await(await call('/api/v1/settings',{bearer})).json()).data.manualClasses.map(c=>c.id),[b]);
 });

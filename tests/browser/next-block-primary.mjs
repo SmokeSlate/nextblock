@@ -309,10 +309,15 @@ try {
   assert.equal(await p.inputValue('#blockSettings [name=room-A]'),'A-7');
   await p.click('#blockSettings [type=submit]');
   await p.getByText('Classes and blocks saved').waitFor();
+  let finishRoom;
+  const roomGate=new Promise(resolve=>{finishRoom=resolve;});
+  await p.route('**/api/site/v1/settings',async route=>{await roomGate;await route.continue();},{times:1});
   await p.fill('#blockSettings [name=room-A]','A-8');
   const roomSave=p.waitForRequest(req=>req.method()==='PATCH' && req.url().endsWith('/settings'));
   await p.click('#blockSettings [type=submit]');
   const roomPatch=(await roomSave).postDataJSON();
+  assert.equal(await p.locator('#blockSettings').evaluate(el=>el.inert),true);
+  finishRoom();
   assert.deepEqual(roomPatch,{rooms:{A:'A-8'}});
   await p.waitForFunction(()=>document.querySelector('#blockSettings [name=room-A]')?.defaultValue==='A-8');
   db.prepare("UPDATE users SET settings=json_set(settings,'$.rooms.A','A-9') WHERE id='demo-user'").run();

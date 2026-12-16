@@ -42,6 +42,8 @@ Use `settings:read` for `GET /api/v1/settings` and `settings:write` for `PATCH /
 
 In `PATCH /api/v1/settings`, send only changed entries in `rooms`, `blockNames` and `courseBlocks`. Omitted keys keep their current values. An empty string clears an override or unlinks a course.
 
+Use `manualClassEdits` in the settings PATCH to change individual manual classes by ID. Send an array of objects containing `id` and the changed fields. Include `create: true` with a new ID and name to add a class or `remove: true` to delete it. Editing a deleted class returns 409. The older `manualClasses` field replaces the entire list. Send only one of these fields per request. Both require `settings:write` and `courses:write`.
+
 Course fields in settings require both permissions. To read `courseNames`, `courseBlocks`, `hiddenCourses` and `manualClasses`, request `settings:read` and `courses:read`. Changes to those fields require `settings:write` and `courses:write`. A settings-only response omits them. Delegated roster access always requires active leadership of the specific club, even if the approving account is an administrator.
 
 To rename an imported class, update its entry in `courseNames`. A class without a provider goes in `manualClasses` with a unique `id` of `manual:` followed by a lowercase UUID, a `name` and optional `block` and `room`. Submit up to 100 manual classes. Read settings first and preserve other entries when sending an updated list or name map. Manual classes also appear under `GET /courses` with `source` set to `manual`.
