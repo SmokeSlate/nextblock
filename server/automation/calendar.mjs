@@ -3,7 +3,7 @@ import {hash} from '../security.mjs';
 import {getConfig,getExceptions,transaction} from '../db.mjs';
 import {HttpError} from '../validation.mjs';
 import {profile} from './store.mjs';
-import {readiness} from './validation.mjs';
+import {readiness,calendarCourses} from './validation.mjs';
 import {daySchedule,schoolDate,addDays,zonedInstant,ZONE} from '../../public/core/schedule.js';
 import {schedulePresentation} from '../../public/core/schedule-presentation.js';
 const stamp=ms=>new Date(ms).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z');
@@ -11,10 +11,10 @@ const esc=s=>String(s).replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/,/
 export function fold(line){let out=[],part='',size=0;for(const c of line){const bytes=Buffer.byteLength(c);if(size+bytes>74){out.push(part);part=' '+c;size=1+bytes;}else{part+=c;size+=bytes;}}out.push(part);return out.join('\r\n');}
 export function desiredEvents(db,env,userId,{now=Date.now(),days=60}={}){
  const user=db.prepare('SELECT * FROM users WHERE id=?').get(userId);if(!user)throw new HttpError(404,'Account not found');
- const p=profile(db,env,userId),config=getConfig(db),settings=JSON.parse(user.settings),problems=readiness(config,settings,p.prefs);
+ const p=profile(db,env,userId),config=getConfig(db),settings=JSON.parse(user.settings),courses=calendarCourses(db,userId),problems=readiness(config,settings,p.prefs,courses);
  if(problems.length)throw new HttpError(409,problems.join(' '));
  const today=schoolDate(new Date(now)),start=addDays(today,-7),end=addDays(today,Math.max(1,Math.min(days,90))),exceptions=getExceptions(db);
- const courses=db.prepare("SELECT c.id,c.name,c.room FROM courses c LEFT JOIN course_preferences p ON p.user_id=c.user_id AND p.canonical_id=c.id WHERE c.user_id=? AND COALESCE(p.disposition,'visible')<>'hidden' ORDER BY c.id").all(userId),presentation=schedulePresentation(settings,courses),menus=new Map(db.prepare("SELECT date,items,updated_at FROM lunch WHERE school='north' AND date>=? AND date<=?").all(start,end).map(r=>[r.date,r]));
+ const presentation=schedulePresentation(settings,courses),menus=new Map(db.prepare("SELECT date,items,updated_at FROM lunch WHERE school='north' AND date>=? AND date<=?").all(start,end).map(r=>[r.date,r]));
  const events=[];
  const add=(uid,category,date,summary,begin,finish,description='',location='')=>events.push({uid,category,date,body:{summary,description,location,start:{dateTime:begin.toISOString(),timeZone:ZONE},end:{dateTime:finish.toISOString(),timeZone:ZONE},transparency:category==='assignment'?'transparent':'opaque'}});
  for(let date=start;date<=end;date=addDays(date,1)){

@@ -32,7 +32,7 @@ export function cleanSettings(db,userId){
 function autoMapCourses(db,userId){
  const row=db.prepare('SELECT settings FROM users WHERE id=?').get(userId);if(!row)return;
  const settings=JSON.parse(row.settings),courses=db.prepare('SELECT id,name,section FROM courses WHERE user_id=?').all(userId);
- const additions=detectedCourseMappings(courses,settings.courseBlocks||{});if(!Object.keys(additions).length)return;
+ const additions=detectedCourseMappings(courses,settings.courseBlocks||{},settings.manualClasses);if(!Object.keys(additions).length)return;
  settings.courseBlocks={...(settings.courseBlocks||{}),...additions};db.prepare('UPDATE users SET settings=? WHERE id=?').run(JSON.stringify(settings),userId);
 }
 function refreshVerification(db,userId,now){

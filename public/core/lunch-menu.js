@@ -48,18 +48,19 @@ export function isClosedMenu(items){
 }
 
 export function parseNorthMenuLines(description='',title=''){
+ if(isClosedMenuItem(title))return {closed:true,reason:normalizeNorthLine(title),items:[]};
  const sourceLines=String(description||'').split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
  const fallbackLines=sourceLines.length?sourceLines:String(title||'').split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
  const filtered=fallbackLines.filter(line=>!HEADER_LINE.test(line));
  if(!filtered.length)return {closed:false,reason:'',items:[]};
- if(filtered.every(line=>CLOSURE_LINE.test(normalizeNorthLine(line)))){
+ if(filtered.every(isClosedMenuItem)){
   return {closed:true,reason:normalizeNorthLine(filtered[0]),items:[]};
  }
  const items=[];
  const seen=new Set();
  const push=entry=>{
   const cleaned=normalizeNorthLine(entry);
-  if(!cleaned||HEADER_LINE.test(cleaned)||CLOSURE_LINE.test(cleaned))return;
+  if(!cleaned||HEADER_LINE.test(cleaned)||isClosedMenuItem(cleaned))return;
   const key=cleaned.toLowerCase();
   if(seen.has(key))return;
   seen.add(key);

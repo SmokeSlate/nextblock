@@ -4,6 +4,7 @@ import {fixture,NOW,ID,prefs} from './automation-fixture.mjs';
 import {profile,saveProfile} from '../server/automation/store.mjs';
 import {desiredEvents,reconcileLocal,calendarIcs,fold} from '../server/automation/calendar.mjs';
 import {createAutomationWorker} from '../server/automation/engine.mjs';
+import {replaceAcademicSnapshot,setCourseDisposition} from '../server/academic-store.mjs';
 import {readiness} from '../server/automation/validation.mjs';
 import {getConfig} from '../server/db.mjs';
 
@@ -20,8 +21,29 @@ test('calendar worker only reconciles local calendar state',async t=>{const{db,e
 test('calendar checks manual blocks against other manual and linked classes',()=>{
  const check=(courseBlocks,manual)=>readiness({verified:true},{
   lunchVariant:'early',courseBlocks,manualClasses:manual.map(block=>({block})),
- },{scheduleConfirmed:true});
+ },{scheduleConfirmed:true},Object.keys(courseBlocks).map(id=>({id})));
  assert.deepEqual(check({math:'A'},['B','','']),[]);
  assert.match(check({math:'A'},['A']).join(),/multiple courses/);
  assert.match(check({},['B','B']).join(),/multiple courses/);
+});
+
+test('imports reserve manual blocks and calendar publication only counts visible courses',t=>{
+ const {db,env}=fixture(t);
+ const settings=JSON.parse(db.prepare('SELECT settings FROM users WHERE id=?').get(ID).settings);
+ const save=()=>db.prepare('UPDATE users SET settings=? WHERE id=?').run(JSON.stringify(settings),ID);
+ settings.manualClasses=[{id:'manual:studio',name:'Art studio',block:'A',room:''}];
+ settings.courseBlocks={};
+ settings.blockNames={};
+ save();
+ replaceAcademicSnapshot(db,ID,'classroom',{courses:[{id:'new',name:'English',section:'Block A',url:'',externalId:'new'}]},{now:NOW});
+ assert.equal(JSON.parse(db.prepare('SELECT settings FROM users WHERE id=?').get(ID).settings).courseBlocks.new,undefined);
+ const publish=()=>desiredEvents(db,env,ID,{now:NOW,days:8});
+ assert.ok(publish().events.some(event=>event.body.summary.includes('Art studio')));
+ settings.courseBlocks={new:'A'};
+ save();
+ assert.throws(publish,/multiple courses/);
+ setCourseDisposition(db,ID,'new','hidden');
+ assert.ok(publish().events.some(event=>event.body.summary.includes('Art studio')));
+ setCourseDisposition(db,ID,'new','visible');
+ assert.throws(publish,/multiple courses/);
 });

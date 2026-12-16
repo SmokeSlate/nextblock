@@ -79,7 +79,8 @@ test('a closure overrides conflicting meals in either order and clears an existi
  const closed=event('DTSTART;VALUE=DATE:20260910\r\nSUMMARY:Lunch\r\nDESCRIPTION:School closed');
  const menu=db.prepare("SELECT items FROM lunch WHERE school='north' AND date='2026-09-10'");
  for(const now of ['2026-09-08T14:00:00Z','2026-09-10T14:00:00Z']){
-  for(const entries of [[closed,meal],[meal,closed]]){
+  const summaries=[closed,closed.replace('SUMMARY:Lunch','SUMMARY:School closed').replace('DESCRIPTION:School closed','DESCRIPTION:Weather closure'),closed.replace('DESCRIPTION:','DESCRIPTION:❄️ ')];
+  for(const entries of summaries.flatMap(item=>[[item,meal],[meal,item]])){
    importFeed(db,'lunch',wrap(meal),'upload',{now});
    assert.ok(menu.get());
    importFeed(db,'lunch',wrap(entries.join('\r\n')),'upload',{now});
