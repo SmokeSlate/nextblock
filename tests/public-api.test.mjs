@@ -286,3 +286,17 @@ test('block edits merge individual entries and accept explicit clears',async t=>
  assert.equal(cleared.blockNames.B,'');
  assert.equal(cleared.blockNames.A,'Writing');
 });
+
+test('renamed courses follow assignments in Work and bootstrap until cleared',async t=>{
+ const {call}=await fixture(t);
+ const {token:bearer}=await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Work'}})).json();
+ for(const name of ['Chem lab','']){
+  const response=await call('/api/v1/settings',{method:'PATCH',bearer,body:{courseNames:{'demo-B':name}}});
+  assert.equal(response.status,200);
+  const page=await(await call('/api/v1/assignments?status=all&courseId=demo-B',{bearer})).json();
+  const snapshot=await(await call('/api/bootstrap',{browser:true})).json();
+  for(const rows of [page.data,snapshot.assignments]){
+   assert.equal(rows.find(row=>row.course_id==='demo-B').course_name,name||'Honors Chemistry');
+  }
+ }
+});

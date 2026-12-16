@@ -1,3 +1,4 @@
+import {applyAssignmentNames} from './academic-store.mjs';
 import {createHash} from 'node:crypto';
 import webpush from 'web-push';
 import {schoolDate,schoolMinutes,ZONE} from '../public/core/schedule.js';
@@ -44,6 +45,7 @@ function eventsFor(db,userId,preferences,now){
  if(preferences.assignments){
   const limit=now+24*60*60*1000;
   const rows=db.prepare("SELECT a.course_id,a.id,a.title,a.due_at,c.name course_name FROM assignments a JOIN courses c ON c.user_id=a.user_id AND c.id=a.course_id LEFT JOIN course_preferences p ON p.user_id=a.user_id AND p.canonical_id=a.course_id LEFT JOIN assignment_overrides o ON o.user_id=a.user_id AND o.course_id=a.course_id AND o.assignment_id=a.id WHERE a.user_id=? AND a.due_at IS NOT NULL AND a.state NOT IN ('TURNED_IN','RETURNED','EXCUSED') AND o.completed_at IS NULL AND COALESCE(p.disposition,'visible')='visible'").all(userId);
+  applyAssignmentNames(db,userId,rows);
   for(const row of rows){const due=Date.parse(row.due_at);if(Number.isFinite(due)&&due>now&&due<=limit)events.push({key:`assignment:${row.course_id}:${row.id}:${row.due_at}`,payload:assignmentPayload(row,now)});}
  }
  if(preferences.announcements){

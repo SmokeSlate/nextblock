@@ -32,13 +32,14 @@ test('notification subscriptions are private, device-scoped, and validated',asyn
 
 test('background delivery sends each due assignment and active school alert once per device',async t=>{
  const sent=[];const {db,service}=fixture(t,{send:async(subscription,payload)=>sent.push({subscription,payload})});
+ db.prepare("UPDATE users SET settings=json_set(settings,'$.courseNames.demo-B','Chem lab') WHERE id='demo-user'").run();
  db.prepare("UPDATE assignments SET due_at='2026-09-08T18:00:00Z' WHERE user_id='demo-user' AND id='1'").run();
  db.prepare("UPDATE assignments SET due_at='2026-09-08T19:00:00Z',state='TURNED_IN' WHERE user_id='demo-user' AND id='2'").run();
  await service.subscribe('demo-user',subscription());
  assert.equal(await service.tick(),2);
  assert.deepEqual(sent.map(item=>item.payload.kind).sort(),['announcement','assignment']);
  const assignment=sent.find(item=>item.payload.kind==='assignment').payload;
- assert.match(assignment.body,/Honors Chemistry/);
+ assert.match(assignment.body,/Chem lab/);
  assert.ok(assignment.body.includes(' · '));assert.ok(assignment.body.length<=180);
  assert.equal(assignment.url,'/#planner');
  assert.equal(await service.tick(),0);

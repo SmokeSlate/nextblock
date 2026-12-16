@@ -76,8 +76,19 @@ const assignmentSelect = `SELECT a.*,c.name AS course_name,c.source,c.url AS cou
 const assignmentOrder = 'ORDER BY a.due_at IS NULL,a.due_at,a.id';
 const assignmentView = ({user_id,...row})=>({...row,state:row.effective_state,manual_completion_allowed:!!row.manual_completion_allowed,manual_completed_at:row.manual_completed_at||null,completion_url:assignmentCompletionUrl({...row,state:row.effective_state})});
 
+// Apply personal names only to the query result, keeping the imported course intact.
+export function applyAssignmentNames(db,userId,rows){
+ if(!rows.length)return;
+ const raw=db.prepare("SELECT json_extract(settings,'$.courseNames') AS names FROM users WHERE id=?").get(userId)?.names;
+ if(!raw)return;
+ const names=JSON.parse(raw);
+ for(const row of rows)if(Object.hasOwn(names,row.course_id)&&names[row.course_id])row.course_name=names[row.course_id];
+}
+
 export function assignmentViews(db,userId){
- return db.prepare(`${assignmentSelect} WHERE a.user_id=? ${assignmentOrder}`).all(userId).map(assignmentView);
+ const rows=db.prepare(`${assignmentSelect} WHERE a.user_id=? ${assignmentOrder}`).all(userId);
+ applyAssignmentNames(db,userId,rows);
+ return rows.map(assignmentView);
 }
 
 export function assignmentPage(db,userId,{status,courseId,from,until,limit,offset}){
@@ -90,6 +101,7 @@ export function assignmentPage(db,userId,{status,courseId,from,until,limit,offse
  const count=db.prepare(`SELECT COUNT(*) n ${assignmentFrom} ${filter}`).get(...args).n;
  const data=db.prepare(`${assignmentSelect} ${filter} ${assignmentOrder} LIMIT ? OFFSET ?`).all(...args,limit,offset)
   .map(row=>assignmentView({...row,late:!!row.late}));
+ applyAssignmentNames(db,userId,data);
  return {data,meta:{count,limit,offset}};
 }
 
