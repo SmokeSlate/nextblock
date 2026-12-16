@@ -2,6 +2,13 @@ import Foundation
 import Security
 @testable import NextBlock
 
+final class TestAlerts: AccountAlerts {
+  var pending = ["Old assignment"]
+  var delivered = ["Old course"]
+  func removeAllPendingNotificationRequests() { pending.removeAll() }
+  func removeAllDeliveredNotifications() { delivered.removeAll() }
+}
+
 @main
 struct AppChecks {
   @MainActor
@@ -26,6 +33,19 @@ struct AppChecks {
     let cleared = WorkEditor.changes(from: task, title: task.title, notes: "", done: false,
       remind: false, date: nil, time: nil, estimate: nil)
     precondition(cleared["due_date"] is NSNull && cleared["due_time"] is NSNull && cleared["estimate_minutes"] is NSNull)
+    let alerts = TestAlerts()
+    Vault.clearAlerts(alerts)
+    precondition(alerts.pending.isEmpty && alerts.delivered.isEmpty)
+    let today = Date()
+    let key = School.key(today)
+    var calendar = Sample.school()
+    calendar.days.removeAll { $0.date == key }
+    calendar.meals.removeAll { $0.date == key }
+    let day = Day(date: key, open: true, slots: [])
+    let menus = ["north", "south"].map { Meal(date: key, school: $0, items: ["Soup"]) }
+    for _ in 0..<2 { calendar.addSchedule(([day], menus)) }
+    precondition(calendar.day(today) != nil && calendar.menu(today, "north") == ["Soup"])
+    precondition(calendar.meals.filter { $0.date == key }.count == 2)
     let cache = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: cache) }

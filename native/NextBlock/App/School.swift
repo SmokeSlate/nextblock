@@ -133,6 +133,12 @@ struct SchoolData: Codable {
   var work: [Work]
   var updated = Date()
 
+  mutating func addSchedule(_ current: (days: [Day], meals: [Meal])) {
+    let loaded = Set(days.map(\.date))
+    days.append(contentsOf: current.days.filter { !loaded.contains($0.date) })
+    days.sort { $0.date < $1.date }
+    meals.append(contentsOf: current.meals.filter { !loaded.contains($0.date) })
+  }
   func day(_ date: Date) -> Day? {
     let key = School.key(date)
     return days.first { $0.date == key }

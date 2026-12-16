@@ -1,6 +1,15 @@
 import CryptoKit
 import Foundation
 import Security
+#if os(iOS)
+  import UserNotifications
+  extension UNUserNotificationCenter: AccountAlerts {}
+#endif
+
+protocol AccountAlerts {
+  func removeAllPendingNotificationRequests()
+  func removeAllDeliveredNotifications()
+}
 
 enum Vault {
   static var query: [String: Any] {
@@ -31,8 +40,18 @@ enum Vault {
       guard status == errSecSuccess || status == errSecItemNotFound else { throw Failure.unavailable }
     }
   }
+  static func clearAlerts(_ alerts: AccountAlerts) {
+    alerts.removeAllPendingNotificationRequests()
+    alerts.removeAllDeliveredNotifications()
+  }
   #if os(iOS)
-    static func retireLegacyStorage() throws {
+    static func retireLegacyStorage(signingOut: Bool = false) throws {
+      // The Swift app has no local alert scheduler. Retire the old app's queue once.
+      let key = "nextblock.retiredMAUIAlerts"
+      if signingOut || !UserDefaults.standard.bool(forKey: key) {
+        clearAlerts(UNUserNotificationCenter.current())
+        UserDefaults.standard.set(true, forKey: key)
+      }
       guard let id = Bundle.main.bundleIdentifier else { throw Failure.unavailable }
       let directory = try FileManager.default.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
       try retireLegacyStorage(bundleID: id, directory: directory) { SecItemDelete($0 as CFDictionary) }
@@ -64,7 +83,7 @@ enum Vault {
   static let cache = URL.cachesDirectory.appending(path: "school.sealed")
   static func clear() {
     #if os(iOS)
-      try? retireLegacyStorage()
+      try? retireLegacyStorage(signingOut: true)
     #endif
     SecItemDelete(query as CFDictionary)
     try? FileManager.default.removeItem(at: cache)
@@ -210,22 +229,22 @@ struct API {
     }
     return rows
   }
-  func schedule(_ date: Date) async throws -> [Day] {
-    let start = School.key(School.add(School.week(date)[0], -14))
-    return try await get("schedule?start=" + start + "&days=49")
-  }
-  func load(_ date: Date) async throws -> SchoolData {
+  func schedule(_ date: Date) async throws -> (days: [Day], meals: [Meal]) {
     let start = School.key(School.add(School.week(date)[0], -14))
     let range = "?start=" + start + "&days=49"
+    async let days: [Day] = get("schedule" + range)
+    async let meals: [Meal] = list("lunch" + range)
+    return try await (days, meals)
+  }
+  func load(_ date: Date) async throws -> SchoolData {
     async let person: Person = get("me")
     async let prefs: Preferences = get("settings")
     async let courses: [Course] = list("courses")
-    async let days = schedule(date)
-    async let meals: [Meal] = list("lunch" + range)
+    async let calendar = schedule(date)
     async let assignments: [Work] = list("assignments?status=all")
     async let tasks: [Work] = list("tasks")
     var data = try await SchoolData(
-      person: person, prefs: prefs, courses: courses, days: days, meals: meals,
+      person: person, prefs: prefs, courses: courses, days: calendar.days, meals: calendar.meals,
       work: assignments + tasks)
     data.prepare()
     return data

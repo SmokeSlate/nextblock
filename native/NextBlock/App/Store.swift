@@ -243,10 +243,7 @@ final class Store {
         let api = API(token: token)
         var incoming = try await api.load(target)
         if incoming.day(.now) == nil {
-          let current = try await api.schedule(.now)
-          let loaded = Set(incoming.days.map(\.date))
-          incoming.days.append(contentsOf: current.filter { !loaded.contains($0.date) })
-          incoming.days.sort { $0.date < $1.date }
+          incoming.addSchedule(try await api.schedule(.now))
         }
         return incoming
       }
