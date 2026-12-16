@@ -1688,7 +1688,7 @@ public abstract class DataPage : ContentPage
     protected readonly bool IsModal;
     private readonly Label status = Ui.Detail("");
     private readonly Border pinnedDivider;
-    private bool loading;
+    private readonly PageReload reload = new();
 
     protected DataPage(string title, WickCentralApi api, bool inlineRefresh = false, bool modal = false)
     {
@@ -1939,15 +1939,15 @@ public abstract class DataPage : ContentPage
 
     protected async Task Reload(bool showLoading = true)
     {
-        if (loading) return;
-        loading = true;
-        if (showLoading) SetStatus("Loading...");
-        try { await Render(); SetStatus(""); }
-        catch (CacheInvalidatedException) { SetStatus(""); }
-        catch (WickCentralApiException error) when (error.StatusCode == 401)
-        { SetStatus("Your API token expired or was revoked. Reconnect in Settings."); }
-        catch (Exception error) { SetStatus(error.Message); }
-        finally { loading = false; }
+        await reload.Run(async () =>
+        {
+            if (showLoading) SetStatus("Loading...");
+            try { await Render(); SetStatus(""); }
+            catch (CacheInvalidatedException) { throw; }
+            catch (WickCentralApiException error) when (error.StatusCode == 401)
+            { SetStatus("Your API token expired or was revoked. Reconnect in Settings."); }
+            catch (Exception error) { SetStatus(error.Message); }
+        });
     }
 
     private void SetStatus(string text)
@@ -3478,7 +3478,8 @@ public sealed class WorkPage : DataPage
     {
         var hasFreshAssignments = Api.TryCachedAssignments("all", out var cachedA, out var expA) && !expA;
         var hasFreshTasks = Api.TryCachedTasks(out var cachedT, out var expT) && !expT;
-        if (hasFreshAssignments && hasFreshTasks && savedAssignments is not null && savedTasks is not null && Body.Children.Count > 0)
+        if (hasFreshAssignments && hasFreshTasks && ReferenceEquals(savedAssignments, cachedA) &&
+            ReferenceEquals(savedTasks, cachedT) && Body.Children.Count > 0)
             return;
 
         var assignmentsRequest = hasFreshAssignments ? Task.FromResult(cachedA) : Api.Assignments("all");

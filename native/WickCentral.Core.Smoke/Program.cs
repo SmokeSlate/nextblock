@@ -300,6 +300,27 @@ foreach (var pauseAt in new[] { 0, 1 })
         throw new Exception("A stale load fetched another page or committed data");
 }
 
+{
+    var page = new PageReload();
+    var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var reads = 0;
+    var client = new WickCentralApi(new HttpClient(new DelayedHandler(async _ =>
+    {
+        var current = ++reads;
+        if (current == 1) await release.Task;
+        return Response(JsonSerializer.Serialize(new { data = new[] { new { id = "t", title = "Study", done = current > 1 } } }));
+    }))) { Token = "test" };
+    var displayed = false;
+    async Task Render() => displayed = (await client.Tasks()).Single().Done;
+    var first = page.Run(Render);
+    client.InvalidateAll();
+    await page.Run(Render);
+    await page.Run(Render);
+    release.SetResult();
+    await first.WaitAsync(TimeSpan.FromSeconds(5));
+    if (reads != 2 || !displayed) throw new Exception("Refresh during Work loading left the old view or did duplicate reads");
+}
+
 foreach (var key in new[] { "tasks", "assignments_all", "assignments_upcoming" })
 {
     var folder = Directory.CreateTempSubdirectory("nb-revision-");
