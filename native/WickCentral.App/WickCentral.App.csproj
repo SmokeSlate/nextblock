@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFrameworks>net8.0-android;net10.0-ios;net10.0-maccatalyst;net8.0-windows10.0.19041.0</TargetFrameworks>
+    <TargetFrameworks>net8.0-android;net8.0-windows10.0.19041.0</TargetFrameworks>
     <TargetFrameworks Condition="'$(TargetFrameworksOverride)' != ''">$(TargetFrameworksOverride)</TargetFrameworks>
     <OutputType>Exe</OutputType>
     <RootNamespace>WickCentral.App</RootNamespace>
@@ -8,39 +8,28 @@
     <SingleProject>true</SingleProject>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <ApplicationTitle>WickCentral</ApplicationTitle>
+    <ApplicationTitle>Next Block</ApplicationTitle>
     <ApplicationId>gg.smke.wickcentral</ApplicationId>
-    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
-    <ApplicationVersion>1</ApplicationVersion>
-    <DefineConstants Condition="'$(WickCentralUnsignedMac)' == 'true'">$(DefineConstants);WICKCENTRAL_UNSIGNED_MAC</DefineConstants>
-    <SupportedOSPlatformVersion Condition="$(TargetFramework.Contains('-ios'))">15.0</SupportedOSPlatformVersion>
-    <SupportedOSPlatformVersion Condition="$(TargetFramework.Contains('-maccatalyst'))">17.0</SupportedOSPlatformVersion>
+    <ApplicationDisplayVersion>2.0.2</ApplicationDisplayVersion>
+    <ApplicationVersion>27</ApplicationVersion>
     <SupportedOSPlatformVersion Condition="$(TargetFramework.Contains('-android'))">24.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="$(TargetFramework.Contains('-windows'))">10.0.19041.0</SupportedOSPlatformVersion>
-    <CodeSignEntitlements Condition="$(TargetFramework.Contains('-maccatalyst'))">Platforms/MacCatalyst/Entitlements.plist</CodeSignEntitlements>
-    <CodeSignEntitlements Condition="$(TargetFramework.Contains('-maccatalyst')) and '$(CodesignKey)' != ''">Platforms/MacCatalyst/Entitlements.Signed.plist</CodeSignEntitlements>
     <WindowsPackageType Condition="$(TargetFramework.Contains('-windows'))">None</WindowsPackageType>
     <AndroidSdkDirectory Condition="$(TargetFramework.Contains('-android')) and '$(AndroidSdkDirectory)' == '' and '$(ANDROID_HOME)' != ''">$(ANDROID_HOME)</AndroidSdkDirectory>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Maui.Controls" Version="10.0.110" Condition="$(TargetFramework.Contains('net10.0-'))" />
-    <PackageReference Include="Microsoft.Maui.Controls" Version="8.0.100" Condition="!$(TargetFramework.Contains('net10.0-'))" />
-    <PackageReference Include="Plugin.LocalNotification" Version="14.1.2" Condition="$(TargetFramework.Contains('net10.0-'))" />
+    <PackageReference Include="Microsoft.Maui.Controls" Version="8.0.100" />
+    <MauiIcon Include="Resources\AppIcon\icon.png" Color="#254B42" />
+    <MauiSplashScreen Include="Resources\Splash\splash_logo.svg" Color="#254B42" BaseSize="116,116" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Plugin.LocalNotification" Version="11.1.4" Condition="$(TargetFramework.Contains('-windows'))" />
     <ProjectReference Include="..\WickCentral.Core\WickCentral.Core.csproj" />
-    <MauiIcon Include="Resources\AppIcon\icon.png" Color="#254B42" />
-    <MauiSplashScreen Include="Resources\Splash\splash_logo.svg" Color="#254B42" BaseSize="164,180" />
-    <MauiImage Include="Resources\Images\*.svg" Exclude="Resources\Images\logo_mark.svg" BaseSize="24,24" />
-    <MauiImage Include="Resources\Images\logo_mark.svg" BaseSize="164,180" />
-  </ItemGroup>
-  <ItemGroup Condition="$(TargetFramework.Contains('-ios')) and Exists('Platforms\iOS\WidgetExtension\build\libWickCentralActivityBridge.a')">
-    <NativeReference Include="Platforms\iOS\WidgetExtension\build\libWickCentralActivityBridge.a">
-      <Kind>Static</Kind>
-      <ForceLoad>true</ForceLoad>
-      <SmartLink>false</SmartLink>
-      <Frameworks>Foundation UIKit SwiftUI WidgetKit</Frameworks>
-      <WeakFrameworks>ActivityKit</WeakFrameworks>
-      <LinkerFlags>-L/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos -L/usr/lib/swift -Wl,-rpath,/usr/lib/swift -Wl,-rpath,@executable_path/Frameworks</LinkerFlags>
-    </NativeReference>
+    <MauiFont Include="Resources\Fonts\*.ttf" />
+    <MauiAsset Include="Resources\Fonts\*.txt" LogicalName="%(Filename)%(Extension)" />
+    <MauiImage Include="Resources\Images\*.svg" Exclude="Resources\Images\logo_mark.svg;Resources\Images\nextblock_*.svg;Resources\Images\daybook_campus.svg" BaseSize="24,24" />
+    <MauiImage Include="Resources\Images\nextblock_*.svg" BaseSize="224,30" />
+    <MauiImage Include="Resources\Images\daybook_campus.svg" BaseSize="350,172" />
+    <MauiImage Include="Resources\Images\logo_mark.svg" BaseSize="116,116" />
   </ItemGroup>
 </Project>

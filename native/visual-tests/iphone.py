@@ -1,4 +1,4 @@
-"""Capture and check the signed-in WickCentral iPhone simulator screens.
+"""Capture and check the signed-in Next Block iPhone simulator screens.
 
 Run on the Mac after installing the simulator build:
     python3 native/visual-tests/iphone.py <simulator-udid>
@@ -207,7 +207,7 @@ tab(2)
 scroll_to_top()
 capture("classes", ("Classes", "This term"))
 tap_after_scrolling("More ⋯")
-capture("class-actions", ("Hide course", "Remove from WickCentral"), modal=True)
+capture("class-actions", ("Hide course", "Remove from Next Block"), modal=True)
 tap_label("Cancel")
 
 tab(3)

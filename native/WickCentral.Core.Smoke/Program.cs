@@ -15,7 +15,7 @@ if (args is ["--verify-feed", var feedFile, var platform])
 {
     var bytes = await File.ReadAllBytesAsync(feedFile);
     var feedHttp = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) }));
-    var checkedFeed = await new UpdateClient(feedHttp, new Uri("https://wc.smke.gg/native-releases/stable.json"))
+    var checkedFeed = await new UpdateClient(feedHttp, new Uri("https://nextblock.fyi/native-releases/stable.json"))
         .Check(platform, "0.0", 0);
     if (checkedFeed is null) throw new Exception($"Signed feed has no {platform} release");
     Console.WriteLine($"Pinned key verified {checkedFeed.Version} ({checkedFeed.Build}).");
@@ -37,7 +37,9 @@ var api = new WickCentralApi(new HttpClient(new StubHandler(request =>
         "/api/v1/settings" when request.Method == HttpMethod.Patch => """{"data":{"blockNames":{},"rooms":{},"lunchOrderDays":{"2026-11-09":"eat_then_meet"}}}""",
         "/api/v1/settings" => """{"data":{"blockNames":{},"rooms":{},"lunchOrderDays":{}}}""",
         "/api/v1/courses/course-1" when request.Method == HttpMethod.Patch => """{"data":{"id":"course-1","name":"Math"}}""",
-        "/api/v1/tasks?limit=500" when request.Method == HttpMethod.Get => """{"data":[{"id":"task-1","title":"Read","due_date":null,"done":false}]}""",
+        "/api/v1/tasks?limit=500" when request.Method == HttpMethod.Get => """{"data":[{"id":"task-1","title":"Read","due_date":"2026-11-09","due_time":"15:45","estimate_minutes":25,"done":false}]}""",
+        "/api/v1/assignments?status=all&limit=500" => """{"data":[{"id":"1","course_id":"course-1","title":"Review","course_name":"Math","estimate_minutes":35}]}""",
+        "/api/v1/assignments/course-1/1/estimate" when request.Method == HttpMethod.Patch => """{"data":{"estimate_minutes":null}}""",
         "/api/v1/tasks/task-1" when request.Method == HttpMethod.Patch => """{"data":{"id":"task-1","title":"Read","due_date":null,"done":true}}""",
         _ => throw new Exception($"Unexpected request: {request.Method} {path}")
     };
@@ -64,7 +66,67 @@ await api.SetCourseBlock("course-1", "B");
 if (!requestBodies.Last().Contains("\"block\":\"B\"")) throw new Exception("Course block update failed");
 var task = (await api.Tasks()).Single();
 if ((await api.SetTaskDone(task.Id, true)).Done != true) throw new Exception("Task mutation mapping failed");
+if (task.EstimateMinutes != 25 || task.DueTime != "15:45") throw new Exception("Task details were lost");
+await api.SaveTaskDetails(task, task.Title, new DateOnly(2026,11,9), new TimeOnly(9,30), 25, task.Done);
+if (requestBodies.Last() != """{"due_time":"09:30"}""") throw new Exception("A time edit overwrote the day");
+await api.SaveTaskDetails(task, task.Title, new DateOnly(2026,11,10), new TimeOnly(15,45), 25, task.Done);
+if (requestBodies.Last() != """{"due_date":"2026-11-10"}""") throw new Exception("A day edit overwrote the time");
+await api.SaveTaskDetails(task, "Study", new DateOnly(2026,11,9), new TimeOnly(15,45), 25, false);
+if (requestBodies.Last() != """{"title":"Study"}""") throw new Exception("Rename should not overwrite time or estimate");
+await api.SaveTaskDetails(task, task.Title, null, null, null, task.Done);
+if (!requestBodies.Last().Contains("\"estimate_minutes\":null") || !requestBodies.Last().Contains("\"due_time\":null")) throw new Exception("Clearing task details failed");
+var assignment = (await api.Assignments("all")).Single();
+if (assignment.EstimateMinutes != 35) throw new Exception("Assignment estimate missing");
+await api.SetAssignmentEstimate(assignment, 55);
+if (requestBodies.Last() != """{"estimate_minutes":55}""") throw new Exception("Changing assignment estimate failed");
+await api.SetAssignmentEstimate(assignment, null);
+if (requestBodies.Last() != """{"estimate_minutes":null}""") throw new Exception("Clearing assignment estimate failed");
 if (requests.Any(request => request.Headers.Authorization?.ToString() != "Bearer wc_pat_test")) throw new Exception("Missing bearer authentication");
+await api.SaveTaskDetails(task, task.Title, new DateOnly(2026, 11, 10), new TimeOnly(8, 30), 50, false, notes: "Review notes", notify: true);
+using (var update = JsonDocument.Parse(requestBodies.Last()))
+{
+    var data = update.RootElement;
+    if (data.GetProperty("due_time").GetString() != "08:30" || data.GetProperty("estimate_minutes").GetInt32() != 50 ||
+        !data.GetProperty("notify").GetBoolean() || data.GetProperty("notes").GetString() != "Review notes")
+        throw new Exception("Editing a timed reminder failed");
+}
+await api.SaveTaskDetails(task with { Notify = true }, task.Title, null, null, null, false);
+if (!requestBodies.Last().Contains("\"notify\":false")) throw new Exception("Removing a deadline should clear its reminder");
+
+var manualBlock = "A";
+var paged = new WickCentralApi(new HttpClient(new StubHandler(request =>
+{
+    var path = request.RequestUri!.PathAndQuery;
+    string body;
+    if (path == "/api/v1/courses?limit=500")
+        body = JsonSerializer.Serialize(new { data = new[] { new { id = "manual:1", name = "Studio", block = manualBlock, source = "manual" } } });
+    else if (path == "/api/v1/settings" && request.Method == HttpMethod.Patch)
+    {
+        using var update = JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+        manualBlock = update.RootElement.GetProperty("manualClasses")[0].GetProperty("block").GetString()!;
+        body = """{"data":{"blockNames":{},"rooms":{}}}""";
+    }
+    else if (path.StartsWith("/api/v1/assignments?") || path.StartsWith("/api/v1/tasks?"))
+    {
+        var offset = path.Contains("&offset=500") ? 500 : 0;
+        var rows = Enumerable.Range(offset, offset == 0 ? 500 : 1)
+            .Select(i => new { id = i.ToString(), title = "Item", course_id = "math", done = i < 500, state = i < 500 ? "RETURNED" : "NEW" });
+        body = JsonSerializer.Serialize(new { data = rows, meta = new { count = 501 } });
+    }
+    else throw new Exception("Unexpected page request " + path);
+    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+}))) { Token = "wc_pat_test" };
+await paged.Courses();
+foreach (var block in new[] { "B", "A" })
+{
+    if (!paged.TryCachedCourses(out _, out _)) throw new Exception("Expected warm course cache");
+    await paged.UpdateScheduleSettings(new { manualClasses = new[] { new ManualClass("manual:1", "Studio", "", block) } });
+    if (paged.TryCachedCourses(out _, out _) || (await paged.Courses()).Single().Block != block)
+        throw new Exception("A manual block edit left the old course cached");
+}
+if ((await paged.Assignments("all")).Single(item => item.State == "NEW").Id != "500" ||
+    (await paged.Tasks()).Single(item => !item.Done).Id != "500")
+    throw new Exception("The last work page is missing");
 var today = SchoolClock.Today();
 var weekStart = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
 var scheduleFetches = 0;
@@ -131,7 +193,7 @@ catch (InvalidOperationException error) when (error.Message == "OAuth state did 
 using var releaseKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
 var publicKey = releaseKey.ExportSubjectPublicKeyInfoPem();
 var download = Encoding.UTF8.GetBytes("verified native installer bytes");
-var updateArtifact = new UpdateArtifact("https://wc.smke.gg/native-releases/test.exe", Convert.ToHexString(SHA256.HashData(download)), download.Length);
+var updateArtifact = new UpdateArtifact("https://nextblock.fyi/native-releases/test.exe", Convert.ToHexString(SHA256.HashData(download)), download.Length);
 var updateRelease = new UpdateRelease("1.0.1", 2, "A faster schedule.", new() { ["windows"] = updateArtifact });
 var updatePayload = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(updateRelease));
 var updateSignature = releaseKey.SignData(updatePayload, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
@@ -139,7 +201,7 @@ var envelope = JsonSerializer.Serialize(new UpdateEnvelope(Convert.ToBase64Strin
 var releaseHttp = new HttpClient(new StubHandler(request => request.RequestUri!.AbsolutePath.EndsWith(".json")
     ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(envelope, Encoding.UTF8, "application/json") }
     : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(download) }));
-var updates = new UpdateClient(releaseHttp, new Uri("https://wc.smke.gg/native-releases/stable.json"), publicKey);
+var updates = new UpdateClient(releaseHttp, new Uri("https://nextblock.fyi/native-releases/stable.json"), publicKey);
 if ((await updates.Check("windows", "1.0", 1))?.Version != "1.0.1" ||
     await updates.Check("windows", "1.0.1", 2) is not null || await updates.Check("windows", "1.0", 2) is not null)
     throw new Exception("Update version comparison failed");
@@ -155,7 +217,7 @@ try
 finally { File.Delete(updatePath); }
 var forgedEnvelope = JsonSerializer.Serialize(new UpdateEnvelope(Convert.ToBase64String(Encoding.UTF8.GetBytes("{}")), Convert.ToBase64String(updateSignature)));
 var forgedHttp = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(forgedEnvelope, Encoding.UTF8, "application/json") }));
-try { await new UpdateClient(forgedHttp, new Uri("https://wc.smke.gg/native-releases/stable.json"), publicKey).Check("windows", "1.0", 1); throw new Exception("Forged update feed was accepted"); }
+try { await new UpdateClient(forgedHttp, new Uri("https://nextblock.fyi/native-releases/stable.json"), publicKey).Check("windows", "1.0", 1); throw new Exception("Forged update feed was accepted"); }
 catch (InvalidDataException) { }
 var surrogateLunchApi = new WickCentralApi(new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
 {
@@ -168,7 +230,205 @@ if (surrogateLunch.Summary != "🍲 Soup, 🥪 Sandwich, … +2 more" || surroga
     throw new Exception($"Lone surrogate lunch payload failed to sanitize: {surrogateLunch.Summary}");
 if (WickCentralApi.SanitizeJsonSurrogates("""{"text":"\\ud83e"}""") != """{"text":"\\ud83e"}""")
     throw new Exception("Escaped backslash before surrogate text was corrupted");
+static HttpResponseMessage Response(string json) => new(HttpStatusCode.OK)
+{
+    Content = new StringContent(json, Encoding.UTF8, "application/json")
+};
+
+foreach (var approve in new[] { false, true })
+{
+    var store = new TestSecrets();
+    var client = new WickCentralApi(new HttpClient(new StubHandler(_ => Response("""{"data":{"id":"new"}}"""))));
+    var signIn = new NativeSignIn(client, new CredentialStore(store));
+    var approval = new TaskCompletionSource<OAuthTokens>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var saves = 0;
+    client.OnTokensChanged = _ => { saves++; return Task.CompletedTask; };
+    var pending = signIn.WithSchool(_ => approval.Task);
+    if (await signIn.WithToken("blocked") || client.Token != null) throw new Exception("Two sign-ins overlapped");
+    signIn.Cancel();
+    // Simulate an external session replacement, even if the provider ignores cancellation.
+    client.Token = "replacement";
+    if (approve) approval.SetResult(new OAuthTokens("old", "refresh", 900, "Bearer"));
+    else approval.SetException(new TimeoutException());
+    if (await pending || signIn.Busy || client.Token != "replacement" || saves != 0)
+        throw new Exception("A stale school attempt replaced or cleared a newer login");
+    client.ClearTokens();
+    if (!await signIn.WithToken("personal") || await store.GetAsync("wickcentral.apiToken") != "personal")
+        throw new Exception("Could not connect with a token after cancellation");
+    client.ClearTokens();
+    if (!await signIn.WithSchool(_ => Task.FromResult(new OAuthTokens("school", "refresh", 900, "Bearer")))
+        || client.Token != "school" || saves != 1) throw new Exception("School sign-in did not commit exactly once");
+}
+
+{
+    var store = new TestSecrets();
+    var client = new WickCentralApi(new HttpClient(new StubHandler(_ => Response("""{"data":{"id":"test"}}"""))));
+    var signIn = new NativeSignIn(client, new CredentialStore(store));
+    client.OnTokensChanged = async tokens =>
+    {
+        await store.SetAsync("wickcentral.oauthRefresh", tokens.RefreshToken);
+        signIn.Cancel();
+    };
+    var saved = await signIn.WithSchool(_ => Task.FromResult(new OAuthTokens("school", "refresh", 900, "Bearer")));
+    if (saved || client.Token != null || await store.GetAsync("wickcentral.oauthRefresh") != null)
+        throw new Exception("Leaving Connect during a credential write preserved an abandoned sign-in");
+}
+
+foreach (var pauseAt in new[] { 0, 1 })
+{
+    var paused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var reads = 0;
+    var client = new WickCentralApi(new HttpClient(new DelayedHandler(async request =>
+    {
+        var index = reads++;
+        if (index == pauseAt)
+        {
+            paused.SetResult();
+            await resume.Task; // Simulate a transport that ignores cancellation.
+        }
+        return Response("""{"data":[{"id":"old","title":"Private","notes":"A"}],"meta":{"count":2}}""");
+    }))) { Token = "account-a" };
+    var original = client.Tasks();
+    await paused.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    if (pauseAt == 0) client.ClearTokens();
+    client.Token = "account-b";
+    resume.SetResult();
+    try { await original; throw new Exception("A previous account's tasks crossed a sign-in"); }
+    catch (OperationCanceledException) { }
+    if (reads != pauseAt + 1 || client.TryCachedTasks(out _, out _))
+        throw new Exception("A stale load fetched another page or committed data");
+}
+
+{
+    var page = new PageReload();
+    var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var reads = 0;
+    var client = new WickCentralApi(new HttpClient(new DelayedHandler(async _ =>
+    {
+        var current = ++reads;
+        if (current == 1) await release.Task;
+        return Response(JsonSerializer.Serialize(new { data = new[] { new { id = "t", title = "Study", done = current > 1 } } }));
+    }))) { Token = "test" };
+    var displayed = false;
+    async Task Render() => displayed = (await client.Tasks()).Single().Done;
+    var first = page.Run(Render);
+    client.InvalidateAll();
+    await page.Run(Render);
+    await page.Run(Render);
+    release.SetResult();
+    await first.WaitAsync(TimeSpan.FromSeconds(5));
+    if (reads != 2 || !displayed) throw new Exception("Refresh during Work loading left the old view or did duplicate reads");
+}
+
+foreach (var key in new[] { "tasks", "assignments_all", "assignments_upcoming" })
+{
+    var folder = Directory.CreateTempSubdirectory("nb-revision-");
+    try
+    {
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var estimate = 10;
+        var client = new WickCentralApi(new HttpClient(new DelayedHandler(async req =>
+        {
+            if (req.Method == HttpMethod.Patch)
+            {
+                estimate = 42;
+                return Response("""{"data":{}}""");
+            }
+            var snapshot = estimate;
+            if (snapshot == 10) { held.SetResult(); await release.Task; }
+            return Response(JsonSerializer.Serialize(new {
+                data = new[] { new { id = "t", course_id = "c", title = "Study", estimate_minutes = snapshot } }
+            }));
+        })), write => write()) { Token = "test", CacheDirectory = folder.FullName };
+        var status = key.Split('_').Last();
+        async Task<int?> Load() => key == "tasks" ? (await client.Tasks()).Single().EstimateMinutes
+            : (await client.Assignments(status)).Single().EstimateMinutes;
+        var stale = Load();
+        await held.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        if (key == "tasks") await client.SaveTaskDetails(task, task.Title, null, null, 42, task.Done);
+        else await client.SetAssignmentEstimate(assignment, 42);
+        if (await Load() != 42) throw new Exception("Post-edit read failed");
+        release.SetResult();
+        try { await stale; throw new Exception("A delayed read returned old work"); }
+        catch (CacheInvalidatedException) { }
+        var fresh = key == "tasks"
+            ? client.TryCachedTasks(out var tasks, out _) && tasks.Single().EstimateMinutes == 42
+            : client.TryCachedAssignments(status, out var items, out _) && items.Single().EstimateMinutes == 42;
+        var disk = File.ReadAllText(Path.Combine(folder.FullName, $"wc_v1_{key}.json"));
+        if (!fresh || !disk.Contains("\"estimate_minutes\":42")) throw new Exception($"Old {key} replaced the latest estimate");
+    }
+    finally { folder.Delete(true); }
+}
+
+var writes = new Queue<Action>();
+var directory = Directory.CreateTempSubdirectory("nb-work-");
+try
+{
+    var delayedDisk = new WickCentralApi(new HttpClient(new StubHandler(_ =>
+        Response("""{"data":[{"id":"old","title":"Private","notes":"A"}]}"""))), writes.Enqueue)
+        { Token = "account-a", CacheDirectory = directory.FullName };
+    await delayedDisk.Tasks();
+    if (writes.Count != 1) throw new Exception("Expected one deferred write");
+    delayedDisk.ClearTokens();
+    delayedDisk.Token = "account-b";
+    writes.Dequeue()();
+    if (directory.GetFiles().Length != 0 || delayedDisk.TryCachedTasks(out _, out _))
+        throw new Exception("A deferred cache write survived sign-out");
+}
+finally { directory.Delete(true); }
+
+var rotation = new WickCentralApi(new HttpClient(new StubHandler(req =>
+    Response(req.RequestUri!.AbsolutePath == "/oauth/token"
+        ? """{"access_token":"new","refresh_token":"rotated","expires_in":900,"token_type":"Bearer"}"""
+        : """{"data":[]}"""))));
+rotation.SetOAuthTokens(new OAuthTokens("old", "refresh", 0, "Bearer"));
+var generation = rotation.SessionEnded;
+await rotation.Tasks();
+if (generation != rotation.SessionEnded || rotation.Token != "new" || !rotation.TryCachedTasks(out _, out _))
+    throw new Exception("Token rotation ended the signed-in session");
+
+var disposition = "visible";
+var visibilityApi = new WickCentralApi(new HttpClient(new StubHandler(req =>
+{
+    if (req.Method == HttpMethod.Patch)
+    {
+        using var payload = JsonDocument.Parse(req.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+        disposition = payload.RootElement.GetProperty("disposition")!.GetString()!;
+        return Response("""{"data":{}}""");
+    }
+    var last = req.RequestUri!.Query.Contains("offset=1");
+    return Response(JsonSerializer.Serialize(new {
+        data = new[] { new { id = last ? "second" : "first", course_id = last ? "math" : "art",
+            course_visibility = last ? disposition : "visible" } }, meta = new { count = 2 }
+    }));
+}))) { Token = "test" };
+foreach (var state in new[] { "visible", "hidden", "visible", "removed" })
+{
+    await visibilityApi.SetCourseVisibility("math", state);
+    foreach (var status in new[] { "all", "upcoming" })
+    {
+        if (visibilityApi.TryCachedAssignments(status, out _, out _)) throw new Exception("Stale assignment cache");
+        var visible = await visibilityApi.Assignments(status);
+        if (visible.Count != (state == "visible" ? 2 : 1) || !visible.All(item => item.Visible))
+            throw new Exception("Wrong visibility on the second page");
+    }
+}
 Console.WriteLine("Native API client protocol checks passed.");
+
+sealed class TestSecrets : ISecretStore
+{
+    private readonly Dictionary<string,string> values = new();
+    public Task<string?> GetAsync(string key) => Task.FromResult(values.GetValueOrDefault(key));
+    public Task SetAsync(string key, string value) { values[key] = value; return Task.CompletedTask; }
+    public void Remove(string key) => values.Remove(key);
+}
+
+sealed class DelayedHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> respond) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => respond(request);
+}
 
 sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
 {

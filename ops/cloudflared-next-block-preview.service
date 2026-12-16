@@ -1,0 +1,17 @@
+[Unit]
+Description=Cloudflare Tunnel for Next Block preview
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=notify
+ExecStart=/usr/local/bin/cloudflared tunnel --no-autoupdate run --token-file /etc/next-block-preview/tunnel.token
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

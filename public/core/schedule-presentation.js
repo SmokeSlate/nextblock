@@ -1,4 +1,4 @@
-import {BLOCKS} from './schedule.js?v=51';
+import {BLOCKS} from './schedule.js?v=68';
 
 const FREE_NAME=/^(?:study hall|free|free period|open period)$/i;
 
@@ -16,13 +16,17 @@ export function combineLunchAndFree(slots=[],nameForBlock=block=>`Block ${block}
 
 export function schedulePresentation(settings={},courses=[]){
  const byBlock=new Map(BLOCKS.map(block=>[block,[]]));
- for(const course of courses){
+ const manual=(settings.manualClasses||[]).filter(entry=>!courses.some(course=>course.id===entry.id));
+ for(const course of [...courses,...manual]){
   if(course.visibility==='hidden'||course.visibility==='removed')continue;
-  const block=settings.courseBlocks?.[course.id];
+  const block=course.source==='manual'||manual.includes(course)?course.block:settings.courseBlocks?.[course.id];
   if(byBlock.has(block))byBlock.get(block).push(course);
  }
  const courseForBlock=block=>{const matches=byBlock.get(block)||[];return matches.length===1?matches[0]:null;};
- const nameForBlock=block=>settings.blockNames?.[block]||courseForBlock(block)?.name||`Block ${block}`;
+ const nameForBlock=block=>{
+  const course=courseForBlock(block);
+  return settings.blockNames?.[block]||(course&&settings.courseNames?.[course.id])||course?.name||`Block ${block}`;
+ };
  const roomForBlock=block=>settings.rooms?.[block]||courseForBlock(block)?.room||'';
  const calendarSettings=()=>({...settings,
   blockNames:Object.fromEntries(BLOCKS.map(block=>[block,nameForBlock(block)])),

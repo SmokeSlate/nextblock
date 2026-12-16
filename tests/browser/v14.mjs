@@ -33,7 +33,16 @@ try{
  await request('/api/admin/course-chats/'+encodeURIComponent(course.id),mutation);
  await page.reload({waitUntil:'networkidle'});
 
- await page.locator('[data-tab="chat"]:visible').first().click();
+ assert.equal(await page.locator('nav[aria-label$="navigation"] [data-tab="chat"], nav[aria-label$="navigation"] [data-tab="clubs"]').count(),0);
+ await page.locator('[data-action="profile-menu"]').click();
+ await page.locator('[data-tab="help"]:visible').click();
+ await page.getByRole('heading',{name:'Deprecated features'}).waitFor();
+ await page.getByRole('button',{name:'Clubs',exact:true}).click();
+ await page.getByText('Clubs are deprecated.',{exact:false}).waitFor();
+ await page.waitForSelector('.club-grid .club-card');
+ await page.goBack();
+ await page.getByRole('button',{name:'Class chat',exact:true}).click();
+ await page.getByText('Class chat is deprecated.',{exact:false}).waitFor();
  await page.waitForSelector('.chat-workspace');
  const message='Browser check '+Date.now();
  await page.locator('#chat-message').fill(message);
@@ -48,6 +57,7 @@ try{
  await page.screenshot({path:fileURLToPath(new URL('chat-mobile.png',output)),fullPage:false});
 
  await page.locator('[data-tab="today"]:visible').first().click();
+ await page.locator('[data-action="toggle-lunch-order"]').click();
  await page.locator('[data-action="set-lunch-order"][data-order="eat_then_meet"]').click();
  await page.waitForFunction(()=>document.querySelector('[data-action="set-lunch-order"][data-order="eat_then_meet"]')?.classList.contains('active'));
  const updated=await request('/api/bootstrap'),date=Object.keys(updated.settings.lunchOrderDays).find(day=>updated.settings.lunchOrderDays[day]==='eat_then_meet');

@@ -68,6 +68,10 @@ internal static class Theme
             _ => new PaletteColors("#17211E", "#202D27", "#2A3931", "#E6ECE4", "#A1B0A5", "#36483D", "#9DD9B4", "#1C3C32", "#10221A", "#1A4235", "#D4E9DD")
         };
         var r = app.Resources;
+        r["Wordmark"] = ImageSource.FromFile(dark ? "nextblock_cream.png" : "nextblock_forest.png");
+        var subjects = new[] { "#C8BBE0", "#A7C9E2", "#B6D6B1", "#EEC29B", "#E9B5AD", "#AFDAD6", "#EDDA92" };
+        for (var i = 0; i < subjects.Length; i++)
+            r[$"Block{(char)('A' + i)}"] = Color.FromArgb(subjects[i]).WithAlpha(dark ? 0.24f : 0.54f);
         r["Page"] = Color.FromArgb(palette.Page);
         r["Surface"] = Color.FromArgb(palette.Surface);
         r["SurfaceAlt"] = Color.FromArgb(palette.SurfaceAlt);

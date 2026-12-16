@@ -4,7 +4,7 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {initAutomation} from './automation/store.mjs';
 import {defaultConfig} from '../public/core/schedule.js';
-export const defaultSettings=()=>({grade:'',lunchVariant:'',lunchOrderDays:{},theme:'system',appName:'WickCentral',discoverable:false,offlineSchedule:false,automaticBugReports:true,setupVersion:0,setupStage:'profile',blockNames:{},rooms:{},courseBlocks:{},hiddenCourses:[]});
+export const defaultSettings=()=>({grade:'',lunchVariant:'',lunchOrderDays:{},theme:'system',density:'comfortable',appName:'Next Block',discoverable:false,offlineSchedule:false,automaticBugReports:true,setupVersion:0,setupStage:'profile',blockNames:{},rooms:{},courseBlocks:{},hiddenCourses:[]});
 export function openDatabase(file){
  if(file!==':memory:')mkdirSync(path.dirname(file),{recursive:true,mode:0o700});
  const db=new DatabaseSync(file);db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
@@ -18,6 +18,8 @@ export function openDatabase(file){
  CREATE INDEX IF NOT EXISTS oauth_client_owners ON oauth_clients(owner_user_id,revoked_at);
  CREATE TABLE IF NOT EXISTS oauth_codes(code_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,client_id TEXT NOT NULL,redirect_uri TEXT NOT NULL,code_challenge TEXT NOT NULL,scope TEXT NOT NULL,expires_at INTEGER NOT NULL,used_at INTEGER);
  CREATE TABLE IF NOT EXISTS oauth_native_attempts(id TEXT PRIMARY KEY,poll_hash TEXT NOT NULL,code_challenge TEXT NOT NULL,state TEXT NOT NULL,user_id TEXT REFERENCES users(id) ON DELETE CASCADE,code TEXT,status TEXT NOT NULL CHECK(status IN ('pending','approved','denied')),expires_at INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS provider_oauth_attempts(state_hash TEXT PRIMARY KEY,provider TEXT NOT NULL,browser_hash TEXT NOT NULL,proof TEXT NOT NULL,session_id TEXT,return_to TEXT NOT NULL,expires_at INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS canvas_identities(origin TEXT NOT NULL,subject TEXT NOT NULL,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,PRIMARY KEY(origin,subject),UNIQUE(origin,user_id));
  CREATE TABLE IF NOT EXISTS oauth_grants(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,client_id TEXT NOT NULL,scope TEXT NOT NULL,created_at INTEGER NOT NULL,revoked_at INTEGER);
  CREATE INDEX IF NOT EXISTS oauth_grant_users ON oauth_grants(user_id,revoked_at);
  CREATE TABLE IF NOT EXISTS oauth_access_tokens(token_hash TEXT PRIMARY KEY,grant_id TEXT NOT NULL REFERENCES oauth_grants(id) ON DELETE CASCADE,expires_at INTEGER NOT NULL);
@@ -28,15 +30,21 @@ export function openDatabase(file){
  CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS courses(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,id TEXT NOT NULL,name TEXT NOT NULL,section TEXT NOT NULL,room TEXT NOT NULL,url TEXT NOT NULL,verified_at INTEGER NOT NULL,source TEXT NOT NULL DEFAULT 'classroom',external_id TEXT NOT NULL DEFAULT '',PRIMARY KEY(user_id,id));
  CREATE INDEX IF NOT EXISTS course_members ON courses(id,verified_at);
+ CREATE TABLE IF NOT EXISTS classroom_streams(
+  user_id TEXT NOT NULL,course_id TEXT NOT NULL,kind TEXT NOT NULL,posts TEXT NOT NULL,available INTEGER NOT NULL,
+  PRIMARY KEY(user_id,course_id,kind),
+  FOREIGN KEY(user_id,course_id) REFERENCES courses(user_id,id) ON DELETE CASCADE
+ );
  CREATE TABLE IF NOT EXISTS assignments(user_id TEXT NOT NULL,course_id TEXT NOT NULL,id TEXT NOT NULL,title TEXT NOT NULL,description TEXT NOT NULL,due_at TEXT,url TEXT NOT NULL,state TEXT NOT NULL,late INTEGER NOT NULL,PRIMARY KEY(user_id,course_id,id),FOREIGN KEY(user_id,course_id) REFERENCES courses(user_id,id) ON DELETE CASCADE);
  CREATE INDEX IF NOT EXISTS assignments_by_user_due ON assignments(user_id,due_at IS NULL,due_at,id);
  CREATE TABLE IF NOT EXISTS assignment_capabilities(user_id TEXT NOT NULL,course_id TEXT NOT NULL,assignment_id TEXT NOT NULL,manual_completion_allowed INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(user_id,course_id,assignment_id),FOREIGN KEY(user_id,course_id,assignment_id) REFERENCES assignments(user_id,course_id,id) ON DELETE CASCADE);
+ CREATE TABLE IF NOT EXISTS assignment_estimates(user_id TEXT NOT NULL,course_id TEXT NOT NULL,assignment_id TEXT NOT NULL,estimate_minutes INTEGER NOT NULL CHECK(estimate_minutes BETWEEN 1 AND 1440),PRIMARY KEY(user_id,course_id,assignment_id),FOREIGN KEY(user_id,course_id,assignment_id) REFERENCES assignments(user_id,course_id,id) ON DELETE CASCADE);
  CREATE TABLE IF NOT EXISTS assignment_overrides(user_id TEXT NOT NULL,course_id TEXT NOT NULL,assignment_id TEXT NOT NULL,completed_at INTEGER NOT NULL,PRIMARY KEY(user_id,course_id,assignment_id),FOREIGN KEY(user_id,course_id,assignment_id) REFERENCES assignments(user_id,course_id,id) ON DELETE CASCADE);
  CREATE TABLE IF NOT EXISTS course_preferences(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,canonical_id TEXT NOT NULL,source TEXT NOT NULL,external_id TEXT NOT NULL,name TEXT NOT NULL,disposition TEXT NOT NULL CHECK(disposition IN ('hidden','removed')),updated_at INTEGER NOT NULL,PRIMARY KEY(user_id,canonical_id));
  CREATE TABLE IF NOT EXISTS canvas_connections(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,origin TEXT NOT NULL,canvas_user_id TEXT NOT NULL,canvas_name TEXT NOT NULL,credentials TEXT,connected_at INTEGER NOT NULL,last_sync INTEGER,sync_error TEXT,revoked_at INTEGER,connection_revision INTEGER NOT NULL DEFAULT 1,sync_state TEXT NOT NULL DEFAULT 'idle',next_attempt_at INTEGER,failure_count INTEGER NOT NULL DEFAULT 0);
  CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,title TEXT NOT NULL,due_date TEXT,done INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL);
  CREATE INDEX IF NOT EXISTS tasks_by_user_due ON tasks(user_id,done,due_date IS NULL,due_date,created_at,id);
- CREATE TABLE IF NOT EXISTS task_details(task_id TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,notes TEXT NOT NULL,notify INTEGER NOT NULL CHECK(notify IN (0,1)));
+ CREATE TABLE IF NOT EXISTS task_details(task_id TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,due_time TEXT,estimate_minutes INTEGER CHECK(estimate_minutes BETWEEN 1 AND 1440),notes TEXT NOT NULL,notify INTEGER NOT NULL CHECK(notify IN (0,1)));
  CREATE TABLE IF NOT EXISTS analytics_daily(day TEXT NOT NULL,channel TEXT NOT NULL,requests INTEGER NOT NULL,errors INTEGER NOT NULL,elapsed_ms INTEGER NOT NULL,PRIMARY KEY(day,channel));
  CREATE TABLE IF NOT EXISTS analytics_activity(day TEXT NOT NULL,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,PRIMARY KEY(day,user_id));
  CREATE INDEX IF NOT EXISTS analytics_activity_user ON analytics_activity(user_id);
@@ -64,7 +72,14 @@ export function openDatabase(file){
  CREATE INDEX IF NOT EXISTS club_membership_roster ON club_memberships(club_id,status,role);
  PRAGMA user_version=1;
  `);
+ for(const table of ['api_tokens','oauth_clients']){
+  if(!db.prepare('PRAGMA table_info('+table+')').all().some(x=>x.name==='scope'))db.exec("ALTER TABLE "+table+" ADD COLUMN scope TEXT NOT NULL DEFAULT 'api'");
+ }
+ if(!db.prepare('PRAGMA table_info(task_details)').all().some(x=>x.name==='due_time'))db.exec('ALTER TABLE task_details ADD COLUMN due_time TEXT');
+ if(!db.prepare('PRAGMA table_info(task_details)').all().some(x=>x.name==='estimate_minutes'))db.exec('ALTER TABLE task_details ADD COLUMN estimate_minutes INTEGER CHECK(estimate_minutes BETWEEN 1 AND 1440)');
  const userColumns=new Set(db.prepare('PRAGMA table_info(users)').all().map(x=>x.name));
+ if(!db.prepare('PRAGMA table_info(oauth_native_attempts)').all().some(x=>x.name==='browser_session'))db.exec('ALTER TABLE oauth_native_attempts ADD COLUMN browser_session INTEGER NOT NULL DEFAULT 0');
+ if(!db.prepare('PRAGMA table_info(apps_script_pairings)').all().some(x=>x.name==='expected_user_id'))db.exec('ALTER TABLE apps_script_pairings ADD COLUMN expected_user_id TEXT REFERENCES users(id) ON DELETE CASCADE');
  if(!userColumns.has('photo_url'))db.exec("ALTER TABLE users ADD COLUMN photo_url TEXT NOT NULL DEFAULT ''");
  if(!userColumns.has('google_name'))db.exec("ALTER TABLE users ADD COLUMN google_name TEXT NOT NULL DEFAULT ''");
  if(!userColumns.has('display_name_customized'))db.exec('ALTER TABLE users ADD COLUMN display_name_customized INTEGER NOT NULL DEFAULT 0');
@@ -89,6 +104,8 @@ export function openDatabase(file){
  if(migrateAppsScriptHealth)db.exec("UPDATE apps_script_connections SET paired_at=last_seen WHERE paired_at=0; UPDATE apps_script_connections SET health_changed_at=last_seen WHERE health_changed_at=0; UPDATE apps_script_connections SET health_state=CASE WHEN revoked_at IS NOT NULL THEN 'revoked' WHEN last_success IS NOT NULL THEN 'healthy' ELSE 'verifying' END");
  const lunchColumns=new Set(db.prepare('PRAGMA table_info(lunch)').all().map(x=>x.name));
  if(!lunchColumns.has('school'))db.exec("ALTER TABLE lunch RENAME TO lunch_legacy; CREATE TABLE lunch(school TEXT NOT NULL,date TEXT NOT NULL,items TEXT NOT NULL,updated_at INTEGER NOT NULL,PRIMARY KEY(school,date)); INSERT INTO lunch(school,date,items,updated_at) SELECT 'north',date,items,updated_at FROM lunch_legacy; DROP TABLE lunch_legacy;");
+ if(!db.prepare('PRAGMA table_info(push_subscriptions)').all().some(column=>column.name==='origin'))
+  db.exec('ALTER TABLE push_subscriptions ADD COLUMN origin TEXT');
  const notificationColumns=new Set(db.prepare('PRAGMA table_info(notification_preferences)').all().map(x=>x.name));
  if(!notificationColumns.has('lunch'))db.exec('ALTER TABLE notification_preferences ADD COLUMN lunch INTEGER NOT NULL DEFAULT 1');
  const canvasColumns=new Set(db.prepare('PRAGMA table_info(canvas_connections)').all().map(x=>x.name));
@@ -110,6 +127,7 @@ export function cleanExpired(db){
  const now=Date.now();
  db.prepare('DELETE FROM sessions WHERE expires_at<?').run(now);
  db.prepare('DELETE FROM apps_script_pairings WHERE expires_at<?').run(now);
+ db.prepare('DELETE FROM provider_oauth_attempts WHERE expires_at<?').run(now);
  db.prepare('DELETE FROM apps_script_nonces WHERE expires_at<?').run(now);
  db.prepare('DELETE FROM oauth_native_attempts WHERE expires_at<?').run(now);
  db.prepare('DELETE FROM audit WHERE created_at<?').run(now-90*86400000);
@@ -120,12 +138,14 @@ export function cleanExpired(db){
  db.prepare('DELETE FROM oauth_access_tokens WHERE expires_at<?').run(now);
  db.prepare('DELETE FROM oauth_grants WHERE (revoked_at IS NOT NULL AND revoked_at<?) OR (revoked_at IS NULL AND NOT EXISTS (SELECT 1 FROM oauth_refresh_tokens r WHERE r.grant_id=oauth_grants.id AND r.used_at IS NULL AND r.expires_at>?))').run(now-30*86400000,now);
 }
+export const hasSchoolEmailIdentity=u=>!String(u.google_sub).startsWith('canvas:');
+export const isAdmin=(u,env)=>hasSchoolEmailIdentity(u)&&env.admins.includes(u.email)||(env.demo&&u.id==='demo-user');
 export function publicUser(u,env){
- const inherited=env.verifiedStudents.includes(u.email)||(u.verified_at&&u.verified_at>Date.now()-86400000),verified=u.verification_override==='verified'||u.verification_override!=='unverified'&&inherited;
- const joined=Object.hasOwn(u,'bridge_health_state'),fallbackConnected=!!u.google_sub?.startsWith('apps-script:'),bridgeState=env.demo?'healthy':joined?(u.bridge_revoked_at?'revoked':u.bridge_health_state||'verifying'):fallbackConnected&&(!u.last_sync||Date.now()-u.last_sync>15*60000)?'stale':fallbackConnected?'healthy':'disconnected';
+ const inherited=hasSchoolEmailIdentity(u)&&env.verifiedStudents.includes(u.email)||(u.verified_at&&u.verified_at>Date.now()-86400000),verified=u.verification_override==='verified'||u.verification_override!=='unverified'&&inherited;
+ const joined=Object.hasOwn(u,'bridge_health_state'),fallbackConnected=!!u.google_sub?.startsWith('apps-script:'),bridgeState=env.demo?'healthy':joined?(u.bridge_revoked_at?'revoked':u.bridge_health_state||'disconnected'):fallbackConnected&&(!u.last_sync||Date.now()-u.last_sync>15*60000)?'stale':fallbackConnected?'healthy':'disconnected';
  const bridgeConnected=env.demo||bridgeState!=='disconnected'&&bridgeState!=='revoked',lastSync=joined?u.bridge_last_success||null:u.last_sync||null,syncStale=!!bridgeConnected&&!env.demo&&(bridgeState==='silent'||bridgeState==='stale'||!joined&&!lastSync);
  const stateError=bridgeState==='silent'?'Google Classroom connected, but its first verified sync never arrived. Reopen Apps Script from Settings to finish authorization.':bridgeState==='stale'?'Google Classroom sync has stopped. Reconnect Apps Script to renew permission and repair the background trigger.':null;
- return {id:u.id,name:u.name,photoUrl:u.photo_url||'',email:u.email,domain:u.domain,studentVerified:!!verified,accountStatus:u.account_status||'active',admin:env.admins.includes(u.email)||(env.demo&&u.id==='demo-user'),lastSync,syncError:stateError||u.sync_error||null,syncStale,bridgeConnected,bridgeState};
+ return {id:u.id,name:u.name,photoUrl:u.photo_url||'',email:u.email,domain:u.domain,studentVerified:!!verified,accountStatus:u.account_status||'active',admin:isAdmin(u,env),lastSync,syncError:stateError||u.sync_error||null,syncStale,bridgeConnected,bridgeState};
 }
 export function classmates(db,user,courseId,env){
  const settings=JSON.parse(user.settings);if(!settings.discoverable)return [];

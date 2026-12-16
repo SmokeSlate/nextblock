@@ -1,9 +1,9 @@
 {
-  "name": "wickcentral",
-  "version": "1.7.0",
+  "name": "next-block",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Private WickCentral schedule with Classroom, Canvas, lunch, class chat, and calendar sync",
+  "description": "Private Next Block schedule with Classroom, Canvas, lunch, class chat, and calendar sync",
   "engines": {
     "node": ">=22.16.0"
   },
@@ -21,11 +21,11 @@
     "native:ios:init": "tauri ios init",
     "native:ios": "tauri ios build",
     "native:windows:app": "dotnet build native/WickCentral.App/WickCentral.App.csproj -p:TargetFrameworksOverride=net8.0-windows10.0.19041.0",
-    "native:macos:app": "dotnet build native/WickCentral.App/WickCentral.App.csproj -p:TargetFrameworksOverride=net10.0-maccatalyst -p:RuntimeIdentifier=maccatalyst-arm64 -p:ValidateXcodeVersion=false",
+    "native:macos:app": "bash native/NextBlock/build.sh mac",
     "native:android:app": "dotnet build native/WickCentral.App/WickCentral.App.csproj -p:TargetFrameworksOverride=net8.0-android",
-    "native:ios:app": "dotnet build native/WickCentral.App/WickCentral.App.csproj -p:TargetFrameworksOverride=net10.0-ios -p:RuntimeIdentifier=iossimulator-arm64 -p:ValidateXcodeVersion=false",
+    "native:ios:app": "bash native/NextBlock/build.sh simulator",
     "native:app:smoke": "dotnet run --project native/WickCentral.Core.Smoke/WickCentral.Core.Smoke.csproj",
-    "design:preview": "node scripts/design-preview.mjs"
+    "design:preview": "node beta/server.mjs"
   },
   "dependencies": {
     "web-push": "^3.6.7"

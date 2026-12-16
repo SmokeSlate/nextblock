@@ -1,5 +1,7 @@
 # Visual schedule exceptions
 
+> Next Block design record. Screens, hostnames and implementation choices may have changed. See the [current guides](../README.md).
+
 ## Problem
 
 An administrator can already close a day, trim it by time, or replace its periods, but removing one block requires hand-written JSON. The resolver also reports the five rotation blocks even when custom periods omit one, so the timeline and the day summary can disagree. The design must keep the rotation calendar, two lunch groups, API output, calendar exports, and the browser on one shared result.

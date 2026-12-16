@@ -1,6 +1,6 @@
-> **Legacy baseline document (September 6, 2026).** Retained for the original WickCentral features. For version 1.1.0 email/calendar automation and current deployment requirements, use [DEPLOY.md](../DEPLOY.md), [AUTOMATION.md](AUTOMATION.md) and [the current test report](AUTOMATION_TEST_REPORT.md). Older dependency, permission and test-count statements below do not describe the new automation stack.
+> Historical record from September 6, 2026. For Next Block 2.0 setup, permissions and tests, see the [documentation index](README.md) and [deployment guide](../DEPLOY.md).
 
-# WickCentral
+# Next Block
 
 A redesigned, self-hosted North student companion: rotating schedules, Google Classroom assignments, opt-in classmate matching, lunch, and a calendar administration console.
 
@@ -45,7 +45,7 @@ node scripts/setup.mjs
 
 This creates an ignored `.env` with a new encryption key and restrictive local file permissions. **Back up that key separately from the database.** It cannot be recovered from the database.
 
-Edit `.env` to set your Google OAuth client ID and secret, approved domain, administrator email, and public origin. The included administrator entry is a starting configuration for this project; check it before inviting anyone. Follow [Google setup](GOOGLE_SETUP.md).
+Edit `.env` to set your Google OAuth client ID and secret, approved domain, administrator email, and public origin. The included administrator entry is a starting configuration for this project; check it before inviting anyone. Follow [Google setup](APPS_SCRIPT_SETUP.md).
 
 For a local installation:
 
@@ -103,7 +103,7 @@ Review the staged files before running any publish script. The script creates a 
 | Offline | Public app shell plus a separate device-local, 24-hour schedule snapshot; no offline assignments, classmates, email or tokens |
 | Operations | Docker/Compose, optional HTTPS proxy, health endpoint, SQLite backup command, CI workflow, unit/API/rendering tests |
 
-[Feature parity details](FEATURE_PARITY.md) compare the redesigned application with the inspected public WickCentral branch, not with uninspected App Store binaries.
+[Feature parity details](FEATURE_PARITY.md) compare the redesigned application with the inspected public Next Block branch, not with uninspected App Store binaries.
 
 ## Verify the calendar before student use
 
@@ -136,7 +136,7 @@ The optional Chromium rendering harness requires Python Playwright and Chromium;
 
 ## Documentation
 
-- [Google Cloud and student verification](GOOGLE_SETUP.md)
+- [Google Cloud and student verification](APPS_SCRIPT_SETUP.md)
 - [Architecture, privacy and API boundaries](ARCHITECTURE.md)
 - [Special schedules and calendar format](CALENDARS.md)
 - [Deployment, backup and updates](OPERATIONS.md)

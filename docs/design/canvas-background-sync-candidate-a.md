@@ -1,5 +1,7 @@
 # Candidate A: dedicated Canvas sync worker
 
+> Next Block design record. Screens, hostnames and implementation choices may have changed. See the [current guides](../README.md).
+
 ## Usage, from the caller's view
 
 `server/index.mjs` starts Canvas sync as a peer of the mail automation worker. The HTTP app can request work, but it does not run Canvas network calls inside a request.
@@ -129,7 +131,7 @@ Keeping the loop in `server/index.mjs` is fewer lines, but every new policy rema
 
 Adding Canvas to `createAutomationWorker` reuses lifecycle code, but callers would have to understand that Canvas depends on a worker gated by unrelated IMAP and calendar settings. It also makes tests and shutdown failures cross subsystem boundaries.
 
-A general durable job queue would hide more scheduling machinery, but WickCentral has no second job type that needs leases. Its schema and dispatch API would be broader than this feature.
+A general durable job queue would hide more scheduling machinery, but Next Block has no second job type that needs leases. Its schema and dispatch API would be broader than this feature.
 
 ## Open questions and risks
 

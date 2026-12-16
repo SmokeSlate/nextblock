@@ -9,16 +9,6 @@ export function navigationAccess({admin=false,clubs=[],courses=[]}={}){
  return {clubs:!!admin||clubs.length>0,chat:!!admin||courses.some(course=>course.chatEnabled)};
 }
 
-export function scheduleShareText({schoolName,dateLabel,dayLabel,slots=[],assignmentCount=0,lunchSummary=''}){
- const heading=[dateLabel,dayLabel].filter(Boolean).join(' · '),lines=[heading,schoolName,''];
- for(const slot of slots)lines.push(`${slot.time}  ${slot.name}${slot.room?' · '+slot.room:''}`);
- if(!slots.length)lines.push('No classes scheduled');
- if(assignmentCount||lunchSummary)lines.push('');
- if(assignmentCount)lines.push(`${assignmentCount} ${assignmentCount===1?'assignment':'assignments'} due`);
- if(lunchSummary)lines.push(`Lunch: ${lunchSummary}`);
- return lines.join('\n');
-}
-
 const isCalendarDate=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+'T12:00:00Z'))&&new Date(value+'T12:00:00Z').toISOString().slice(0,10)===value;
 
 export function pastLunchHistory(menus=[],{today,school='all',query=''}={}){

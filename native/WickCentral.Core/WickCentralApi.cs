@@ -6,11 +6,28 @@ using System.Text.Json.Serialization;
 
 namespace WickCentral.Core;
 
-public sealed class WickCentralApi(HttpClient http)
+public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCacheWrite = null)
 {
-    public static readonly Uri ProductionOrigin = new("https://wc.smke.gg/");
+    public static readonly Uri ProductionOrigin = new("https://nextblock.fyi/");
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    public string? Token { get; set; }
+    private CancellationTokenSource session = new();
+    private string? accessToken;
+    private int visibilityVersion;
+    public int VisibilityVersion => Volatile.Read(ref visibilityVersion);
+    public CancellationToken SessionEnded { get { lock (dataCacheLock) return session.Token; } }
+    public string? Token
+    {
+        get { lock (dataCacheLock) return accessToken; }
+        set
+        {
+            lock (dataCacheLock)
+            {
+                if (accessToken == value && RefreshToken is null) return;
+                if (accessToken is not null || RefreshToken is not null) ClearTokens();
+                accessToken = value;
+            }
+        }
+    }
     public string? RefreshToken { get; private set; }
     public DateTimeOffset? AccessExpiresAt { get; private set; }
     public Func<OAuthTokens, Task>? OnTokensChanged { get; set; }
@@ -31,11 +48,29 @@ public sealed class WickCentralApi(HttpClient http)
     private readonly object dataCacheLock = new();
     private readonly Dictionary<string, (object Value, DateTimeOffset ExpiresAt)> dataCache = new(StringComparer.Ordinal);
     private bool diskHydrated;
+    private readonly Dictionary<string, object> pendingWrites = new();
+    private readonly Dictionary<string, object> readRevisions = new();
+
+    // Concurrent readers share one revision until a mutation invalidates the key.
+    private (CancellationToken Owner, object Revision) BeginRead(string key)
+    {
+        lock (dataCacheLock)
+        {
+            if (!readRevisions.TryGetValue(key, out var revision))
+                readRevisions[key] = revision = new object();
+            return (session.Token, revision);
+        }
+    }
 
     private sealed record DiskScheduleSnapshot(string Start, List<SchoolDay> Days);
     private sealed record DiskLunchSnapshot(string Start, List<LunchMenu> Menus);
 
     public void HydrateDiskCache()
+    {
+        lock (dataCacheLock) HydrateLocked();
+    }
+
+    private void HydrateLocked()
     {
         if (diskHydrated || string.IsNullOrWhiteSpace(CacheDirectory)) return;
         diskHydrated = true;
@@ -78,6 +113,7 @@ public sealed class WickCentralApi(HttpClient http)
     {
         var value = ReadDisk<T>(key);
         if (value is null) return;
+        if (value is List<Assignment> assignments) assignments.RemoveAll(item => !item.Visible);
         lock (dataCacheLock)
         {
             if (!dataCache.ContainsKey(key)) dataCache[key] = (value, DateTimeOffset.MinValue);
@@ -101,17 +137,31 @@ public sealed class WickCentralApi(HttpClient http)
     {
         var path = CachePath(key);
         if (path is null) return;
-        _ = Task.Run(() =>
+        // The caller holds dataCacheLock. Serialize outside it, then recheck
+        // ownership under the same lock used for invalidation and sign-out.
+        var ticket = pendingWrites[key] = new object();
+        void Write()
         {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                var tmp = path + ".tmp";
-                File.WriteAllText(tmp, JsonSerializer.Serialize(value, Json));
-                File.Move(tmp, path, overwrite: true);
+                var bytes = JsonSerializer.SerializeToUtf8Bytes(value, Json);
+                lock (dataCacheLock)
+                {
+                    if (pendingWrites.GetValueOrDefault(key) != ticket) return;
+                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                    File.WriteAllBytes(path + ".tmp", bytes);
+                    File.Move(path + ".tmp", path, overwrite: true);
+                }
             }
-            catch { }
-        });
+            catch { /* Offline storage is best effort. */ }
+            finally
+            {
+                lock (dataCacheLock)
+                    if (pendingWrites.GetValueOrDefault(key) == ticket) pendingWrites.Remove(key);
+            }
+        }
+        if (enqueueCacheWrite is null) _ = Task.Run(Write);
+        else enqueueCacheWrite(Write);
     }
 
     private void ClearDiskCache()
@@ -120,8 +170,11 @@ public sealed class WickCentralApi(HttpClient http)
         try
         {
             if (!Directory.Exists(CacheDirectory)) return;
-            foreach (var file in Directory.GetFiles(CacheDirectory, "wc_v1_*.json"))
-                File.Delete(file);
+            foreach (var suffix in new[] { ".json", ".json.tmp" })
+                foreach (var file in Directory.GetFiles(CacheDirectory, "wc_v1_*" + suffix))
+                {
+                    try { File.Delete(file); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                }
         }
         catch { }
     }
@@ -143,17 +196,33 @@ public sealed class WickCentralApi(HttpClient http)
         return false;
     }
 
-    private void StoreCache<T>(string key, T value, TimeSpan ttl, bool persist = true) where T : class
+    private void StoreCache<T>(CancellationToken owner, string key, T value, TimeSpan ttl, bool persist = true, object? revision = null) where T : class
     {
-        lock (dataCacheLock) dataCache[key] = (value, DateTimeOffset.UtcNow.Add(ttl));
-        if (persist) WriteDisk(key, value);
+        lock (dataCacheLock)
+        {
+            owner.ThrowIfCancellationRequested();
+            if (revision is not null && readRevisions.GetValueOrDefault(key) != revision)
+                throw new CacheInvalidatedException();
+            if (revision is null) readRevisions.Remove(key);
+            dataCache[key] = (value, DateTimeOffset.UtcNow.Add(ttl));
+            if (persist) WriteDisk(key, value);
+        }
     }
 
     private void RemoveCache(params string[] keys)
     {
         lock (dataCacheLock)
         {
-            foreach (var key in keys) dataCache.Remove(key);
+            foreach (var key in keys)
+            {
+                dataCache.Remove(key);
+                readRevisions.Remove(key);
+                pendingWrites.Remove(key);
+                if (CachePath(key) is string path)
+                {
+                    try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                }
+            }
         }
     }
 
@@ -175,7 +244,12 @@ public sealed class WickCentralApi(HttpClient http)
     {
         InvalidateSchedule();
         InvalidateLunch();
-        lock (dataCacheLock) dataCache.Clear();
+        lock (dataCacheLock)
+        {
+            dataCache.Clear();
+            pendingWrites.Clear();
+            readRevisions.Clear();
+        }
     }
 
     public void PrefetchAll()
@@ -210,46 +284,82 @@ public sealed class WickCentralApi(HttpClient http)
 
     public void SetOAuthTokens(OAuthTokens tokens)
     {
-        var changed = RefreshToken is not null && RefreshToken != tokens.RefreshToken;
-        if (changed) InvalidateAll();
-        Token = tokens.AccessToken;
+        lock (dataCacheLock)
+        {
+            if (accessToken is not null || RefreshToken is not null) ClearTokens();
+            ApplyTokens(tokens);
+        }
+    }
+
+    private void ApplyTokens(OAuthTokens tokens)
+    {
+        accessToken = tokens.AccessToken;
         RefreshToken = tokens.RefreshToken;
         AccessExpiresAt = DateTimeOffset.UtcNow.AddSeconds(tokens.ExpiresIn);
     }
 
     public void ClearTokens()
     {
-        InvalidateAll();
-        ClearDiskCache();
-        diskHydrated = false;
-        Token = null;
-        RefreshToken = null;
-        AccessExpiresAt = null;
+        lock (dataCacheLock)
+        {
+            _ = session.CancelAsync();
+            session = new();
+            accessToken = RefreshToken = null;
+            AccessExpiresAt = null;
+            InvalidateAll();
+            ClearDiskCache();
+            diskHydrated = true;
+        }
     }
 
-    private async Task EnsureAccessToken(CancellationToken ct)
+    private async Task<string> AccessToken(CancellationToken owner, CancellationToken ct)
     {
-        if (RefreshToken is null || AccessExpiresAt > DateTimeOffset.UtcNow.AddMinutes(1)) return;
         await refreshLock.WaitAsync(ct);
         try
         {
-            if (RefreshToken is null || AccessExpiresAt > DateTimeOffset.UtcNow.AddMinutes(1)) return;
-            var tokens = await OAuthFlow.Refresh(http, RefreshToken, ct);
-            SetOAuthTokens(tokens);
+            string refresh;
+            lock (dataCacheLock)
+            {
+                owner.ThrowIfCancellationRequested();
+                ct.ThrowIfCancellationRequested();
+                if (RefreshToken is null || AccessExpiresAt > DateTimeOffset.UtcNow.AddMinutes(1))
+                    return !string.IsNullOrWhiteSpace(accessToken) ? accessToken
+                        : throw new InvalidOperationException("Connect your Next Block account first.");
+                refresh = RefreshToken;
+            }
+            var tokens = await OAuthFlow.Refresh(http, refresh, ct);
+            lock (dataCacheLock)
+            {
+                owner.ThrowIfCancellationRequested();
+                ct.ThrowIfCancellationRequested();
+                ApplyTokens(tokens);
+            }
             try { if (OnTokensChanged is not null) await OnTokensChanged(tokens); }
-            catch { ClearTokens(); throw; }
+            catch
+            {
+                lock (dataCacheLock)
+                    if (!owner.IsCancellationRequested && RefreshToken == tokens.RefreshToken) ClearTokens();
+                throw;
+            }
+            owner.ThrowIfCancellationRequested();
+            ct.ThrowIfCancellationRequested();
+            return tokens.AccessToken;
         }
         finally { refreshLock.Release(); }
     }
 
-    private async Task<T> Send<T>(HttpMethod method, string path, object? body = null, CancellationToken cancellationToken = default)
+    private async Task<T> Send<T>(HttpMethod method, string path, object? body = null, CancellationToken cancellationToken = default, CancellationToken? sessionOwner = null)
     {
-        await EnsureAccessToken(cancellationToken);
+        var owner = sessionOwner ?? SessionEnded;
+        owner.ThrowIfCancellationRequested();
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(owner, cancellationToken);
+        cancellationToken = linked.Token;
+        var bearer = await AccessToken(owner, cancellationToken);
         using var request = new HttpRequestMessage(method, new Uri(ProductionOrigin, path));
-        if (string.IsNullOrWhiteSpace(Token)) throw new InvalidOperationException("Connect your WickCentral account first.");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
         if (body is not null) request.Content = JsonContent.Create(body, options: Json);
         using var response = await http.SendAsync(request, cancellationToken);
+        owner.ThrowIfCancellationRequested();
         if (!response.IsSuccessStatusCode)
         {
             var errorPayload = SanitizeJsonSurrogates(await response.Content.ReadAsStringAsync(cancellationToken));
@@ -257,11 +367,12 @@ public sealed class WickCentralApi(HttpClient http)
             try { message = JsonDocument.Parse(errorPayload).RootElement.GetProperty("error").GetString(); }
             catch (JsonException) { }
             catch (KeyNotFoundException) { }
-            throw new WickCentralApiException((int)response.StatusCode, message ?? $"WickCentral returned {(int)response.StatusCode}.");
+            throw new WickCentralApiException((int)response.StatusCode, message ?? $"Next Block returned {(int)response.StatusCode}.");
         }
         var bodyJson = SanitizeJsonSurrogates(await response.Content.ReadAsStringAsync(cancellationToken));
+        owner.ThrowIfCancellationRequested();
         return JsonSerializer.Deserialize<T>(bodyJson, Json)
-            ?? throw new InvalidDataException("WickCentral returned an empty response.");
+            ?? throw new InvalidDataException("Next Block returned an empty response.");
     }
 
     public static string SanitizeJsonSurrogates(string json)
@@ -345,8 +456,9 @@ public sealed class WickCentralApi(HttpClient http)
 
     public async Task<Profile> Profile(CancellationToken ct = default)
     {
+        var owner = SessionEnded;
         var data = (await Send<Envelope<Profile>>(HttpMethod.Get, "api/v1/me", cancellationToken: ct)).Data;
-        StoreCache("profile", data, TimeSpan.FromMinutes(10));
+        StoreCache(owner, "profile", data, TimeSpan.FromMinutes(10));
         return data;
     }
     public void InvalidateSchedule() => Interlocked.Increment(ref scheduleVersion);
@@ -369,6 +481,9 @@ public sealed class WickCentralApi(HttpClient http)
 
     public async Task<List<SchoolDay>> Days(DateOnly date, int days, CancellationToken ct = default)
     {
+        var owner = SessionEnded;
+        using var load = CancellationTokenSource.CreateLinkedTokenSource(owner, ct);
+        ct = load.Token;
         var today = SchoolClock.Today();
         var windowStart = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
         // Include the current week so Week can reuse the cache even after Monday.
@@ -380,6 +495,7 @@ public sealed class WickCentralApi(HttpClient http)
         {
             while (true)
             {
+                owner.ThrowIfCancellationRequested();
                 var version = Volatile.Read(ref scheduleVersion);
                 if (cachedScheduleVersion == version && scheduleCacheStart == windowStart &&
                     scheduleCacheExpiresAt > DateTimeOffset.UtcNow &&
@@ -389,14 +505,18 @@ public sealed class WickCentralApi(HttpClient http)
                 var fetched = await FetchDays(windowStart, 21, ct);
                 if (version != Volatile.Read(ref scheduleVersion)) continue;
                 if (fetched.Count != 21 || fetched.Where((day, index) => day.Date != windowStart.AddDays(index).ToString("yyyy-MM-dd")).Any())
-                    throw new InvalidDataException("WickCentral returned an incomplete schedule.");
+                    throw new InvalidDataException("Next Block returned an incomplete schedule.");
                 var snapshot = new Dictionary<DateOnly, SchoolDay>();
                 for (var index = 0; index < fetched.Count; index++) snapshot[windowStart.AddDays(index)] = fetched[index];
-                scheduleCacheStart = windowStart;
-                scheduleCacheExpiresAt = DateTimeOffset.UtcNow.AddMinutes(5);
-                Volatile.Write(ref scheduleCache, snapshot);
-                cachedScheduleVersion = version;
-                WriteDisk("schedule", new DiskScheduleSnapshot(windowStart.ToString("yyyy-MM-dd"), fetched));
+                lock (dataCacheLock)
+                {
+                    owner.ThrowIfCancellationRequested();
+                    scheduleCacheStart = windowStart;
+                    scheduleCacheExpiresAt = DateTimeOffset.UtcNow.AddMinutes(5);
+                    Volatile.Write(ref scheduleCache, snapshot);
+                    cachedScheduleVersion = version;
+                    WriteDisk("schedule", new DiskScheduleSnapshot(windowStart.ToString("yyyy-MM-dd"), fetched));
+                }
             }
         }
         finally { scheduleLock.Release(); }
@@ -407,21 +527,25 @@ public sealed class WickCentralApi(HttpClient http)
     public async Task<SchoolDay> Day(DateOnly date, CancellationToken ct = default) => (await Days(date, 1, ct)).Single();
     public async Task<CourseList> CourseCollection(CancellationToken ct = default)
     {
-        var data = await Send<CourseList>(HttpMethod.Get, "api/v1/courses?limit=500", cancellationToken: ct);
-        StoreCache("courses", data, TimeSpan.FromMinutes(5));
+        var (owner, revision) = BeginRead("courses");
+        var data = await Send<CourseList>(HttpMethod.Get, "api/v1/courses?limit=500", cancellationToken: ct, sessionOwner: owner);
+        StoreCache(owner, "courses", data, TimeSpan.FromMinutes(5), revision: revision);
         return data;
     }
     public async Task<List<Course>> Courses(CancellationToken ct = default) => (await CourseCollection(ct)).Data;
     public async Task<ScheduleSettings> GetScheduleSettings(CancellationToken ct = default)
     {
-        var data = (await Send<Envelope<ScheduleSettings>>(HttpMethod.Get, "api/v1/settings", cancellationToken: ct)).Data;
-        StoreCache("settings", data, TimeSpan.FromMinutes(5));
+        var (owner, revision) = BeginRead("settings");
+        var data = (await Send<Envelope<ScheduleSettings>>(HttpMethod.Get, "api/v1/settings", cancellationToken: ct, sessionOwner: owner)).Data;
+        StoreCache(owner, "settings", data, TimeSpan.FromMinutes(5), revision: revision);
         return data;
     }
     public async Task<ScheduleSettings> UpdateScheduleSettings(object patch, CancellationToken ct = default)
     {
+        var owner = SessionEnded;
         var result = (await Send<Envelope<ScheduleSettings>>(HttpMethod.Patch, "api/v1/settings", patch, ct)).Data;
-        StoreCache("settings", result, TimeSpan.FromMinutes(5));
+        StoreCache(owner, "settings", result, TimeSpan.FromMinutes(5));
+        RemoveCache("courses");
         InvalidateSchedule();
         return result;
     }
@@ -434,8 +558,12 @@ public sealed class WickCentralApi(HttpClient http)
     public async Task SetCourseVisibility(string id, string visibility, CancellationToken ct = default)
     {
         await Send<Envelope<JsonElement>>(HttpMethod.Patch, $"api/v1/courses/{Uri.EscapeDataString(id)}", new { disposition = visibility }, ct);
-        RemoveCache("courses");
-        InvalidateSchedule();
+        lock (dataCacheLock)
+        {
+            Interlocked.Increment(ref visibilityVersion);
+            RemoveCache("courses", "assignments_all", "assignments_upcoming");
+            InvalidateSchedule();
+        }
     }
     public async Task<List<Classmate>> Classmates(string id, CancellationToken ct = default) =>
         (await Send<Envelope<List<Classmate>>>(HttpMethod.Get, $"api/v1/courses/{Uri.EscapeDataString(id)}/classmates", cancellationToken: ct)).Data;
@@ -455,17 +583,38 @@ public sealed class WickCentralApi(HttpClient http)
         (await Send<Envelope<List<ClubMember>>>(HttpMethod.Get, $"api/v1/clubs/{Uri.EscapeDataString(id)}/members", cancellationToken: ct)).Data;
     public async Task ManageClubMember(string id, string userId, string status, string role, CancellationToken ct = default) =>
         await Send<Envelope<JsonElement>>(HttpMethod.Patch, $"api/v1/clubs/{Uri.EscapeDataString(id)}/members/{Uri.EscapeDataString(userId)}", new { status, role }, ct);
+    private sealed record PageMeta(int Count);
+    private sealed record WorkPage<T>(List<T> Data, PageMeta? Meta);
+
+    private async Task<List<T>> AllWork<T>(string route, CancellationToken owner, CancellationToken ct)
+    {
+        var rows = new List<T>();
+        while (rows.Count <= 10000)
+        {
+            var path = rows.Count == 0 ? route : $"{route}&offset={rows.Count}";
+            var page = await Send<WorkPage<T>>(HttpMethod.Get, path, cancellationToken: ct, sessionOwner: owner);
+            rows.AddRange(page.Data);
+            if (page.Data.Count == 0 || (page.Meta is null ? page.Data.Count < 500 : rows.Count >= page.Meta.Count))
+                break;
+        }
+        return rows;
+    }
+
     public async Task<List<Assignment>> Assignments(CancellationToken ct = default) => await Assignments("upcoming", ct);
     public async Task<List<Assignment>> Assignments(string status, CancellationToken ct = default)
     {
-        var data = (await Send<Envelope<List<Assignment>>>(HttpMethod.Get, $"api/v1/assignments?status={Uri.EscapeDataString(status)}&limit=500", cancellationToken: ct)).Data;
-        StoreCache($"assignments_{status}", data, TimeSpan.FromMinutes(3));
+        var key = $"assignments_{status}";
+        var (owner, revision) = BeginRead(key);
+        var data = await AllWork<Assignment>($"api/v1/assignments?status={Uri.EscapeDataString(status)}&limit=500", owner, ct);
+        data.RemoveAll(item => !item.Visible);
+        StoreCache(owner, key, data, TimeSpan.FromMinutes(3), revision: revision);
         return data;
     }
     public async Task<List<PersonalTask>> Tasks(CancellationToken ct = default)
     {
-        var data = (await Send<Envelope<List<PersonalTask>>>(HttpMethod.Get, "api/v1/tasks?limit=500", cancellationToken: ct)).Data;
-        StoreCache("tasks", data, TimeSpan.FromMinutes(3));
+        var (owner, revision) = BeginRead("tasks");
+        var data = await AllWork<PersonalTask>("api/v1/tasks?limit=500", owner, ct);
+        StoreCache(owner, "tasks", data, TimeSpan.FromMinutes(3), revision: revision);
         return data;
     }
     public async Task<PersonalTask> AddTask(string title, DateOnly? dueDate = null, CancellationToken ct = default)
@@ -486,12 +635,39 @@ public sealed class WickCentralApi(HttpClient http)
         RemoveCache("tasks");
         return data;
     }
+    public async Task SaveTaskDetails(PersonalTask? original, string title, DateOnly? date, TimeOnly? time, int? estimate, bool done, CancellationToken ct = default, string? notes = null, bool? notify = null)
+    {
+        var fields = new Dictionary<string, object?>();
+        if (original?.Title != title) fields["title"] = title;
+        var day = date?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var clock = date is null ? null : time?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        if (day != original?.DueDate) fields["due_date"] = day;
+        if (clock != original?.DueTime) fields["due_time"] = clock;
+        if (original?.EstimateMinutes != estimate) fields["estimate_minutes"] = estimate;
+        if (original?.Done != done) fields["done"] = done;
+        if (notes is not null && notes != (original?.Notes ?? "")) fields["notes"] = notes;
+        var reminder = date is not null && (notify ?? original?.Notify ?? false);
+        if (reminder != (original?.Notify ?? false)) fields["notify"] = reminder;
+        if (fields.Count == 0) return;
+        var route = original is null ? "api/v1/tasks" : $"api/v1/tasks/{Uri.EscapeDataString(original.Id)}";
+        await Send<Envelope<PersonalTask>>(original is null ? HttpMethod.Post : HttpMethod.Patch, route, fields, ct);
+        RemoveCache("tasks");
+    }
+
+    public async Task SetAssignmentEstimate(Assignment item, int? minutes, CancellationToken ct = default)
+    {
+        await Send<Envelope<JsonElement>>(HttpMethod.Patch, $"api/v1/assignments/{Uri.EscapeDataString(item.CourseId)}/{Uri.EscapeDataString(item.Id)}/estimate", new { estimate_minutes = minutes }, ct);
+        RemoveCache("assignments_all", "assignments_upcoming");
+    }
+
     public async Task DeleteTask(string id, CancellationToken ct = default)
     {
-        await EnsureAccessToken(ct);
+        var owner = SessionEnded;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(owner, ct);
+        ct = linked.Token;
+        var bearer = await AccessToken(owner, ct);
         using var request = new HttpRequestMessage(HttpMethod.Delete, new Uri(ProductionOrigin, $"api/v1/tasks/{Uri.EscapeDataString(id)}"));
-        if (string.IsNullOrWhiteSpace(Token)) throw new InvalidOperationException("Connect your WickCentral account first.");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
         using var response = await http.SendAsync(request, ct);
         if (!response.IsSuccessStatusCode) throw new WickCentralApiException((int)response.StatusCode, "Could not delete the task.");
         RemoveCache("tasks");
@@ -516,6 +692,9 @@ public sealed class WickCentralApi(HttpClient http)
 
     public async Task<List<LunchMenu>> Lunch(DateOnly date, int days, CancellationToken ct = default)
     {
+        var owner = SessionEnded;
+        using var load = CancellationTokenSource.CreateLinkedTokenSource(owner, ct);
+        ct = load.Token;
         var today = SchoolClock.Today();
         var windowStart = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
         if (days < 1 || date < windowStart || date.AddDays(days - 1) > windowStart.AddDays(20))
@@ -526,17 +705,22 @@ public sealed class WickCentralApi(HttpClient http)
         {
             while (true)
             {
+                owner.ThrowIfCancellationRequested();
                 var version = Volatile.Read(ref lunchVersion);
                 if (cachedLunchVersion == version && lunchCacheStart == windowStart && lunchCacheExpiresAt > DateTimeOffset.UtcNow)
                     return lunchCache.Where(menu => DateOnly.TryParse(menu.Date, out var on) && on >= date && on < date.AddDays(days)).ToList();
 
                 var fetched = await FetchLunch(windowStart, 21, ct);
                 if (version != Volatile.Read(ref lunchVersion)) continue;
-                lunchCacheStart = windowStart;
-                lunchCacheExpiresAt = DateTimeOffset.UtcNow.AddMinutes(5);
-                Volatile.Write(ref lunchCache, fetched);
-                cachedLunchVersion = version;
-                WriteDisk("lunch", new DiskLunchSnapshot(windowStart.ToString("yyyy-MM-dd"), fetched));
+                lock (dataCacheLock)
+                {
+                    owner.ThrowIfCancellationRequested();
+                    lunchCacheStart = windowStart;
+                    lunchCacheExpiresAt = DateTimeOffset.UtcNow.AddMinutes(5);
+                    Volatile.Write(ref lunchCache, fetched);
+                    cachedLunchVersion = version;
+                    WriteDisk("lunch", new DiskLunchSnapshot(windowStart.ToString("yyyy-MM-dd"), fetched));
+                }
             }
         }
         finally { lunchLock.Release(); }
@@ -546,23 +730,28 @@ public sealed class WickCentralApi(HttpClient http)
         (await Send<Envelope<List<LunchMenu>>>(HttpMethod.Get, $"api/v1/lunch?start={date:yyyy-MM-dd}&days={Math.Clamp(days, 1, 90)}&limit=100", cancellationToken: ct)).Data;
     public async Task<List<Announcement>> Announcements(DateOnly date, CancellationToken ct = default)
     {
+        var owner = SessionEnded;
         var data = (await Send<Envelope<List<Announcement>>>(HttpMethod.Get, $"api/v1/announcements?date={date:yyyy-MM-dd}", cancellationToken: ct)).Data;
-        StoreCache($"announcements_{date:yyyy-MM-dd}", data, TimeSpan.FromMinutes(5), persist: false);
+        StoreCache(owner, $"announcements_{date:yyyy-MM-dd}", data, TimeSpan.FromMinutes(5), persist: false);
         return data;
     }
     public async Task<NotificationPreferences> Notifications(CancellationToken ct = default)
     {
-        var data = (await Send<Envelope<NotificationPreferences>>(HttpMethod.Get, "api/v1/notifications", cancellationToken: ct)).Data;
-        StoreCache("notifications", data, TimeSpan.FromMinutes(10));
+        var (owner, revision) = BeginRead("notifications");
+        var data = (await Send<Envelope<NotificationPreferences>>(HttpMethod.Get, "api/v1/notifications", cancellationToken: ct, sessionOwner: owner)).Data;
+        StoreCache(owner, "notifications", data, TimeSpan.FromMinutes(10), revision: revision);
         return data;
     }
     public async Task<NotificationPreferences> SetNotifications(NotificationPreferences value, CancellationToken ct = default)
     {
+        var owner = SessionEnded;
         var data = (await Send<Envelope<NotificationPreferences>>(HttpMethod.Patch, "api/v1/notifications", value, ct)).Data;
-        StoreCache("notifications", data, TimeSpan.FromMinutes(10));
+        StoreCache(owner, "notifications", data, TimeSpan.FromMinutes(10));
         return data;
     }
 }
+
+public sealed class CacheInvalidatedException : OperationCanceledException { }
 
 public sealed class WickCentralApiException(int statusCode, string message) : Exception(message)
 {

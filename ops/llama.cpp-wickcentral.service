@@ -1,5 +1,5 @@
 [Unit]
-Description=llama.cpp inference for WickCentral
+Description=llama.cpp inference for Next Block
 After=network-online.target
 Wants=network-online.target
 

@@ -1,8 +1,10 @@
 # Account diagnostics
 
+> Next Block design record. Screens, hostnames and implementation choices may have changed. See the [current guides](../README.md).
+
 ## Problem
 
-Administrators can see that a student's Google Classroom data is stale, but the current UI does not assemble the evidence needed to tell a revoked bridge from an empty Classroom snapshot or a failure that happens before Apps Script reaches WickCentral. The server never receives a student's Google token, so the diagnostic must be honest about that boundary. It can test WickCentral's configuration, account state, bridge traffic, imported snapshot, automation status, and scrubbed bridge reports. It cannot call Google as the student.
+Administrators can see that a student's Google Classroom data is stale, but the current UI does not assemble the evidence needed to tell a revoked bridge from an empty Classroom snapshot or a failure that happens before Apps Script reaches Next Block. The server never receives a student's Google token, so the diagnostic must be honest about that boundary. It can test Next Block's configuration, account state, bridge traffic, imported snapshot, automation status, and scrubbed bridge reports. It cannot call Google as the student.
 
 ## Usage
 
@@ -25,7 +27,7 @@ The result is a finished, display-ready report:
   account: {id, name, email},
   summary: {
     status: 'fail',
-    headline: 'Google Classroom has not reached WickCentral recently.',
+    headline: 'Google Classroom has not reached Next Block recently.',
     nextAction: 'Ask this student to use Repair Google sync in Settings.'
   },
   checks: [
@@ -37,7 +39,7 @@ The result is a finished, display-ready report:
     bridge: {connected: true, lastContact: 1791410000000},
     reports: [{category: 'authorization', retryable: false, occurrences: 2, lastSeen: 1791410100000}]
   },
-  limits: ['WickCentral cannot run Google APIs as this student because their Google credential stays in Apps Script.']
+  limits: ['Next Block cannot run Google APIs as this student because their Google credential stays in Apps Script.']
 }
 ```
 
@@ -70,7 +72,7 @@ Two designs were compared. The chosen design uses one deep account-diagnostic mo
 ## Tradeoffs accepted
 
 - We accept a point-in-time report in exchange for a deterministic result that does not mutate the student's connections.
-- We accept an explicit "cannot test inside Google" limitation in exchange for keeping student Google credentials out of WickCentral.
+- We accept an explicit "cannot test inside Google" limitation in exchange for keeping student Google credentials out of Next Block.
 - We accept fixed check IDs in exchange for simple rendering and testable recovery advice.
 
 ## Alternatives considered

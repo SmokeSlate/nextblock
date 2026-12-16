@@ -21,20 +21,25 @@ test('personal lunch-order days are validated as a bounded date-to-order map',()
  assert.throws(()=>validateSettings({lunchOrderDays:Object.fromEntries(Array.from({length:401},(_,index)=>[`2026-${String(Math.floor(index/28)%12+1).padStart(2,'0')}-${String(index%28+1).padStart(2,'0')}-${index}`,'eat_then_meet']))}),/Too many personal lunch-order days/);
 });
 
-test('class chat is a first-class page rather than a modal',()=>{
+test('deprecated class chat still renders its conversation page',()=>{
  const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- assert.match(source,/id:'chat'.*label:'Chat'/);
+ assert.match(source,/id:'chat'.*label:'Class chat'/);
+ assert.match(source,/Class chat is deprecated/);
  assert.match(source,/function renderChat\(\)/);
  assert.match(source,/class="chat-workspace"/);
  assert.doesNotMatch(source,/function showCourseChat/);
 });
 
-test('admin-provided clubs and chats control their navigation entries',()=>{
+test('deprecated clubs and class chat are hidden from main navigation and gated in Help',()=>{
  const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- assert.match(source,/const availableNav=.*navigationAccess/);
- assert.match(source,/const items=availableNav\(\)/);
- assert.match(source,/mobile-nav.*items\.filter\(item=>item\.mobile\)\.map/);
- assert.match(source,/if\(!availableNav\(\)\.some.*tab='today'/);
+ const nav=source.match(/const nav=\[([\s\S]*?)\];/)[1];
+ assert.doesNotMatch(nav,/id:'(?:clubs|chat)'/);
+ assert.match(source,/const tabs=nav\.filter\(item=>item\.mobile\)/);
+ assert.match(source,/const pages=\[\.\.\.nav,/);
+ assert.match(source,/const availableLegacyNav=\(\)=>\{\s*const access=navigationAccess/);
+ assert.match(source,/const legacyLinks=availableLegacyNav\(\)\.map/);
+ assert.match(source,/<h2>Deprecated features<\/h2>/);
+ assert.match(source,/if\(!\[\.\.\.nav,\.\.\.availableLegacyNav\(\)\]\.some.*tab='today'/);
 });
 
 test('personal lunch order expands from the lunch period instead of occupying page chrome',()=>{

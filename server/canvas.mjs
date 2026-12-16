@@ -36,16 +36,55 @@ async function pages(fetcher,url,{token,origin,label}){
  for(let page=0;next&&page<200;page++){if(seen.has(next))throw new HttpError(502,'Canvas pagination repeated a page');seen.add(next);const result=await fetchJson(fetcher,next,{token,origin,label});if(!Array.isArray(result.body))throw new HttpError(502,`${label} returned an invalid list`);out.push(...result.body);next=nextLink(header(result.response,'link'),origin);}
  if(next)throw new HttpError(502,'Canvas pagination exceeded 200 pages');return out;
 }
-function account(db,env,userId){if(!env.canvasReady)throw new HttpError(503,'Canvas access is not configured on this server');const user=db.prepare('SELECT email FROM users WHERE id=?').get(userId);if(!user)throw new HttpError(404,'This WickCentral account is not available');return user;}
-function credentials(db,env,userId){account(db,env,userId);const row=db.prepare('SELECT * FROM canvas_connections WHERE user_id=? AND revoked_at IS NULL').get(userId);if(!row?.credentials)throw new HttpError(409,'Connect Canvas first');const origin=exactOrigin(env.canvasOrigin);if(exactOrigin(row.origin)!==origin)throw new HttpError(409,'The configured Canvas site changed. Reconnect with a new access token');const secret=unseal(row.credentials,env.key,'canvas:'+userId);if(secret.kind!=='personal_access_token'||!secret.accessToken)throw new HttpError(409,'Reconnect Canvas with a personal access token');return {row,token:secret.accessToken,origin};}
+function account(db,env,userId){if(!env.canvasReady)throw new HttpError(503,'Canvas access is not configured on this server');const user=db.prepare('SELECT email FROM users WHERE id=?').get(userId);if(!user)throw new HttpError(404,'This Next Block account is not available');return user;}
+function credentials(db,env,userId){account(db,env,userId);const row=db.prepare('SELECT * FROM canvas_connections WHERE user_id=? AND revoked_at IS NULL').get(userId);if(!row?.credentials)throw new HttpError(409,'Connect Canvas first');const origin=exactOrigin(env.canvasOrigin);if(exactOrigin(row.origin)!==origin)throw new HttpError(401,'The configured Canvas site changed. Reconnect Canvas');const secret=unseal(row.credentials,env.key,'canvas:'+userId);return {row,secret,origin};}
+
+export const CANVAS_SCOPES=['url:GET|/api/v1/users/:user_id/profile','url:GET|/api/v1/courses','url:GET|/api/v1/courses/:course_id/assignments'];
+export const canvasCallback=env=>env.origin+'/auth/canvas/callback';
+
+export async function canvasOAuthToken(env,grant,{fetcher=fetch,now=Date.now()}={}){
+ if(!env.canvasOAuth)throw new HttpError(401,'Canvas OAuth is unavailable. Reconnect Canvas after it is configured');
+ const form=new URLSearchParams({client_id:env.canvasOAuth.id,client_secret:env.canvasOAuth.secret,redirect_uri:canvasCallback(env),...grant});
+ let response,body;try{
+  response=await fetcher(new URL('/login/oauth2/token',env.canvasOrigin),{method:'POST',body:form,redirect:'error',signal:AbortSignal.timeout(20000),headers:{Accept:'application/json+canvas-string-ids'}});
+  body=await response.json();
+ }catch{throw new HttpError(502,'Canvas could not finish authorization. Try again');}
+ if(!response.ok){
+  if(response.status===401||body?.error==='invalid_grant')throw new HttpError(401,'Canvas authorization expired or was revoked. Reconnect Canvas');
+  throw new HttpError(502,'Canvas could not finish authorization. Try again');
+ }
+ const refreshToken=body?.refresh_token||grant.refresh_token;
+ if(typeof body?.access_token!=='string'||!body.access_token||typeof refreshToken!=='string'||!refreshToken||!Number.isFinite(body.expires_in)||body.expires_in<=0)throw new HttpError(502,'Canvas returned invalid OAuth credentials');
+ return {kind:'oauth',accessToken:body.access_token,refreshToken,expiresAt:now+body.expires_in*1000};
+}
+
+export async function canvasProfile(env,token,{fetcher=fetch}={}){
+ const origin=exactOrigin(env.canvasOrigin),{body}=await fetchJson(fetcher,origin+'/api/v1/users/self/profile',{token,origin,label:'Canvas profile'});
+ const subject=bounded(body?.id,200),name=bounded(body?.name,200,'Canvas user');
+ if(!/^\d{1,40}$/.test(subject)||typeof body.id==='number'&&!Number.isSafeInteger(body.id))throw new HttpError(502,'Canvas profile did not include a valid user ID');
+ return {subject,name,emails:[body.login_id,body.primary_email]};
+}
+
+export function saveCanvasConnection(db,env,userId,profile,secret,now=Date.now()){
+ const origin=env.canvasOrigin;
+ const linked=db.prepare('SELECT subject FROM canvas_identities WHERE origin=? AND user_id=?').get(origin,userId);
+ if(linked&&linked.subject!==profile.subject)throw new HttpError(409,'Choose the Canvas account already linked to this Next Block account');
+ const encrypted=seal(secret,env.key,'canvas:'+userId);
+ db.prepare("INSERT INTO canvas_connections(user_id,origin,canvas_user_id,canvas_name,credentials,connected_at,last_sync,sync_error,revoked_at,connection_revision,sync_state,next_attempt_at,failure_count) VALUES(?,?,?,?,?,?,NULL,NULL,NULL,1,'idle',?,0) ON CONFLICT(user_id) DO UPDATE SET origin=excluded.origin,canvas_user_id=excluded.canvas_user_id,canvas_name=excluded.canvas_name,credentials=excluded.credentials,connected_at=excluded.connected_at,last_sync=CASE WHEN canvas_connections.origin=excluded.origin AND canvas_connections.canvas_user_id=excluded.canvas_user_id THEN canvas_connections.last_sync ELSE NULL END,sync_error=NULL,revoked_at=NULL,connection_revision=canvas_connections.connection_revision+1,sync_state='idle',next_attempt_at=excluded.next_attempt_at,failure_count=0").run(userId,origin,profile.subject,profile.name,encrypted,now,now);
+}
+
+async function refreshCanvasCredentials(db,env,row,secret,{fetcher,now}){
+ const updated=await canvasOAuthToken(env,{grant_type:'refresh_token',refresh_token:secret.refreshToken},{fetcher,now});
+ const encrypted=seal(updated,env.key,'canvas:'+row.user_id);
+ if(!db.prepare('UPDATE canvas_connections SET credentials=? WHERE user_id=? AND connection_revision=? AND credentials=? AND revoked_at IS NULL').run(encrypted,row.user_id,row.connection_revision,row.credentials).changes)throw new HttpError(409,'Canvas connection changed during sync');
+ return updated;
+}
 
 export async function connectCanvasAccessToken(db,env,userId,{accessToken},{fetcher=fetch,now=Date.now()}={}){
  account(db,env,userId);const canvasOrigin=exactOrigin(env.canvasOrigin),token=String(accessToken||'');
  if(token!==token.trim()||token.length<16||token.length>4096||/[\u0000-\u001f\u007f]/.test(token))throw new HttpError(400,'Enter a valid Canvas access token without surrounding spaces');
- const profile=await fetchJson(fetcher,canvasOrigin+'/api/v1/users/self/profile',{token,origin:canvasOrigin,label:'Canvas profile'}),canvasUser=bounded(profile.body.id,200),name=bounded(profile.body.name,200,'Canvas user');
- if(!canvasUser)throw new HttpError(502,'Canvas profile did not include a user ID');
- const encrypted=seal({kind:'personal_access_token',accessToken:token},env.key,'canvas:'+userId);
- db.prepare("INSERT INTO canvas_connections(user_id,origin,canvas_user_id,canvas_name,credentials,connected_at,last_sync,sync_error,revoked_at,connection_revision,sync_state,next_attempt_at,failure_count) VALUES(?,?,?,?,?,?,NULL,NULL,NULL,1,'idle',?,0) ON CONFLICT(user_id) DO UPDATE SET origin=excluded.origin,canvas_user_id=excluded.canvas_user_id,canvas_name=excluded.canvas_name,credentials=excluded.credentials,connected_at=excluded.connected_at,last_sync=NULL,sync_error=NULL,revoked_at=NULL,connection_revision=canvas_connections.connection_revision+1,sync_state='idle',next_attempt_at=excluded.next_attempt_at,failure_count=0").run(userId,canvasOrigin,canvasUser,name,encrypted,now,now);
+ const profile=await canvasProfile(env,token,{fetcher});
+ saveCanvasConnection(db,{...env,canvasOrigin},userId,profile,{kind:'personal_access_token',accessToken:token},now);
  return syncCanvas(db,env,userId,{fetcher,now});
 }
 
@@ -53,12 +92,20 @@ function courseRecord(origin,value){const external=bounded(value?.id,200);if(!ex
 function assignmentRecord(origin,course,value){const external=bounded(value?.id,200);if(!external)return null;const submission=value.submission||{},types=Array.isArray(value.submission_types)?value.submission_types:[];let state='NEW';if(submission.excused)state='EXCUSED';else if(submission.workflow_state==='graded')state='RETURNED';else if(['submitted','pending_review'].includes(submission.workflow_state))state='TURNED_IN';return {courseId:course.id,id:external,title:bounded(value.name,500,'Untitled assignment'),description:plainText(value.description,origin),dueAt:safeDate(value.due_at),url:sameOriginUrl(value.html_url||`/courses/${encodeURIComponent(course.externalId)}/assignments/${encodeURIComponent(external)}`,origin).href,state,late:!!submission.late,manualCompletionAllowed:types.length===0||types.some(type=>['none','not_graded','on_paper'].includes(type))};}
 
 export async function syncCanvas(db,env,userId,{fetcher=fetch,now=Date.now()}={}){
- let revision=null;try{const {row,token,origin}=credentials(db,env,userId);revision=row.connection_revision;const url=new URL('/api/v1/courses',origin);url.searchParams.set('enrollment_type','student');url.searchParams.set('enrollment_state','active');url.searchParams.set('per_page','100');
+ const initial=db.prepare('SELECT connection_revision,failure_count FROM canvas_connections WHERE user_id=? AND revoked_at IS NULL').get(userId);
+ try{const {row,secret,origin}=credentials(db,env,userId),revision=row.connection_revision;
+  const currentSecret=secret.kind==='oauth'&&secret.expiresAt<=now+60000?await refreshCanvasCredentials(db,env,row,secret,{fetcher,now}):secret;
+  const token=currentSecret.accessToken;if(!token)throw new HttpError(401,'Reconnect Canvas');
+  const url=new URL('/api/v1/courses',origin);url.searchParams.set('enrollment_type','student');url.searchParams.set('enrollment_state','active');url.searchParams.set('per_page','100');
   const rawCourses=await pages(fetcher,url,{token,origin,label:'Canvas courses'}),courses=rawCourses.map(x=>courseRecord(origin,x)).filter(Boolean),assignments=[];
   for(const course of courses){const aurl=new URL(`/api/v1/courses/${encodeURIComponent(course.externalId)}/assignments`,origin);aurl.searchParams.set('include[]','submission');aurl.searchParams.set('override_assignment_dates','true');aurl.searchParams.set('order_by','due_at');aurl.searchParams.set('per_page','100');const values=await pages(fetcher,aurl,{token,origin,label:`Canvas assignments for ${course.name}`});for(const value of values){const item=assignmentRecord(origin,course,value);if(item)assignments.push(item);}}
   const current=db.prepare('SELECT connection_revision,credentials,revoked_at FROM canvas_connections WHERE user_id=?').get(userId);if(!current?.credentials||current.revoked_at||current.connection_revision!==revision)throw new HttpError(409,'Canvas connection changed during sync');
-  const report=replaceAcademicSnapshot(db,userId,'canvas',{courses,assignments,warnings:[]},{now});db.prepare('UPDATE canvas_connections SET last_sync=?,sync_error=NULL WHERE user_id=? AND connection_revision=? AND revoked_at IS NULL').run(now,userId,revision);return report;
- }catch(error){if(revision===null)db.prepare('UPDATE canvas_connections SET sync_error=? WHERE user_id=? AND revoked_at IS NULL').run(bounded(error.message,800),userId);else db.prepare('UPDATE canvas_connections SET sync_error=? WHERE user_id=? AND connection_revision=? AND revoked_at IS NULL').run(bounded(error.message,800),userId,revision);throw error;}
+  const report=replaceAcademicSnapshot(db,userId,'canvas',{courses,assignments,warnings:[]},{now});db.prepare("UPDATE canvas_connections SET last_sync=?,sync_error=NULL,sync_state='idle',next_attempt_at=?,failure_count=0 WHERE user_id=? AND connection_revision=? AND revoked_at IS NULL").run(now,now+SUCCESS_INTERVAL,userId,revision);return report;
+ }catch(error){
+  if(initial){const failures=initial.failure_count+1,blocked=error?.status===401,delay=RETRY_DELAYS[Math.min(failures-1,RETRY_DELAYS.length-1)];
+   db.prepare('UPDATE canvas_connections SET sync_state=?,next_attempt_at=?,failure_count=?,sync_error=? WHERE user_id=? AND connection_revision=? AND revoked_at IS NULL').run(blocked?'blocked':'retry',blocked?null:now+delay,failures,bounded(error.message,800),userId,initial.connection_revision);}
+  throw error;
+ }
 }
 
 export function disconnectCanvas(db,env,userId){account(db,env,userId);const changed=db.prepare("UPDATE canvas_connections SET credentials=NULL,revoked_at=?,sync_error=NULL,connection_revision=connection_revision+1,sync_state='blocked',next_attempt_at=NULL,failure_count=0 WHERE user_id=? AND revoked_at IS NULL").run(Date.now(),userId).changes;if(!changed)throw new HttpError(404,'Canvas is not connected');return {ok:true};}
@@ -69,14 +116,15 @@ const SUCCESS_INTERVAL=30*60000;
 const RETRY_DELAYS=[5,15,30,60,180].map(minutes=>minutes*60000);
 export function createCanvasService(db,env,{fetcher=fetch,clock=Date.now,setIntervalFn=setInterval,clearIntervalFn=clearInterval,logger=console}={}){
  const active=new Map();let timer=null,stopping=false,ticking=false;
- function scheduleSuccess(userId){const at=clock();db.prepare("UPDATE canvas_connections SET sync_state='idle',next_attempt_at=?,failure_count=0,sync_error=NULL WHERE user_id=? AND revoked_at IS NULL").run(at+SUCCESS_INTERVAL,userId);}
- function scheduleFailure(userId,error){const row=db.prepare('SELECT failure_count,revoked_at FROM canvas_connections WHERE user_id=?').get(userId);if(!row||row.revoked_at)return;const failures=row.failure_count+1,blocked=error?.status===401,delay=RETRY_DELAYS[Math.min(failures-1,RETRY_DELAYS.length-1)];db.prepare('UPDATE canvas_connections SET sync_state=?,next_attempt_at=?,failure_count=?,sync_error=? WHERE user_id=? AND revoked_at IS NULL').run(blocked?'blocked':'retry',blocked?null:clock()+delay,failures,bounded(error?.message||'Canvas sync failed',800),userId);}
- function run(userId,operation){const running=active.get(userId);if(running)return running;let promise;promise=(async()=>{try{const report=await operation();scheduleSuccess(userId);return report;}catch(error){scheduleFailure(userId,error);throw error;}finally{if(active.get(userId)===promise)active.delete(userId);}})();active.set(userId,promise);return promise;}
+ function run(userId,operation){const running=active.get(userId);if(running)return running;const promise=operation().finally(()=>active.delete(userId));active.set(userId,promise);return promise;}
  async function tick(){if(stopping||ticking||!env.background||!env.canvasReady)return false;ticking=true;try{const due=db.prepare("SELECT user_id FROM canvas_connections WHERE credentials IS NOT NULL AND revoked_at IS NULL AND sync_state!='blocked' AND next_attempt_at IS NOT NULL AND next_attempt_at<=? ORDER BY next_attempt_at LIMIT 1").get(clock());if(!due)return false;try{await run(due.user_id,()=>syncCanvas(db,env,due.user_id,{fetcher,now:clock()}));}catch(error){logger.error?.('Canvas background sync failed:',error.message);}return true;}finally{ticking=false;}}
  return {
   start(){if(timer||!env.background||!env.canvasReady)return;const wake=()=>{void tick().catch(error=>logger.error?.('Canvas scheduler failed:',error.message));};timer=setIntervalFn(wake,60000);timer?.unref?.();wake();},
   async connect(userId,input){const running=active.get(userId);if(running)await running.catch(()=>{});return run(userId,()=>connectCanvasAccessToken(db,env,userId,input,{fetcher,now:clock()}));},
-  syncNow(userId){return run(userId,()=>syncCanvas(db,env,userId,{fetcher,now:clock()}));},
+  async syncNow(userId,{afterCurrent=false}={}){
+   const running=active.get(userId);if(afterCurrent&&running)await running.catch(()=>{});
+   return run(userId,()=>syncCanvas(db,env,userId,{fetcher,now:clock()}));
+  },
   disconnect(userId){return disconnectCanvas(db,env,userId);},
   view(userId){const view=canvasConnectionView(db,env,userId),row=view.connected?db.prepare('SELECT sync_state,next_attempt_at FROM canvas_connections WHERE user_id=?').get(userId):null;return {...view,automatic:!!(view.connected&&env.background),syncEveryMinutes:30,nextSync:row?.next_attempt_at||null,syncState:row?.sync_state||null};},
   async stop(){stopping=true;if(timer){clearIntervalFn(timer);timer=null;}await Promise.allSettled([...active.values()]);},

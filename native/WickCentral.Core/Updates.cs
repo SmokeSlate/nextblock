@@ -55,7 +55,7 @@ public sealed class UpdateClient(HttpClient http, Uri feed, string? trustedPubli
             throw new InvalidDataException("Update feed has an invalid version.");
         if (next < current || release.Build <= currentBuild) return null;
         if (!Uri.TryCreate(artifact.Url, UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps || url.Host != feed.Host)
-            throw new InvalidDataException("Update download must use the WickCentral release host.");
+            throw new InvalidDataException("Update download must use the Next Block release host.");
         var extension = platform switch { "windows" => ".exe", "macos" => ".pkg", "android" => ".apk", _ => "" };
         if (extension == "" || !url.AbsolutePath.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Update feed has the wrong installer type.");
@@ -67,7 +67,7 @@ public sealed class UpdateClient(HttpClient http, Uri feed, string? trustedPubli
     public async Task<string> Download(UpdateArtifact artifact, string destination, IProgress<double>? progress = null, CancellationToken cancellation = default)
     {
         if (!Uri.TryCreate(artifact.Url, UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps || url.Host != feed.Host)
-            throw new InvalidDataException("Update download must use the WickCentral release host.");
+            throw new InvalidDataException("Update download must use the Next Block release host.");
         var temporary = destination + ".part";
         try
         {

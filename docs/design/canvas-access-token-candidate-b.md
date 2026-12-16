@@ -1,18 +1,20 @@
 # Canvas access-token candidate B
 
+> Next Block design record. Screens, hostnames and implementation choices may have changed. See the [current guides](../README.md).
+
 ## Caller experience
 
 This candidate is for a private, single-student deployment or a live API trial before Canvas OAuth approval. The operator and the Canvas token owner are the same person.
 
-The operator creates a manual Canvas access token, stores it as a server secret, and binds it to one exact WickCentral school email. That student continues to sign in through Apps Script. They do not paste a Canvas token into the browser.
+The operator creates a manual Canvas access token, stores it as a server secret, and binds it to one exact Next Block school email. That student continues to sign in through Apps Script. They do not paste a Canvas token into the browser.
 
 After sign-in, Settings shows one of these states:
 
 - `Canvas is ready for your account`, with Sync and Disable controls.
 - `Canvas needs attention`, when the token is invalid or belongs to a different pinned Canvas account.
-- No Canvas controls for every other WickCentral user.
+- No Canvas controls for every other Next Block user.
 
-The first sync reads `/api/v1/users/self/profile`, pins that Canvas user ID to the signed-in WickCentral account, then imports active student courses and assignments. Later syncs refuse a token whose Canvas user ID differs from the pinned ID.
+The first sync reads `/api/v1/users/self/profile`, pins that Canvas user ID to the signed-in Next Block account, then imports active student courses and assignments. Later syncs refuse a token whose Canvas user ID differs from the pinned ID.
 
 Course controls keep their current local meaning:
 
@@ -24,7 +26,7 @@ None of these actions call a Canvas course mutation or unenroll the student.
 
 ## Decision
 
-Use one deployment-held manual token for one named WickCentral account. Do not collect a token from each student, and do not share one administrator token across students.
+Use one deployment-held manual token for one named Next Block account. Do not collect a token from each student, and do not share one administrator token across students.
 
 Canvas says applications used by multiple users must use OAuth and that asking another user to generate and enter a manual token violates its API policy. It describes manual tokens as a testing option. See [Canvas OAuth2, Manual Token Generation](https://canvas.instructure.com/doc/api/file.oauth.html#manual-token-generation).
 
@@ -45,7 +47,7 @@ CANVAS_ACCESS_TOKEN_FILE=/run/secrets/wickcentral_canvas_token
 
 The server accepts one exact HTTPS Canvas origin with no path, query, credentials, or wildcard. API redirects fail. Every Canvas pagination link must remain on that origin and under `/api/v1/`.
 
-The Apps Script identity remains authoritative for WickCentral login. `CANVAS_TOKEN_OWNER_EMAIL` must exactly match the normalized email on the current WickCentral user. Canvas profile data cannot create an account, switch accounts, or grant administrator access.
+The Apps Script identity remains authoritative for Next Block login. `CANVAS_TOKEN_OWNER_EMAIL` must exactly match the normalized email on the current Next Block user. Canvas profile data cannot create an account, switch accounts, or grant administrator access.
 
 The server must never use this token with Canvas masquerading endpoints or an administrator's broad account APIs. A deployment token represents one Canvas user. Reusing an admin token to fetch different students would collapse every user's privacy boundary into one credential and make one leak school-wide.
 
@@ -154,7 +156,7 @@ The background worker may sync only the exact owner account. Other users never e
 ## Tests
 
 - Only the configured Apps Script email can enable or sync Canvas.
-- A second WickCentral user receives no Canvas availability or metadata.
+- A second Next Block user receives no Canvas availability or metadata.
 - The token never appears in SQLite, bootstrap, account export, logs, URLs, or thrown errors.
 - A token for a different Canvas user fails after profile pinning and does not replace stored courses.
 - Token rotation for the same Canvas user succeeds and changes only the HMAC fingerprint.
@@ -170,7 +172,7 @@ The background worker may sync only the exact owner account. Other users never e
 - We avoid a Canvas administrator dependency, but accept a single-user limit and manual token rotation.
 - Manual tokens may have broad, long-lived access. Secret-file handling and exact owner binding reduce exposure but do not make them equivalent to scoped OAuth tokens.
 - Canvas throttles a token as one user. A shared token would also make one user's traffic consume another user's quota, which is another reason not to support multi-user sharing.
-- The operator can read the Canvas token and the data WickCentral imports. This matches the existing self-hosted trust model, but it needs to be explicit in setup and privacy text.
+- The operator can read the Canvas token and the data Next Block imports. This matches the existing self-hosted trust model, but it needs to be explicit in setup and privacy text.
 - This candidate must refuse multi-user token collection. If more than one student needs Canvas, candidate A's institution-issued OAuth developer key is the supported design.
 
 ## Alternative rejected

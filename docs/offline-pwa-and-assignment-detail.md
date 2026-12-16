@@ -1,8 +1,10 @@
 # Offline PWA and assignment detail
 
+> Next Block design record. Screens, hostnames and implementation choices may have changed. See the [current guides](README.md).
+
 ## Problem
 
-WickCentral already precaches its public shell and offers an opt-in, 24-hour schedule snapshot in `localStorage`, but that snapshot deliberately omits assignments and lunch. The new shape must make the schedule, visible assignments, and lunch menus readable offline without caching authenticated API responses, tokens, email addresses, classmates, or personal tasks. Separately, beta users need a richer assignment view without changing the production assignment interaction yet.
+Next Block already precaches its public shell and offers an opt-in, 24-hour schedule snapshot in `localStorage`, but that snapshot deliberately omits assignments and lunch. The new shape must make the schedule, visible assignments, and lunch menus readable offline without caching authenticated API responses, tokens, email addresses, classmates, or personal tasks. Separately, beta users need a richer assignment view without changing the production assignment interaction yet.
 
 ## Usage (caller's view)
 
@@ -27,7 +29,7 @@ The selected design uses explicit service-worker message storage rather than req
 - We accept a single current-device snapshot in exchange for a simple, auditable clear-on-sign-out privacy model.
 - We accept a 24-hour offline limit in exchange for bounded stale school information.
 - We accept that offline assignments are read-only in exchange for never queuing mutations that could conflict with Classroom or Canvas.
-- We accept an app-owned detail surface rather than copying Google Classroom exactly, so WickCentral remains honest about what it can view and change.
+- We accept an app-owned detail surface rather than copying Google Classroom exactly, so Next Block remains honest about what it can view and change.
 
 ## Alternatives considered
 

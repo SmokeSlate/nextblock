@@ -1,5 +1,7 @@
 # Canvas background sync candidate B
 
+> Next Block design record. Screens, hostnames and implementation choices may have changed. See the [current guides](../README.md).
+
 ## Problem
 
 Canvas already syncs on connect and through `POST /api/admin/canvas/sync`. `server/index.mjs` also polls one due connection every minute, but that poll shares a process-wide `busy` flag with feed refresh, retries every minute after a failure because `last_sync` stays old, and does not coordinate with manual sync. A slower stale run can therefore race a newer run or a disconnect. The design must preserve the existing single-owner token rule, same-origin Canvas HTTP checks, complete-snapshot replacement, provider-scoped course deletion, and last-good-data behavior.

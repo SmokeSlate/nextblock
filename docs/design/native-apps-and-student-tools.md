@@ -1,8 +1,10 @@
 # Native apps and student tools
 
+> Next Block design record. Screens, hostnames and implementation choices may have changed. See the [current guides](../README.md).
+
 ## Problem
 
-WickCentral already has one responsive web client and one server API. Native packages should preserve that single client rather than create four platform copies. The same change should add a few daily-use tools without expanding the sidebar or storing more student data.
+Next Block already has one responsive web client and one server API. Native packages should preserve that single client rather than create four platform copies. The same change should add a few daily-use tools without expanding the sidebar or storing more student data.
 
 ## Usage
 
@@ -33,7 +35,7 @@ outstandingWorkCount(assignments, tasks) -> number
 
 ## Synthesis decision
 
-The unified Tauri shell is the base because Tauri supports Windows, macOS, Android, and iOS from one project. The shell stays intentionally thin. WickCentral authentication, authorization, storage, and updates remain on `wc.smke.gg`.
+The unified Tauri shell is the base because Tauri supports Windows, macOS, Android, and iOS from one project. The shell stays intentionally thin. Next Block authentication, authorization, storage, and updates use `nextblock.fyi`.
 
 ## Tradeoffs accepted
 

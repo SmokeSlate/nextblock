@@ -10,11 +10,11 @@ on:
         default: all
       version:
         description: Display version
-        default: 1.1.0
+        default: 2.0.2
         required: true
       build:
         description: Build number
-        default: '3'
+        default: '27'
         required: true
 
 permissions:
@@ -33,52 +33,30 @@ jobs:
         target: ${{ fromJSON(inputs.platforms == 'macos' && '["macos"]' || inputs.platforms == 'ios' && '["ios"]' || '["macos","ios"]') }}
     steps:
       - uses: actions/checkout@v4
-      - name: Install isolated .NET 10 SDK
+      - name: Prepare SwiftUI project
         run: |
           set -euo pipefail
-          sdk="$RUNNER_TEMP/dotnet10"
-          curl --fail --silent --show-error --location https://dot.net/v1/dotnet-install.sh --output "$RUNNER_TEMP/dotnet-install.sh"
-          bash "$RUNNER_TEMP/dotnet-install.sh" --channel 10.0 --install-dir "$sdk" --no-path
-          echo "$sdk" >> "$GITHUB_PATH"
-          echo "DOTNET_ROOT=$sdk" >> "$GITHUB_ENV"
-      - run: |
-          set -euo pipefail
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$BUILD" =~ ^[0-9]+$ ]]
-          dotnet workload install "$WORKLOAD" --version 10.0.402.1
-        env:
-          WORKLOAD: ${{ matrix.target == 'macos' && 'maui-maccatalyst' || 'maui-ios' }}
+          [[ "$VERSION" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ && "$BUILD" =~ ^[0-9]+$ ]]
+          command -v xcodegen || brew install xcodegen
       - if: matrix.target == 'macos'
         run: |
           set -euo pipefail
+          bash native/NextBlock/Tests/check.sh
           python3 -m venv "$RUNNER_TEMP/dmg-tools"
           "$RUNNER_TEMP/dmg-tools/bin/pip" install setuptools==80.9.0 dmgbuild==1.5.2
-          DOTNET="$(command -v dotnet)" DEVELOPER_DIR="$(xcode-select -p)" WICKCENTRAL_DMGBUILD="$RUNNER_TEMP/dmg-tools/bin/dmgbuild" \
-            native/release/build-unsigned-mac.sh "$VERSION" "$BUILD" "$RUNNER_TEMP/release"
-          for extension in dmg pkg zip; do
-            mv "$RUNNER_TEMP/release/WickCentral-$VERSION.$extension" "$RUNNER_TEMP/release/WickCentral-macOS-arm64-$VERSION.$extension"
-          done
+          WICKCENTRAL_DMGBUILD="$RUNNER_TEMP/dmg-tools/bin/dmgbuild" zsh native/release/build-unsigned-mac.sh "$VERSION" "$BUILD" "$RUNNER_TEMP/release"
       - if: matrix.target == 'ios'
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/release" "$RUNNER_TEMP/ipa/Payload"
-          project=native/WickCentral.App/WickCentral.App.csproj
-          for target in iossimulator-arm64 ios-arm64; do
-            dotnet build "$project" -c Release -p:TargetFrameworksOverride=net10.0-ios \
-              -p:RuntimeIdentifier="$target" -p:ValidateXcodeVersion=false \
-              -p:EnableCodeSigning=false -p:CodesignRequireProvisioningProfile=false \
-              -p:ApplicationDisplayVersion="$VERSION" -p:ApplicationVersion="$BUILD"
-            app="$(find "native/WickCentral.App/bin/Release/net10.0-ios/$target" -name '*.app' -type d -prune -print -quit)"
-            test -f "$app/Info.plist"
-            if [ "$target" = iossimulator-arm64 ]; then
-              ditto -c -k --keepParent "$app" "$RUNNER_TEMP/release/WickCentral-iOS-Simulator-arm64-$VERSION.zip"
-            else
-              ditto "$app" "$RUNNER_TEMP/ipa/Payload/$(basename "$app")"
-              ditto -c -k --keepParent "$RUNNER_TEMP/ipa/Payload" "$RUNNER_TEMP/release/WickCentral-iOS-Unsigned-arm64-$VERSION.ipa"
-            fi
-          done
+          bash native/NextBlock/build.sh simulator
+          ditto -c -k --keepParent "native/NextBlock/build/simulator/Build/Products/Release-iphonesimulator/Next Block.app" "$RUNNER_TEMP/release/NextBlock-Simulator-$VERSION.zip"
+          bash native/NextBlock/build.sh device
+          ditto "native/NextBlock/build/device/Build/Products/Release-iphoneos/Next Block.app" "$RUNNER_TEMP/ipa/Payload/Next Block.app"
+          ditto -c -k --keepParent "$RUNNER_TEMP/ipa/Payload" "$RUNNER_TEMP/release/NextBlock-Unsigned-$VERSION.ipa"
       - uses: actions/upload-artifact@v4
         with:
-          name: wickcentral-${{ matrix.target }}
+          name: nextblock-${{ matrix.target }}
           path: ${{ runner.temp }}/release/*
           if-no-files-found: error
 
@@ -104,10 +82,10 @@ jobs:
           $published = (Resolve-Path 'native/WickCentral.App/bin/Release/net8.0-windows10.0.19041.0/win10-x64/publish').Path
           & $iscc "/DPublishDir=$published" "/DAppVersion=$env:VERSION" "/O$directory" native/release/windows.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Rename-Item -LiteralPath "$directory/WickCentral-Setup.exe" -NewName "WickCentral-Windows-x64-$env:VERSION.exe"
+          Rename-Item -LiteralPath "$directory/NextBlock-Setup.exe" -NewName "NextBlock-Windows-x64-$env:VERSION.exe"
       - uses: actions/upload-artifact@v4
         with:
-          name: wickcentral-windows
+          name: nextblock-windows
           path: ${{ runner.temp }}/release/*
           if-no-files-found: error
 
@@ -134,9 +112,9 @@ jobs:
           apk="$(find native/WickCentral.App/bin/Release/net8.0-android -name '*-Signed.apk' -print -quit)"
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify "$apk"
           mkdir -p "$RUNNER_TEMP/release"
-          cp "$apk" "$RUNNER_TEMP/release/WickCentral-Android-$VERSION.apk"
+          cp "$apk" "$RUNNER_TEMP/release/NextBlock-Android-$VERSION.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: wickcentral-android
+          name: nextblock-android
           path: ${{ runner.temp }}/release/*
           if-no-files-found: error

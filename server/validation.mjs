@@ -37,18 +37,41 @@ export function exception(v){object(v);const out={date:date(v.date),label:text(v
  if(out.kind==='closed'&&(out.slots||out.variants||out.lunchOrder||out.omittedBlocks||out.notBefore||out.dismissal||out.rotationIndex!==undefined))fail('Closed days cannot contain periods or reset the rotation');
  return out;
 }
-export function settings(v){object(v);const out={};
+export function settings(v,{partialBlocks=false}={}){object(v);const out={};
  if(v.displayName!==undefined)out.displayName=text(v.displayName,80);
  if(v.appName!==undefined)out.appName=text(v.appName,40);
  if(v.grade!==undefined){if(!['','9','10','11','12'].includes(String(v.grade)))fail('Choose grade 9–12');out.grade=String(v.grade);}
  if(v.lunchVariant!==undefined){if(!['','variant1','variant2'].includes(v.lunchVariant))fail('Invalid lunch choice');out.lunchVariant=v.lunchVariant;}
  if(v.lunchOrderDays!==undefined){object(v.lunchOrderDays);out.lunchOrderDays={};const entries=Object.entries(v.lunchOrderDays);if(entries.length>400)fail('Too many personal lunch-order days');for(const [day,order] of entries){if(!validDate(day)||!['eat_then_meet','meet_then_eat'].includes(order))fail('Invalid personal lunch-order day');out.lunchOrderDays[day]=order;}}
  if(v.theme!==undefined){if(!['system','light','dark'].includes(v.theme))fail('Invalid theme');out.theme=v.theme;}
+ if(v.density!==undefined){if(!['comfortable','compact'].includes(v.density))fail('Invalid display density');out.density=v.density;}
  if(v.palette!==undefined){if(!['evergreen','rose-sage','dusk-gold'].includes(v.palette))fail('Invalid color palette');out.palette=v.palette;}
  for(const key of ['discoverable','offlineSchedule','automaticBugReports','fullAssignmentPage'])if(v[key]!==undefined)out[key]=boolean(v[key]);
  if(v.setupVersion!==undefined){if(!Number.isInteger(v.setupVersion)||v.setupVersion<0||v.setupVersion>1)fail('Invalid setup version');out.setupVersion=v.setupVersion;}
  if(v.setupStage!==undefined){if(!['profile','classes','schedule'].includes(v.setupStage))fail('Invalid setup stage');out.setupStage=v.setupStage;}
- for(const key of ['blockNames','rooms'])if(v[key]!==undefined){object(v[key]);out[key]={};for(const b of BLOCKS)out[key][b]=text(v[key][b]||'',100,true);}
+ for(const key of ['blockNames','rooms'])if(v[key]!==undefined){
+  object(v[key]);out[key]={};
+  for(const b of BLOCKS)if(!partialBlocks||Object.hasOwn(v[key],b))out[key][b]=text(v[key][b]||'',100,true);
+ }
+ if(v.courseNames!==undefined){
+  const names=Object.entries(object(v.courseNames));
+  if(names.length>200)fail('Too many class names');
+  out.courseNames=Object.fromEntries(names.map(([id,name])=>{
+   if(!/^[\w:-]{1,100}$/.test(id))fail('Invalid class ID');
+   return [id,text(name,100,true)];
+  }));
+ }
+ if(v.manualClasses!==undefined){
+  if(!Array.isArray(v.manualClasses)||v.manualClasses.length>100)fail('Use up to 100 manual classes');
+  const ids=new Set();
+  out.manualClasses=v.manualClasses.map(entry=>{
+   const {id,name,block='',room=''}=object(entry);
+   if(typeof id!=='string'||!/^manual:[a-f0-9-]{36}$/.test(id)||ids.has(id))fail('Invalid or duplicate manual class ID');
+   if(block!==''&&!BLOCKS.includes(block))fail('Invalid manual class block');
+   ids.add(id);
+   return {id,name:text(name,100),block,room:text(room,100,true)};
+  });
+ }
  if(v.courseBlocks!==undefined){object(v.courseBlocks);out.courseBlocks={};if(Object.keys(v.courseBlocks).length>200)fail('Too many course mappings');for(const [k,b] of Object.entries(v.courseBlocks)){if(!/^[\w:-]{1,100}$/.test(k)||(!BLOCKS.includes(b)&&b!==''))fail('Invalid course mapping');out.courseBlocks[k]=b;}}
  if(v.hiddenCourses!==undefined){if(!Array.isArray(v.hiddenCourses)||v.hiddenCourses.length>200||v.hiddenCourses.some(x=>typeof x!=='string'||x.length>100))fail('Invalid course privacy choices');out.hiddenCourses=v.hiddenCourses;}
  return out;

@@ -5,7 +5,7 @@ services:
     network_mode: host
     env_file: .env
     environment:
-      APP_ORIGIN: https://wc.smke.gg
+      APP_ORIGIN: https://nextblock.fyi
       PORT: "3010"
       HOST: 0.0.0.0
       DATABASE_PATH: /data/wickcentral.db

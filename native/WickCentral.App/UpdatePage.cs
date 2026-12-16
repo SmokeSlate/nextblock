@@ -97,7 +97,7 @@ public sealed class UpdatePage : ContentPage
         try
         {
             await updater.Install(release, report, downloadCancellation.Token);
-            status.Text = "Finish installation in the system installer, then reopen WickCentral.";
+            status.Text = "Finish installation in the system installer, then reopen Next Block.";
         }
         catch (OperationCanceledException) { status.Text = "Download canceled."; }
         catch (Exception error) { status.Text = $"Couldn't install update: {error.Message}"; }
