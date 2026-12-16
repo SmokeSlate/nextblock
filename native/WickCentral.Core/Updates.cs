@@ -53,7 +53,7 @@ public sealed class UpdateClient(HttpClient http, Uri feed, string? trustedPubli
         if (artifact is null) throw new InvalidDataException("Update feed has no installer details.");
         if (!Version.TryParse(release.Version, out var next) || !Version.TryParse(currentVersion, out var current))
             throw new InvalidDataException("Update feed has an invalid version.");
-        if (next < current || release.Build <= currentBuild) return null;
+        if (DisplayVersion(next) < DisplayVersion(current) || release.Build <= currentBuild) return null;
         if (!Uri.TryCreate(artifact.Url, UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps || url.Host != feed.Host)
             throw new InvalidDataException("Update download must use the Next Block release host.");
         var extension = platform switch { "windows" => ".exe", "macos" => ".pkg", "android" => ".apk", _ => "" };
@@ -63,6 +63,8 @@ public sealed class UpdateClient(HttpClient http, Uri feed, string? trustedPubli
             throw new InvalidDataException("Update feed has invalid download metadata.");
         return release;
     }
+
+    private static Version DisplayVersion(Version version) => new(version.Major, version.Minor, Math.Max(version.Build, 0));
 
     public async Task<string> Download(UpdateArtifact artifact, string destination, IProgress<double>? progress = null, CancellationToken cancellation = default)
     {

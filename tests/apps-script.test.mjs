@@ -247,3 +247,65 @@ test('temporary Classroom failures preserve deadlines and estimates until a veri
  assert.equal((await sync()).user.assignments,0);
  assert.equal(db.prepare("SELECT count(*) n FROM assignment_estimates WHERE assignment_id='sketch'").get().n,0);
 });
+
+test('incomplete and legacy warned snapshots preserve cache, calendar ledger and bridge success time',async t=>{
+ const {db,env}=setup(t);await pair(db,env);const p=profile(db,env,'demo-user');saveProfile(db,env,'demo-user',{prefs:{...p.prefs,mirrorEnabled:true,scheduleConfirmed:true}});
+ const complete={courses:[{id:'one',name:'Math',url:'https://classroom.google.com/'}],assignments:[{courseId:'one',id:'work',title:'Work',dueAt:'2026-09-10T20:00:00Z',url:'https://classroom.google.com/'}],warnings:[],complete:true};
+ await importAppsScriptCycle(db,env,{email:'student@example.invalid',classroom:complete},{now:NOW});
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM courses WHERE user_id='demo-user'").get().n,1);
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM assignments WHERE user_id='demo-user'").get().n,1);
+ assert.ok(db.prepare("SELECT COUNT(*) n FROM auto_events WHERE user_id='demo-user' AND status='confirmed'").get().n>0,'successful baseline cycle must create calendar events');
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM auto_events WHERE user_id='demo-user' AND uid='assignment:one:work' AND status='confirmed'").get().n,1,'the cached assignment must have a live calendar event');
+ const snapshot=()=>JSON.stringify({courses:db.prepare('SELECT * FROM courses ORDER BY id').all(),assignments:db.prepare('SELECT * FROM assignments ORDER BY id').all(),events:db.prepare('SELECT * FROM auto_events ORDER BY uid').all(),connection:db.prepare("SELECT * FROM apps_script_connections WHERE user_id='demo-user'").get()});
+ const before=snapshot();
+ for(const classroom of [{...complete,assignments:[],complete:false},{courses:complete.courses,assignments:[],warnings:['Course assignments unavailable']},{courses:[],assignments:[],warnings:['Provider unavailable']},{}]){
+  await assert.rejects(importAppsScriptCycle(db,env,{email:'student@example.invalid',classroom},{now:NOW+60000}),/incomplete|Incomplete/);assert.equal(snapshot(),before);
+ }
+ const result=await importAppsScriptCycle(db,env,{email:'student@example.invalid',classroom:{courses:[],assignments:[],warnings:[],complete:true}},{now:NOW+120000});assert.equal(result.user.assignments,0);assert.equal(result.user.courses,0);
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM assignments WHERE user_id='demo-user'").get().n,0);
+});
+
+test('dated plans exclude history and never send a truncated legacy plan',async t=>{
+ const {db,env}=setup(t);await pair(db,env);
+ const p=profile(db,env,'demo-user');
+ saveProfile(db,env,'demo-user',{prefs:{...p.prefs,mirrorEnabled:true,scheduleConfirmed:true}});
+ const insert=db.prepare("INSERT INTO auto_events(user_id,uid,category,date,body,fingerprint,sequence,changed_at,status,epoch,google_id) VALUES(?,?,'class',?,'{}','fixture',0,?,'confirmed',0,?)");
+ for(let index=0;index<2000;index++)insert.run('demo-user','old-'+index,'2025-09-10',NOW,'old-'+index);
+ const payload={email:'student@example.invalid',classroom:{courses:[],assignments:[],complete:true}};
+ const legacy=(await importAppsScriptCycle(db,env,payload,{now:NOW})).next.calendar;
+ assert.equal(legacy.enabled,false);
+ assert.deepEqual(legacy.events,[]);
+ const current=(await importAppsScriptCycle(db,env,{...payload,calendarPlanVersion:2},{now:NOW})).next.calendar;
+ assert.equal(current.enabled,true);
+ assert.ok(current.events.length>0);
+ assert.ok(current.events.every(event=>!event.id.startsWith('old-') && event.body.start.dateTime>=current.window.start && event.body.start.dateTime<current.window.end));
+});
+
+test('the runtime only deletes owned events that start inside its reconciliation window',()=>{
+ const window={start:'2026-09-01T04:00:00.000Z',end:'2026-09-30T04:00:00.000Z'};
+ const removed=[];
+ let queried=0;
+ const context=vm.createContext({
+  PropertiesService:{getUserProperties:()=>({getProperty:()=> 'secondary'})},
+  Calendar:{Calendars:{get:()=>({description:'Owner: synthetic-owner'})},Events:{
+   list:(id,query)=>{
+    queried++;
+    assert.equal(id,'secondary');
+    assert.equal(query.timeMin,window.start);
+    assert.equal(query.timeMax,window.end);
+    return {items:[
+     {id:'historical',start:{dateTime:'2026-08-31T22:00:00Z'}},
+     {id:'overlapping',start:{dateTime:'2026-09-01T03:59:00Z'}},
+     {id:'stale',start:{dateTime:window.start}},
+     {id:'future',start:{dateTime:window.end}},
+    ]};
+   },
+   remove:(_,id)=>removed.push(id),
+  }},
+ });
+ vm.runInContext(readFileSync(new URL('../google-apps-script/Runtime.gs',import.meta.url),'utf8'),context);
+ assert.equal(context.syncCalendar_({enabled:true,ownerTag:'synthetic-owner',events:[]}).ok,false);
+ assert.equal(queried,0);
+ assert.equal(context.syncCalendar_({enabled:true,ownerTag:'synthetic-owner',window,events:[]}).ok,true);
+ assert.deepEqual(removed,['stale']);
+});

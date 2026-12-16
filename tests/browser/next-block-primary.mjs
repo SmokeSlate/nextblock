@@ -84,8 +84,14 @@ try {
   await admin.click('.admin-toolbar [data-admin-tab="diagnostics"]');
   assert.deepEqual(await adminTabs.boundingBox(),pinned,'Pinned admin tabs jumped on a short page');
   await admin.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
-  await admin.click('[data-admin-tab="students"]');
-  await admin.waitForSelector('#admin-search');
+  for (const section of ['students','clubs','chats']) {
+    await admin.click('[data-admin-tab="'+section+'"]');
+    await admin.fill('#admin-search','alex');
+    await admin.waitForTimeout(300);
+    assert.equal(await admin.inputValue('#admin-search'),'alex');
+    assert.equal(await admin.locator('#admin-search').count(),1);
+    if(section==='students') await admin.waitForSelector('#student-directory-results [data-action="manage-student"]');
+  }
   await admin.goto(origin+'/manage?section=developer#settings');
   await admin.waitForSelector('[data-action="new-api-token"]');
   await p.reload();
@@ -391,6 +397,17 @@ try {
   assert(removed);
   assert(await p.evaluate(()=> window.unsubscribed));
   assert(!await p.evaluate(async()=> (await caches.keys()).includes('wickcentral-private-v1')));
+  env.demo=true;
+  // A sign-out from the cached account shell must also finish on the main site.
+  await p.reload();
+  await p.click('#demoLogin');
+  await p.waitForSelector('.dashboard.kit');
+  await p.evaluate(()=>localStorage.setItem('wickcentral-pending-logout',JSON.stringify({endpoint:'https://push.example/device'})));
+  await p.reload();
+  await p.waitForSelector('#tokenMode');
+  assert.equal(await p.evaluate(()=>localStorage.getItem('wickcentral-pending-logout')),null);
+  assert.equal(await p.evaluate(async()=> (await fetch('/api/site/session')).status),401);
+  env.demo=false;
   // Another tab replaces the session during a dashboard read or between Work pages.
   const addTask=db.prepare("INSERT INTO tasks VALUES(?, 'demo-user', 'Private', NULL, 0, ?)");
   for(let i=0;i<501;i++)addTask.run('paged-'+i,i);

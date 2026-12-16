@@ -174,9 +174,10 @@ export class Account {
         source: a.source,
         id: a.id,
         url: a.url,
-        date: a.due_at ? schoolDate(new Date(a.due_at)) : null,
-        dueMinute: a.due_at ? Math.floor(schoolMinutes(new Date(a.due_at))) : null,
-        time: a.due_at
+        late: a.late,
+        date: a.due_at?.length === 10 ? a.due_at : a.due_at ? schoolDate(new Date(a.due_at)) : null,
+        dueMinute: a.due_at && a.due_at.length > 10 ? schoolMinutes(new Date(a.due_at)) : null,
+        time: a.due_at && a.due_at.length > 10
           ? new Date(a.due_at).toLocaleTimeString('en-US', {
               hour: 'numeric',
               minute: '2-digit',

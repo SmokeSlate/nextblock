@@ -135,7 +135,7 @@ async function pwaIconDataUrl(file,size){
 function deviceOfflineConsent(){try{return localStorage.getItem('wickcentral-offline-consent')==='1';}catch{return false;}}
 async function serviceWorkerSnapshot(type,snapshot){
  const worker=serviceWorkerRegistration?.active||navigator.serviceWorker?.controller||(await navigator.serviceWorker?.ready)?.active;if(!worker)throw new Error('The service worker is unavailable.');
- return new Promise((resolve,reject)=>{const channel=new MessageChannel(),timer=setTimeout(()=>reject(new Error('The service worker did not respond.')),1500);channel.port1.onmessage=event=>{clearTimeout(timer);event.data?.ok?resolve(event.data.snapshot):reject(new Error(event.data?.error||'Offline storage failed.'));};worker.postMessage({type,snapshot},[channel.port2]);});
+ return new Promise((resolve,reject)=>{const channel=new MessageChannel(),timer=setTimeout(()=>reject(new Error('The service worker did not respond.')),1500);channel.port1.onmessage=event=>{clearTimeout(timer);event.data?.ok?resolve(event.data.muted??event.data.snapshot):reject(new Error(event.data?.error||'Offline storage failed.'));};worker.postMessage({type,snapshot},[channel.port2]);});
 }
 async function clearOffline(){try{localStorage.removeItem('wickcentral-offline');localStorage.removeItem('wickcentral-offline-consent');}catch{}try{await serviceWorkerSnapshot('CLEAR_OFFLINE_SNAPSHOT');}catch{}}
 async function persistSnapshot(){
@@ -148,10 +148,16 @@ async function persistSnapshot(){
 async function readSnapshot(){
  try{if(!deviceOfflineConsent())return false;const snapshot=await serviceWorkerSnapshot('READ_OFFLINE_SNAPSHOT'),restored=restoreOfflineSnapshot(snapshot);if(!restored){await serviceWorkerSnapshot('CLEAR_OFFLINE_SNAPSHOT');return false;}data=restored;offline=true;timeOffset=data.demo&&data.serverNow?Date.parse(data.serverNow)-Date.now():0;selected=today();return true;}catch{return false;}
 }
+async function devicePushSubscription(){
+ const registration=serviceWorkerRegistration??await navigator.serviceWorker?.getRegistration();
+ return await registration?.pushManager?.getSubscription()??null;
+}
 async function honorPendingLogout(){
- let pending=false;try{pending=localStorage.getItem('wickcentral-pending-logout')==='1';}catch{}
+ let pending;try{pending=localStorage.getItem('wickcentral-pending-logout');}catch{}
  if(!pending)return false;
- try{const b=await api('/api/bootstrap');data={csrf:b.csrf};await siteLogout(data.csrf);}catch(e){if(e.status!==401)throw e;}
+ let endpoint;
+ try{endpoint=JSON.parse(pending)?.endpoint;}catch{}
+ try{const b=await api('/api/bootstrap');data={csrf:b.csrf};await siteLogout(data.csrf,endpoint);}catch(e){if(e.status!==401)throw e;}
  try{localStorage.removeItem('wickcentral-pending-logout');}catch{}await clearOffline();
  data=null;offline=false;renderLogin();return true;
 }
@@ -163,8 +169,10 @@ async function loadNotificationState(session){
  if(data!==session||offline)return;
  const device=subscription&&state?.available ? await api('/api/notifications/device',{method:'POST',body:{endpoint:subscription.endpoint}}).catch(()=>null) : null;
  if(data!==session||offline)return;
+ const enabled=!!device?.enabled&&!await serviceWorkerSnapshot('PUSH_IS_MUTED').catch(()=>false);
+ if(data!==session||offline)return;
  notificationState=state;
- notificationDeviceEnabled=!!device?.enabled;
+ notificationDeviceEnabled=enabled;
  const card=root.querySelector('.notification-card');
  if(card&&!card.contains(document.activeElement))card.outerHTML=notificationSettingsCard();
 }
@@ -554,7 +562,7 @@ function renderPlanner(){
   const a=visibleAssignments().find(item=>item.id===assignmentDetail.id&&item.course_id===assignmentDetail.course);
   if(a){renderAssignmentDetail(a);return;}
  }
- const groups=assignmentGroups(visibleAssignments(),today()),counts=assignmentCounts(groups);
+ const groups=assignmentGroups(visibleAssignments(),today(),now()),counts=assignmentCounts(groups);
  const keys=filter==='done'?['completed']:filter==='week'?['missing','today','tomorrow','week']:filter==='all'?['missing','today','tomorrow','week','later','completed']:['missing','today','tomorrow','week','later'];
  const labels={missing:['Missing','Past due and still incomplete'],today:['Due today','Finish these before the day ends'],tomorrow:['Due tomorrow','Your next deadline'],week:['Later this week','Due within the next seven days'],later:['Later or no due date','Work that is not urgent yet'],completed:['Completed','Turned in, returned, or excused']};
  const row=(a,key)=>{const provider=a.source==='canvas'?'Canvas':'Classroom',status=key==='missing'?'Missing':key==='today'?'Today':key==='tomorrow'?'Tomorrow':key==='completed'?'Completed':dueText(a),manual=canToggleLocalCompletion(a);return `<article class="task-row assignment-row priority-${key} ${key==='completed'?'done':''}">${manual?`<button class="task-check ${key==='completed'?'checked':''}" data-action="toggle-assignment" data-course="${h(a.course_id)}" data-id="${h(a.id)}" aria-label="${key==='completed'?'Mark incomplete':'Mark done'}: ${h(a.title)}">${key==='completed'?icon('check'):''}</button>`:a.completion_url?`<a class="task-check assignment-complete" href="${h(a.completion_url)}" target="_blank" rel="noopener noreferrer" aria-label="Mark ${h(a.title)} done in Google Classroom" title="Mark done in Classroom">${icon('check')}</a>`:`<div class="block">${icon('book')}</div>`}<div class="task-body"><div class="assignment-title-line"><h3>${h(a.title)}</h3><span class="due-badge ${key}">${h(status)}</span></div><p>${h(a.course_name)} · ${h(dueText(a))}</p><div class="assignment-meta"><span class="chip ${key==='missing'?'red':'neutral'}">${h(a.late?'Marked late by '+provider:a.state.replaceAll('_',' ').toLowerCase())}</span><span class="chip neutral">${provider}</span></div></div><button class="icon-btn" data-action="assignment" data-course="${h(a.course_id)}" data-id="${h(a.id)}" aria-label="Details for ${h(a.title)}">${icon('info')}</button><a class="btn small" href="${h(a.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${h(a.title)} in ${provider}"><span class="text">Open</span>${icon('external')}</a></article>`;};
@@ -686,7 +694,7 @@ async function enableNotifications(){
  const permission=await Notification.requestPermission();if(permission!=='granted')throw new Error(permission==='denied'?'Notifications are blocked in this browser.':'Notification permission was not granted.');
  const registration=await navigator.serviceWorker.ready;let subscription=await registration.pushManager.getSubscription(),created=false;
  if(!subscription){subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:applicationServerKey(notificationState.publicKey)});created=true;}
- try{const result=await api('/api/notifications/subscriptions',{method:'POST',body:subscription.toJSON()});notificationDeviceEnabled=true;notificationState.deviceCount=result.deviceCount;render();toast('Notifications are on for this device.');}
+ try{const result=await api('/api/notifications/subscriptions',{method:'POST',body:subscription.toJSON()});await serviceWorkerSnapshot('UNMUTE_PUSH').catch(()=>{});notificationDeviceEnabled=true;notificationState.deviceCount=result.deviceCount;render();toast('Notifications are on for this device.');}
  catch(error){if(created)await subscription.unsubscribe().catch(()=>{});throw error;}
 }
 async function disableNotifications({quiet=false}={}){
@@ -826,6 +834,7 @@ async function loadAdminAnalytics(){
   panel.innerHTML=`<div class="section-head"><div><h2>Last 30 days</h2><p>Authenticated requests grouped by Eastern calendar day. Usage starts when analytics is enabled on the server.</p></div></div><div class="assignment-summary">${metric('Active accounts',result.activeAccounts)}${metric('New accounts',result.accounts.new)}${metric('Total accounts',result.accounts.total)}${metric('Full assignment page opt-ins',result.accounts.opted_in)}</div><div class="analytics-table"><table><caption>Daily usage</caption><thead><tr><th scope="col">Date</th><th scope="col">Active accounts</th><th scope="col">Web requests</th><th scope="col">Developer API requests</th><th scope="col">Server errors</th><th scope="col">Mean server time</th></tr></thead><tbody>${rows}</tbody></table></div>`;
  }catch(error){if(panel.isConnected)panel.textContent=error.message;}
 }
+let studentOffset=0,studentPage=null;
 function renderAdmin(){
  if(!data.user.admin){tab='today';return renderToday();}
  const controls=`<div class="toolbar admin-toolbar"><div class="tabs">${[['overview','Overview'],['analytics','Analytics'],['calendar','Special days'],['year','School year'],['imports','Imports'],['students','Students'],['clubs','Clubs'],['chats','Class chats'],['notices','Notices'],['diagnostics','Bug reports']].map(([v,label])=>`<button class="filter ${adminTab===v?'active':''}" data-admin-tab="${v}">${label}</button>`).join('')}</div></div>`;
@@ -844,6 +853,7 @@ function renderAdmin(){
  if(adminTab==='notices')body=`<div class="admin-layout"><section class="card"><div class="section-head"><h2>Publish a campus notice</h2>${icon('bell')}</div><form id="notice-form"><div class="field"><label for="notice-title">Title</label><input id="notice-title" name="title" required maxlength="120"></div><div class="field"><label for="notice-body">Message</label><textarea id="notice-body" name="body" required maxlength="2000"></textarea></div><div class="form-row"><div class="field"><label for="notice-start">From</label><input id="notice-start" type="date" name="start_date" value="${selected}" required></div><div class="field"><label for="notice-end">Through</label><input id="notice-end" type="date" name="end_date" value="${selected}" required></div></div><div class="field"><label for="notice-severity">Type</label><select id="notice-severity" name="severity"><option value="info">Information</option><option value="warning">Warning</option><option value="urgent">Urgent</option></select></div><button class="btn primary" type="submit">Publish notice</button></form></section><section class="card"><div class="section-head"><h2>Published notices</h2>${icon('bell')}</div>${data.announcements.map(n=>`<div class="exception-row"><div><h3>${h(n.title)}</h3><p>${h(n.body)}<br>${n.start_date} to ${n.end_date}</p></div><button class="icon-btn" data-action="remove-notice" data-id="${h(n.id)}" aria-label="Remove ${h(n.title)}">${icon('trash')}</button></div>`).join('')||'<p class="small-note">No notices published.</p>'}</section></div>`;
  if(adminTab==='diagnostics')body=`<section class="card"><div class="section-head"><div><h2>Automatic bug reports</h2><p>Scrubbed failures are grouped by cause. No request bodies, tokens, email addresses, classes, or assignments are stored.</p></div><span class="chip neutral">${(adminState.bugReports||[]).length} open</span></div>${(adminState.bugReports||[]).map(report=>`<div class="exception-row"><div><h3>${h(report.message)}</h3><p>${h(report.source)} · ${report.occurrences} ${report.occurrences===1?'occurrence':'occurrences'} · last seen ${h(new Date(report.last_seen).toLocaleString())}<br>Trace ${h(report.context.requestId||'not available')} · Account ${h(report.actor_hash||'anonymous')}</p></div><button class="btn small" data-action="resolve-bug-report" data-id="${h(report.id)}">Resolve</button></div>`).join('')||'<p class="small-note">No unresolved bug reports.</p>'}</section>`;
  frame(heading('Administration','Manage your school and monitor services.')+'<div class="adminWorkspace">'+controls+body+'</div>');
+ decorateAdmin();
 }
 function adminSearchBox(placeholder,shown,total){return `<div class="admin-directory-toolbar"><div class="field"><label class="visually-hidden" for="admin-search">${h(placeholder)}</label><input id="admin-search" type="search" value="${h(adminSearch)}" placeholder="${h(placeholder)}"></div><span class="small-note">${shown} of ${total}</span></div>`;}
 function decorateAdmin(){
@@ -862,10 +872,23 @@ function decorateAdmin(){
   main.insertAdjacentHTML('beforeend',`<section class="card"><div class="section-head"><div><h2>Club catalog</h2><p>Publish clubs and handle membership requests.</p></div><button class="btn primary" data-action="new-club">${icon('plus')} New club</button></div>${adminSearchBox('Find a club…',clubs.length,all.length)}<div class="admin-club-list">${clubs.map(club=>`<article><div><h3>${h(club.name)}</h3><p>${h(club.category||'Uncategorized')} · ${h(club.visibility)} · ${club.activeCount} active${club.pendingCount?` · ${club.pendingCount} pending`:''}</p></div><span class="chip ${club.visibility==='published'?'':'neutral'}">${h(club.membership_mode)}</span><button class="btn small" data-action="club-roster" data-id="${h(club.id)}">Roster</button><button class="btn small" data-action="edit-club" data-id="${h(club.id)}">Edit</button></article>`).join('')||'<p class="small-note">No clubs match that search.</p>'}</div></section>`);
  }
  if(adminTab==='students'){
-  const all=adminState.students||[],students=all.filter(student=>!query||`${student.name} ${student.email} ${student.grade} ${student.status}`.toLowerCase().includes(query));
-  main.insertAdjacentHTML('beforeend',`<section class="card"><div class="section-head"><div><h2>Student directory</h2><p>Identity comes from the connected school account. Access policy is managed here.</p></div><span class="chip neutral">${all.length}</span></div>${adminSearchBox('Find a student by name, email, or grade…',students.length,all.length)}<div class="student-admin-list">${students.map(student=>`<article><span class="avatar"><span>${h(initials(student.name))}</span></span><div><h3>${h(student.name)} ${student.admin?'<span class="chip">Admin</span>':''}</h3><p>${h(student.email)} · Grade ${h(student.grade||'—')} · ${student.courseCount} courses · ${student.clubCount} clubs</p></div><span class="chip ${['silent','stale','error'].includes(student.bridgeState)?'urgent':'neutral'}">${h(student.bridgeState)}</span><span class="chip ${student.status==='active'?'':'urgent'}">${h(student.status)}</span><span class="chip neutral">${h(student.verificationOverride)}</span><button class="btn small" data-action="manage-student" data-id="${h(student.id)}">Manage</button></article>`).join('')||'<p class="small-note">No students match that search.</p>'}</div></section>`);
-   for(const student of students){const manage=main.querySelector(`[data-action="manage-student"][data-id="${CSS.escape(student.id)}"]`);if(manage)manage.insertAdjacentHTML('beforebegin',`<button class="btn small" data-action="diagnose-student" data-id="${h(student.id)}">Diagnose</button>`);}
+  main.insertAdjacentHTML('beforeend',`<section class="card"><div class="section-head"><div><h2>Student directory</h2><p>Identity comes from the connected school account. Access policy is managed here.</p></div></div><div class="field"><label for="admin-search">Find students</label><input id="admin-search" type="search" value="${h(adminSearch)}" placeholder="Name, email, grade, or status"></div><div id="student-directory-results" aria-live="polite"></div></section>`);
+  void loadAdminStudents();
  }
+}
+async function loadAdminStudents(){
+ const results=ui.querySelector('#student-directory-results');if(!results)return;
+ const search=adminSearch,offset=studentOffset;
+ const isCurrent=()=>results.isConnected&&tab==='admin'&&adminTab==='students'&&search===adminSearch&&offset===studentOffset;
+ studentPage=null;results.innerHTML='<p class="small-note">Loading students…</p>';
+ try{
+  const page=await api('/api/admin/students?'+new URLSearchParams({search,offset}));
+  if(!isCurrent())return;
+  studentPage=page;
+  const {students,total,limit}=page;
+  const rows=students.map(student=>`<article><span class="avatar"><span>${h(initials(student.name))}</span></span><div><h3>${h(student.name)} ${student.admin?'<span class="chip">Admin</span>':''}</h3><p>${h(student.email)} · Grade ${h(student.grade||'—')} · ${student.courseCount} courses · ${student.clubCount} clubs</p></div><span class="chip ${['silent','stale','error'].includes(student.bridgeState)?'urgent':'neutral'}">${h(student.bridgeState)}</span><span class="chip ${student.status==='active'?'':'urgent'}">${h(student.status)}</span><span class="chip neutral">${h(student.verificationOverride)}</span><button class="btn small" data-action="diagnose-student" data-id="${h(student.id)}">Diagnose</button><button class="btn small" data-action="manage-student" data-id="${h(student.id)}">Manage</button></article>`).join('');
+  results.innerHTML=`<p class="small-note">${students.length?offset+1:0}–${offset+students.length} of ${total}</p><div class="student-admin-list">${rows||'<p>No students match that search.</p>'}</div><div class="form-actions"><button class="btn small" data-action="page-students" data-offset="${Math.max(0,offset-limit)}" ${offset===0?'disabled':''}>Previous</button><button class="btn small" data-action="page-students" data-offset="${offset+limit}" ${offset+limit>=total?'disabled':''}>Next</button></div>`;
+ }catch(error){if(isCurrent())results.innerHTML=`<p class="small-note">${h(error.message)}</p><button class="btn small" data-action="page-students" data-offset="${offset}">Retry</button>`;}
 }
 function render(){if(!data)return renderLogin();
  if(embedded)return tab==='classes'?renderClasses():renderSettings();
@@ -873,8 +896,11 @@ function render(){if(!data)return renderLogin();
   if(offline){if(!['today','planner','lunch'].includes(tab))tab='today';}
   else if(!['settings','admin','classes'].includes(tab)||tab==='admin'&&!data.user.admin)tab='settings';
  }
- if(tab==='campus')tab='lunch';if(![...nav,...availableLegacyNav()].some(item=>item.id===tab)&&!['settings','help','admin'].includes(tab)){tab='today';history.replaceState({},'',location.pathname+'#today');}if(tab!=='chat')stopChatRefresh();({today:renderToday,planner:renderPlanner,reminders:renderReminders,classes:renderClasses,clubs:renderClubs,chat:renderChat,lunch:renderLunch,settings:renderSettings,help:renderHelp,admin:renderAdmin}[tab])();decorateAdmin();if(!management)maybeStartSetup();}
-function openModal(title,body){modal.innerHTML=`<div class="modal-head"><h2 id="modal-title">${h(title)}</h2><button class="icon-btn" data-action="close-modal" aria-label="Close dialog">${icon('x')}</button></div><div class="modal-body">${body}</div>`;configureAppsScriptLinks(modal);if(!modal.open)modal.showModal();}
+ if(tab==='campus')tab='lunch';if(![...nav,...availableLegacyNav()].some(item=>item.id===tab)&&!['settings','help','admin'].includes(tab)){tab='today';history.replaceState({},'',location.pathname+'#today');}if(tab!=='chat')stopChatRefresh();({today:renderToday,planner:renderPlanner,reminders:renderReminders,classes:renderClasses,clubs:renderClubs,chat:renderChat,lunch:renderLunch,settings:renderSettings,help:renderHelp,admin:renderAdmin}[tab])();if(!management)maybeStartSetup();}
+let modalGeneration=0;
+function closeModal(){modalGeneration++;modal.close();}
+function modalRequestCurrent(generation){return modal.open&&generation===modalGeneration;}
+function openModal(title,body){modalGeneration++;modal.innerHTML=`<div class="modal-head"><h2 id="modal-title">${h(title)}</h2><button class="icon-btn" data-action="close-modal" aria-label="Close dialog">${icon('x')}</button></div><div class="modal-body">${body}</div>`;configureAppsScriptLinks(modal);if(!modal.open)modal.showModal();}
 function openSearch(){
  if(!data||modal.open)return;
  const pages=[...nav,{id:'settings',label:'Settings',icon:'settings'},{id:'help',label:'Help & updates',icon:'info'}];
@@ -929,14 +955,16 @@ function accountDiagnosticReport(report){
 }
 async function runAccountDiagnostic(studentId){
  openModal('Running account diagnostics',`<div class="diagnostic-loading">${icon('sync','rotate')}<p>Checking the account and its latest bridge evidence…</p></div>`);
- const report=await api('/api/admin/students/'+encodeURIComponent(studentId)+'/diagnostics',{method:'POST',body:{}});accountDiagnosticReport(report);
+ const generation=modalGeneration;
+ const report=await api('/api/admin/students/'+encodeURIComponent(studentId)+'/diagnostics',{method:'POST',body:{}});if(modalRequestCurrent(generation))accountDiagnosticReport(report);
 }
-async function showClubRoster(id){const club=(adminState?.clubs||data.clubs).find(item=>item.id===id),result=await api('/api/clubs/'+encodeURIComponent(id)+'/members');openModal(`${club?.name||'Club'} roster`,result.members.length?`<div class="club-roster">${result.members.map(member=>`<article><div><strong>${h(member.name)}</strong><p>${h(member.status)} · ${h(member.role)}</p></div><div class="form-actions">${member.status==='pending'?`<button class="btn small primary" data-action="club-member-update" data-club="${h(id)}" data-user="${h(member.id)}" data-status="active" data-role="member">Approve</button><button class="btn small" data-action="club-member-update" data-club="${h(id)}" data-user="${h(member.id)}" data-status="declined" data-role="member">Decline</button>`:member.status==='active'?`<button class="btn small" data-action="club-member-update" data-club="${h(id)}" data-user="${h(member.id)}" data-status="active" data-role="${member.role==='leader'?'member':'leader'}">${member.role==='leader'?'Make member':'Make leader'}</button>`:''}</div></article>`).join('')}</div>`:'<p>No one has joined this club yet.</p>');}
+async function showClubRoster(id){openModal('Club roster','<p>Loading roster…</p>');const generation=modalGeneration;const club=(adminState?.clubs||data.clubs).find(item=>item.id===id),result=await api('/api/clubs/'+encodeURIComponent(id)+'/members');if(!modalRequestCurrent(generation))return;openModal(`${club?.name||'Club'} roster`,result.members.length?`<div class="club-roster">${result.members.map(member=>`<article><div><strong>${h(member.name)}</strong><p>${h(member.status)} · ${h(member.role)}</p></div><div class="form-actions">${member.status==='pending'?`<button class="btn small primary" data-action="club-member-update" data-club="${h(id)}" data-user="${h(member.id)}" data-status="active" data-role="member">Approve</button><button class="btn small" data-action="club-member-update" data-club="${h(id)}" data-user="${h(member.id)}" data-status="declined" data-role="member">Decline</button>`:member.status==='active'?`<button class="btn small" data-action="club-member-update" data-club="${h(id)}" data-user="${h(member.id)}" data-status="active" data-role="${member.role==='leader'?'member':'leader'}">${member.role==='leader'?'Make member':'Make leader'}</button>`:''}</div></article>`).join('')}</div>`:'<p>No one has joined this club yet.</p>');}
 async function saveSettings(patch,message='Saved') {await api('/api/settings',{method:'PATCH',body:patch});await refresh();toast(message);}
 async function adminMutation(url,options){await api(url,options);adminState=null;await refresh();}
 async function download(url,name){const response=await api(url,{raw:true});const blob=await response.blob();const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);}
 function confirmDialog(title,message,action){openModal(title,`<p>${h(message)}</p><div class="form-actions"><button class="btn" data-action="close-modal">Cancel</button><button class="btn danger" data-action="${action}">Confirm</button></div>`);}
 function switchTab(next,detail=null){
+ modalGeneration++;
  clearTimeout(searchTimer);
  profileMenuOpen=false;expandedLunchDate='';assignmentDetail=detail;
  if(next!=='chat')stopChatRefresh();
@@ -962,7 +990,9 @@ function openAssignment(a){
 async function showClassmates(courseId){const c=data.courses.find(c=>c.id===courseId);if(!c)return;
  if(!data.settings.discoverable){openModal('Find your classmates',`<p>Matching is off by default. Enabling it lets opted-in students with freshly verified membership in the exact same imported course see your display name. It does not expose your email or your other classes.</p><div class="form-actions"><button class="btn" data-action="close-modal">Not now</button><button class="btn primary" data-action="enable-discovery" ${!data.user.studentVerified?'disabled':''}>Enable matching</button></div>`);return;}
  openModal(c.name,'<p>Checking shared, verified course memberships…</p>');
+ const generation=modalGeneration;
  const result=await api('/api/courses/'+encodeURIComponent(courseId)+'/classmates');
+ if(!modalRequestCurrent(generation))return;
  openModal(c.name,`<p>${h(result.scope)}</p>${result.members.length?result.members.map(m=>`<div class="member"><span class="avatar">${h(initials(m.name))}</span><strong>${h(m.name)}</strong></div>`).join(''):empty('No matches yet.','Classmates appear after they sign in, sync this course, and opt in. Hidden courses and stale memberships do not appear.','users')}<p class="small-note">This is a list of participating classmates, not the school’s complete roster.</p>`);
 }
 function stopChatRefresh(){if(chatRefreshTimer){clearInterval(chatRefreshTimer);chatRefreshTimer=null;}}
@@ -1006,7 +1036,7 @@ ui.addEventListener('click',async event=>{
   if(el.dataset.mode){mode=el.dataset.mode;expandedLunchDate='';render();window.scrollTo(0,0);ui.querySelector(`[data-mode="${mode}"]`)?.focus({preventScroll:true});return;}
   if(el.dataset.filter){filter=el.dataset.filter;render();return;}
   if(el.dataset.adminTab){
-   if(adminTab!==el.dataset.adminTab)adminSearch='';
+   if(adminTab!==el.dataset.adminTab){adminSearch='';studentOffset=0;}
    adminTab=el.dataset.adminTab;
    render();
    // A pinned tab bar stays under the pointer, with the new panel starting just below it.
@@ -1016,7 +1046,7 @@ ui.addEventListener('click',async event=>{
   }
   const action=el.dataset.action,id=el.dataset.id;
   if(!action)return;
-  if(action==='native-sign-in'){el.disabled=true;try{await nativeSignIn(id||'');}catch(error){modal.close();throw error;}finally{if(el.isConnected)el.disabled=false;}return;}
+  if(action==='native-sign-in'){el.disabled=true;try{await nativeSignIn(id||'');}catch(error){closeModal();throw error;}finally{if(el.isConnected)el.disabled=false;}return;}
   if(action==='link-provider'){
    el.disabled=true;
    try{const {url}=await api('/api/auth/'+encodeURIComponent(id)+'/link',{method:'POST',body:{}});location.assign(url);}
@@ -1027,12 +1057,12 @@ ui.addEventListener('click',async event=>{
   if(action==='start-setup'){setupStarted=true;renderSetupTour(0);return;}
   if(action==='setup-back'){const next=Math.max(0,setupStep-1);await api('/api/settings',{method:'PATCH',body:{setupStage:next===0?'profile':'classes'}});await refresh({quiet:true});renderSetupTour(next);return;}
   if(action==='setup-refresh'){el.disabled=true;await refresh({quiet:true});renderSetupTour(setupStep);toast(data.courses.length?'Classes refreshed.':'The background class sync is still running.');return;}
-  if(action==='setup-finish'){await api('/api/automation',{method:'PATCH',body:{prefs:{scheduleConfirmed:true}}});await saveSettings({setupVersion:1,setupStage:'schedule'},'Setup complete. Your schedule is ready.');stopSetupSync();modal.close();return;}
-  if(action==='setup-later'){await saveSettings({setupVersion:1,setupStage:'schedule'},'You can connect your classes in Settings.');stopSetupSync();modal.close();return;}
+  if(action==='setup-finish'){await api('/api/automation',{method:'PATCH',body:{prefs:{scheduleConfirmed:true}}});await saveSettings({setupVersion:1,setupStage:'schedule'},'Setup complete. Your schedule is ready.');stopSetupSync();closeModal();return;}
+  if(action==='setup-later'){await saveSettings({setupVersion:1,setupStage:'schedule'},'You can connect your classes in Settings.');stopSetupSync();closeModal();return;}
   if(action==='toggle-theme'){profileMenuOpen=false;await saveSettings({theme:document.documentElement.dataset.theme==='dark'?'light':'dark'},'Appearance updated.');return;}
-  if(action==='close-modal'){modal.close();return;}
+  if(action==='close-modal'){closeModal();return;}
   if(action==='open-search'){openSearch();return;}
-  if(action==='search-result'){const result=searchResults[Number(id)];modal.close();result?.open();return;}
+  if(action==='search-result'){const result=searchResults[Number(id)];closeModal();result?.open();return;}
   if(action==='demo'){el.disabled=true;await api('/api/demo',{method:'POST',body:{}});await refresh({quiet:true});selected=today();render();return;}
   if(action==='sync'){busy=true;profileMenuOpen=false;render();try{await refresh({quiet:true});toast('Latest saved data loaded.');}finally{busy=false;render();}return;}
   if(action==='refresh-analytics'){el.disabled=true;try{await loadAdminAnalytics();}finally{if(el.isConnected)el.disabled=false;}return;}
@@ -1071,34 +1101,34 @@ ui.addEventListener('click',async event=>{
   }
   if(action==='confirm-delete-task'){
    el.disabled=true;
-   try{await api('/api/tasks/'+encodeURIComponent(id),{method:'DELETE'});modal.close();updateReminders(null,id);toast('Reminder deleted.');}
+   try{await api('/api/tasks/'+encodeURIComponent(id),{method:'DELETE'});closeModal();updateReminders(null,id);toast('Reminder deleted.');}
    finally{if(el.isConnected)el.disabled=false;}
    return;
   }
-  if(action==='toggle-assignment'){const a=data.assignments.find(x=>x.id===id&&x.course_id===el.dataset.course),done=!COMPLETE_ASSIGNMENT_STATES.has(a.state);await api('/api/assignments/'+encodeURIComponent(a.course_id)+'/'+encodeURIComponent(a.id)+'/completion',{method:'PATCH',body:{done}});if(modal.open)modal.close();await refresh();toast(done?'Assignment marked done.':'Assignment moved back to your list.');return;}
+  if(action==='toggle-assignment'){const a=data.assignments.find(x=>x.id===id&&x.course_id===el.dataset.course),done=!COMPLETE_ASSIGNMENT_STATES.has(a.state);await api('/api/assignments/'+encodeURIComponent(a.course_id)+'/'+encodeURIComponent(a.id)+'/completion',{method:'PATCH',body:{done}});if(modal.open)closeModal();await refresh();toast(done?'Assignment marked done.':'Assignment moved back to your list.');return;}
   if(action==='assignment'){openAssignment(visibleAssignments().find(x=>x.id===id&&x.course_id===el.dataset.course));return;}
   if(action==='assignment-back'){if(history.state?.fromAssignmentList)history.back();else{history.replaceState(null,'','#planner');switchTab('planner');}return;}
   if(action==='view-club'){const club=(data.clubs||[]).find(item=>item.id===id);if(club)clubModal(club);return;}
-  if(action==='join-club'){await api('/api/clubs/'+encodeURIComponent(id)+'/membership',{method:'POST',body:{}});modal.close();await refresh();toast('Club membership updated.');return;}
-  if(action==='leave-club'){await api('/api/clubs/'+encodeURIComponent(id)+'/membership',{method:'DELETE',body:{}});modal.close();await refresh();toast('You left the club.');return;}
+  if(action==='join-club'){await api('/api/clubs/'+encodeURIComponent(id)+'/membership',{method:'POST',body:{}});closeModal();await refresh();toast('Club membership updated.');return;}
+  if(action==='leave-club'){await api('/api/clubs/'+encodeURIComponent(id)+'/membership',{method:'DELETE',body:{}});closeModal();await refresh();toast('You left the club.');return;}
   if(action==='club-roster'){await showClubRoster(id);return;}
   if(action==='club-member-update'){await api('/api/clubs/'+encodeURIComponent(el.dataset.club)+'/members/'+encodeURIComponent(el.dataset.user),{method:'PATCH',body:{status:el.dataset.status,role:el.dataset.role}});adminState=null;await refresh({quiet:true});await showClubRoster(el.dataset.club);toast('Roster updated.');return;}
   if(action==='block-details'){const b=el.dataset.block,c=courseForBlock(b);openModal(blockName(b),`<p>Block ${h(b)}${roomFor(b)?' · '+h(roomFor(b)):''}</p>${c?`<p>${h(c.section||'Your mapped course')}</p><button class="btn primary" data-action="classmates" data-id="${h(c.id)}">${icon('users')} See participating classmates</button>`:'<p>Map this block to one of your imported courses in Classes to see participating classmates.</p><button class="btn primary" data-action="go-classes">Map a course</button>'}`);return;}
-  if(action==='go-classes'){modal.close();switchTab('classes');return;}
+  if(action==='go-classes'){closeModal();switchTab('classes');return;}
   if(action==='classmates'){await showClassmates(id);return;}
   if(action==='course-chat'){activeChatCourseId=id;switchTab('chat');return;}
   if(action==='select-chat'){activeChatCourseId=id;renderChat();return;}
   if(action==='refresh-chat'){await loadCourseChat(id,{forceBottom:true});return;}
-  if(action==='enable-discovery'){await saveSettings({discoverable:true},'Classmate matching enabled. You can hide individual courses.');modal.close();return;}
+  if(action==='enable-discovery'){await saveSettings({discoverable:true},'Classmate matching enabled. You can hide individual courses.');closeModal();return;}
   if(action==='course-privacy'){const hidden=new Set(data.settings.hiddenCourses||[]);if(hidden.has(id))hidden.delete(id);else hidden.add(id);await saveSettings({hiddenCourses:[...hidden]},hidden.has(id)?'This course is hidden from matching.':'This course is eligible for matching when you opt in.');return;}
   if(action==='course-hide'){await api('/api/courses/'+encodeURIComponent(id)+'/disposition',{method:'PATCH',body:{disposition:'hidden'}});await refresh();toast('Course hidden. Its data is still saved.');return;}
   if(action==='course-show'){const result=await api('/api/courses/'+encodeURIComponent(id)+'/disposition',{method:'PATCH',body:{disposition:'visible'}});if(result.restored&&result.source==='canvas'&&data.canvas?.connected)try{await api('/api/canvas/sync',{method:'POST',body:{}});}catch{}await refresh();toast(result.restored?'Course restored. Run its learning-system sync if it has not appeared yet.':'Course is visible again.');return;}
   if(action==='course-remove'){pendingCourseId=id;confirmDialog('Remove this course from Next Block?','This deletes the local course, its imported assignments, and its block mapping. You stay enrolled in the original learning system. Future syncs will keep it removed until you restore it.','confirm-remove-course');return;}
-  if(action==='confirm-remove-course'){await api('/api/courses/'+encodeURIComponent(pendingCourseId)+'/disposition',{method:'PATCH',body:{disposition:'removed'}});pendingCourseId='';modal.close();await refresh();toast('Course removed from Next Block.');return;}
+  if(action==='confirm-remove-course'){await api('/api/courses/'+encodeURIComponent(pendingCourseId)+'/disposition',{method:'PATCH',body:{disposition:'removed'}});pendingCourseId='';closeModal();await refresh();toast('Course removed from Next Block.');return;}
   if(action==='canvas-sync'){el.disabled=true;await api('/api/canvas/sync',{method:'POST',body:{}});await refresh();toast('Canvas is up to date.');return;}
   if(action==='canvas-replace'){openModal('Replace Canvas token',`<p>Paste a new personal access token. The old encrypted token is replaced only after Canvas accepts the new one.</p><form id="canvas-token-form" data-close="true">${canvasTokenField('replacement-canvas')}<div class="form-actions"><button class="btn" type="button" data-action="close-modal">Cancel</button><button class="btn primary" type="submit">Replace token</button></div></form>`);return;}
   if(action==='canvas-disconnect'){confirmDialog('Disconnect Canvas sync?',`This stops importing coursework. Saved data stays on Next Block.${data.canvas?.signInLinked?' You can still sign in with Canvas.':''}`,'confirm-disconnect-canvas');return;}
-  if(action==='confirm-disconnect-canvas'){await api('/api/canvas',{method:'DELETE',body:{}});modal.close();await refresh();toast('Canvas disconnected.');return;}
+  if(action==='confirm-disconnect-canvas'){await api('/api/canvas',{method:'DELETE',body:{}});closeModal();await refresh();toast('Canvas disconnected.');return;}
   if(action==='enable-notifications'){el.disabled=true;await enableNotifications();return;}
   if(action==='disable-notifications'){el.disabled=true;await disableNotifications();return;}
   if(action==='test-notification'){el.disabled=true;const result=await api('/api/notifications/test',{method:'POST',body:{}});toast(result.sent?`Test sent to ${result.sent} ${result.sent===1?'device':'devices'}.`:'No active device received the test.');el.disabled=false;return;}
@@ -1115,15 +1145,19 @@ ui.addEventListener('click',async event=>{
   }
   if(action==='export-calendar'){const start=today();await download(`/api/export.ics?start=${start}&end=${addDays(start,90)}`,'nextblock-schedule.ics');toast('The next 90 days were downloaded.');return;}
   if(action==='export-data'){await download('/api/account/export','nextblock-personal-data.json');return;}
-  if(action==='logout'){if(!offline){await siteLogout(data.csrf);}else try{localStorage.setItem('wickcentral-pending-logout','1');}catch{toast('Go online to finish signing out of this browser.');return;}await clearOffline();data=null;notificationState=null;notificationDeviceEnabled=false;offline=false;timeOffset=0;void updateAppBadge();applyTheme();modal.close();if(management)return await management.signedOut();renderLogin();return;}
+  if(action==='logout'){if(!offline){await siteLogout(data.csrf);}else try{
+   const sub=await devicePushSubscription().catch(()=>null);
+   await serviceWorkerSnapshot('MUTE_PUSH');
+   localStorage.setItem('wickcentral-pending-logout',JSON.stringify({endpoint:sub?.endpoint||null}));
+  }catch{toast('Go online to finish signing out of this browser.');return;}await clearOffline();data=null;notificationState=null;notificationDeviceEnabled=false;offline=false;timeOffset=0;void updateAppBadge();applyTheme();closeModal();if(management)return await management.signedOut();renderLogin();return;}
   if(action==='reset'){confirmDialog('Reset your preferences?','This resets your app name and icon, block labels, mappings, lunch choice, offline saving, and classmate discovery. It does not delete imported courses or personal tasks.','confirm-reset');return;}
-   if(action==='confirm-reset'){await api('/api/settings/reset',{method:'POST',body:{}});await clearOffline();modal.close();await refresh();toast('Preferences reset');return;}
+   if(action==='confirm-reset'){await api('/api/settings/reset',{method:'POST',body:{}});await clearOffline();closeModal();await refresh();toast('Preferences reset');return;}
   if(action==='disconnect'){confirmDialog('Disconnect Apps Script?','This removes imported courses and assignments, disables automation, and stops accepting bridge updates. Remove the trigger in Apps Script to stop outgoing requests too.','confirm-disconnect');return;}
-  if(action==='confirm-disconnect'){await api('/api/account/disconnect',{method:'POST',body:{}});modal.close();await refresh();toast('Apps Script disconnected.');return;}
+  if(action==='confirm-disconnect'){await api('/api/account/disconnect',{method:'POST',body:{}});closeModal();await refresh();toast('Apps Script disconnected.');return;}
   if(action==='delete-account'){openModal('Permanently delete your account',`<p>This deletes your profile, sessions, imported courses and assignments, preferences, and personal tasks from the active database. Operator-managed backups expire separately.</p><form id="delete-account-form"><div class="field"><label for="delete-confirm">Type DELETE to confirm</label><input id="delete-confirm" name="confirm" pattern="DELETE" required autocomplete="off"></div><div class="form-actions"><button class="btn danger" type="submit">Delete my account</button></div></form>`);return;}
   if(action==='reset-schedule-blocks'){for(const input of ui.querySelectorAll('[data-schedule-block]'))input.checked=true;updateScheduleBlockPreview();return;}
   if(action==='remove-exception'){const d=el.dataset.dateValue;openModal('Remove this schedule change?',`<p>${h(d)} will return to the regular calendar rules.</p><div class="form-actions"><button class="btn" data-action="close-modal">Cancel</button><button class="btn danger" data-action="confirm-remove-exception" data-date-value="${d}">Remove change</button></div>`);return;}
-  if(action==='confirm-remove-exception'){await adminMutation('/api/admin/exceptions/'+el.dataset.dateValue,{method:'DELETE'});modal.close();toast('Schedule change removed');return;}
+  if(action==='confirm-remove-exception'){await adminMutation('/api/admin/exceptions/'+el.dataset.dateValue,{method:'DELETE'});closeModal();toast('Schedule change removed');return;}
   if(action==='view-exception'){const e=data.exceptions[el.dataset.dateValue];openModal(e.label,`<pre>${h(JSON.stringify(e,null,2))}</pre><p class="small-note">Publish another change for this date to replace it.</p>`);return;}
   if(action==='candidate-close'||action==='candidate-ignore'){await adminMutation('/api/admin/candidates/'+id,{method:'POST',body:{action:action==='candidate-close'?'closed':'ignore'}});toast(action==='candidate-close'?'Closure published. Rotation recalculated.':'Event marked informational');return;}
   if(action==='sync-feeds'){el.disabled=true;const r=await api('/api/admin/sync-feeds',{method:'POST',body:{}});adminState=null;await refresh();toast(r.demo?r.message:'Feed refresh finished. Review the source status and imported events.');return;}
@@ -1133,7 +1167,8 @@ ui.addEventListener('click',async event=>{
   if(action==='toggle-course-chat'){await adminMutation('/api/admin/course-chats/'+encodeURIComponent(id),{method:'PATCH',body:{enabled:el.dataset.enabled!=='true'}});toast(el.dataset.enabled==='true'?'Class chat disabled.':'Class chat enabled.');return;}
   if(action==='new-club'){clubEditor();return;}
   if(action==='edit-club'){clubEditor(adminState.clubs.find(club=>club.id===id));return;}
-  if(action==='manage-student'){studentEditor(adminState.students.find(student=>student.id===id));return;}
+  if(action==='page-students'){studentOffset=Number(el.dataset.offset);await loadAdminStudents();return;}
+  if(action==='manage-student'){const student=studentPage?.students.find(item=>item.id===id);if(student)studentEditor(student);return;}
  }catch(e){toast(e.message);if(el.isConnected)el.disabled=false;}
 });
 ui.addEventListener('submit',async event=>{
@@ -1142,7 +1177,7 @@ ui.addEventListener('submit',async event=>{
   if(form.id==='pwa-form'){const file=f.get('appIcon'),body={appName:v.appName};if(file?.size){[body.icon192,body.icon512]=await Promise.all([pwaIconDataUrl(file,192),pwaIconDataUrl(file,512)]);}await api('/api/pwa',{method:'PUT',body});if(pwaPreviewUrl){URL.revokeObjectURL(pwaPreviewUrl);pwaPreviewUrl='';}await refresh();toast('Your app name and icon are saved. Reinstall if an existing shortcut does not update.');return;}
   if(form.id==='profile-form')await saveSettings(v,'Your profile is saved.');
   if(form.id==='setup-profile-form'){await api('/api/settings',{method:'PATCH',body:{displayName:v.displayName,grade:v.grade,setupStage:'classes'}});await refresh({quiet:true});renderSetupTour(1);toast('Profile saved.');}
-  if(form.id==='canvas-token-form'){await api('/api/canvas',{method:'POST',body:{accessToken:v.accessToken}});if(form.dataset.close==='true')modal.close();await refresh();toast('Canvas connected and synced.');}
+  if(form.id==='canvas-token-form'){await api('/api/canvas',{method:'POST',body:{accessToken:v.accessToken}});if(form.dataset.close==='true')closeModal();await refresh();toast('Canvas connected and synced.');}
   if(form.id==='setup-canvas-form'){stopSetupSync();await api('/api/canvas',{method:'POST',body:{accessToken:v.accessToken}});await refresh({quiet:true});renderSetupTour(1);toast('Canvas connected. Its classes are ready to organize.');}
   if(form.id==='course-chat-form'){const courseId=form.dataset.course,composer=form.querySelector('#chat-message');await api('/api/courses/'+encodeURIComponent(courseId)+'/chat',{method:'POST',body:{body:v.body}});form.reset();if(composer)composer.style.height='';await loadCourseChat(courseId,{focus:true,forceBottom:true});}
   if(form.id==='setup-classes-form'){
@@ -1151,11 +1186,11 @@ ui.addEventListener('submit',async event=>{
    await Promise.all(changes);await api('/api/settings',{method:'PATCH',body:{courseBlocks,setupStage:'schedule'}});await refresh({quiet:true});renderSetupTour(2);toast('Class list saved.');
   }
   if(form.id==='blocks-form')await saveSettings({blockNames:Object.fromEntries(BLOCKS.map(b=>[b,v['name-'+b]])),rooms:Object.fromEntries(BLOCKS.map(b=>[b,v['room-'+b]]))},'Block details saved.');
-  if(form.id==='date-form'){if(!safeDate(v.date))throw new Error('Choose a date between 1900 and 2099.');selected=v.date;if(tab==='today')mode='day';expandedLunchDate='';modal.close();render();window.scrollTo(0,0);}
-  if(form.id==='task-form'){const id=form.dataset.id;const result=await api('/api/tasks'+(id?'/'+encodeURIComponent(id):''),{method:id?'PATCH':'POST',body:{...v,notify:f.has('notify')}});modal.close();updateReminders(result.task);if(!id&&tab!=='reminders')switchTab('reminders');toast(id?'Reminder updated.':'Reminder added.');}
+  if(form.id==='date-form'){if(!safeDate(v.date))throw new Error('Choose a date between 1900 and 2099.');selected=v.date;if(tab==='today')mode='day';expandedLunchDate='';closeModal();render();window.scrollTo(0,0);}
+  if(form.id==='task-form'){const id=form.dataset.id;const result=await api('/api/tasks'+(id?'/'+encodeURIComponent(id):''),{method:id?'PATCH':'POST',body:{...v,notify:f.has('notify')}});closeModal();updateReminders(result.task);if(!id&&tab!=='reminders')switchTab('reminders');toast(id?'Reminder updated.':'Reminder added.');}
   if(form.id==='api-token-form'){const result=await api('/api/developer/tokens',{method:'POST',body:{name:v.name,scopes:new FormData(form).getAll('scope'),expiresInDays:Number(v.expiresInDays)}});await refresh();openModal('Copy your API token',`<p>Next Block will not show this token again.</p><pre id="issued-api-token" class="api-token-value">${h(result.token)}</pre><div class="form-actions"><button class="btn" data-action="copy-api-token" type="button">Copy token</button><button class="btn primary" data-action="close-modal" type="button">Done</button></div>`);}
   if(form.id==='oauth-client-form'){const result=await api('/api/developer/oauth-clients',{method:'POST',body:{name:v.name,scopes:new FormData(form).getAll('scope'),redirectUris:v.redirectUris.split(/\r?\n/).map(uri=>uri.trim()).filter(Boolean)}});await refresh();openModal('App registered',`<p>Use this public client ID with the authorization code and PKCE flow. The client ID remains visible in Settings.</p><pre class="api-token-value">${h(result.id)}</pre><div class="form-actions"><button class="btn primary" data-action="close-modal" type="button">Done</button></div>`);}
-   if(form.id==='delete-account-form'){await api('/api/account',{method:'DELETE',body:v});await clearOffline();modal.close();data=null;if(management)return await management.signedOut();renderLogin();toast('Account deleted.');}
+   if(form.id==='delete-account-form'){await api('/api/account',{method:'DELETE',body:v});await clearOffline();closeModal();data=null;if(management)return await management.signedOut();renderLogin();toast('Account deleted.');}
   if(form.id==='year-form'){const c={...data.config,...v,anchorIndex:Number(v.anchorIndex),verified:f.has('verified'),gradeLunchMap:Object.fromEntries(['9','10','11','12'].filter(g=>v['grade-'+g]).map(g=>[g,v['grade-'+g]]))};await adminMutation('/api/admin/config',{method:'PUT',body:c});toast('School year saved.');}
   if(form.id==='exception-form'){
    selected=v.date;
@@ -1177,8 +1212,8 @@ ui.addEventListener('submit',async event=>{
    await adminMutation('/api/admin/exceptions',{method:'POST',body:e});toast('Schedule change published.');
   }
   if(form.id==='notice-form'){await adminMutation('/api/admin/announcements',{method:'POST',body:v});toast('Notice published.');}
-  if(form.id==='club-admin-form'){const id=form.dataset.id,body={...v,tags:v.tags.split(',').map(tag=>tag.trim()).filter(Boolean)};await adminMutation(id?'/api/admin/clubs/'+encodeURIComponent(id):'/api/admin/clubs',{method:id?'PATCH':'POST',body});modal.close();toast(id?'Club updated.':'Club created.');}
-  if(form.id==='student-policy-form'){await adminMutation('/api/admin/students/'+encodeURIComponent(form.dataset.id),{method:'PATCH',body:v});modal.close();toast('Student access policy updated.');}
+  if(form.id==='club-admin-form'){const id=form.dataset.id,body={...v,tags:v.tags.split(',').map(tag=>tag.trim()).filter(Boolean)};await adminMutation(id?'/api/admin/clubs/'+encodeURIComponent(id):'/api/admin/clubs',{method:id?'PATCH':'POST',body});closeModal();toast(id?'Club updated.':'Club created.');}
+  if(form.id==='student-policy-form'){await adminMutation('/api/admin/students/'+encodeURIComponent(form.dataset.id),{method:'PATCH',body:v});closeModal();toast('Student access policy updated.');}
   if(form.id==='account-diagnostics-form'){await runAccountDiagnostic(v.studentId);}
   if(form.id==='import-form'){const file=f.get('file');if(!file?.size)throw new Error('Choose an .ics file');if(file.size>2*1024*1024)throw new Error('Use a file smaller than 2 MB');const result=await api('/api/admin/import',{method:'POST',body:{kind:v.kind,ical:await file.text()}});adminState=null;await refresh();toast(`${result.count} entries imported${result.reviewRequired?' for review':''}.`);if(result.warnings.length)openModal('Import warnings',`<p>These events were not silently guessed:</p><p style="white-space:pre-wrap">${h(result.warnings.join('\n\n'))}</p>`);}
  }catch(e){toast(e.message);}finally{if(submit?.isConnected)submit.disabled=false;}
@@ -1198,8 +1233,9 @@ ui.addEventListener('change',async event=>{const el=event.target;
   if(el.matches('[data-schedule-block]'))updateScheduleBlockPreview();
  }catch(e){toast(e.message);render();}
 });
-ui.addEventListener('input',event=>{if(event.target.id==='universal-search'){renderSearchResults(event.target.value);return;}if(['course-search','club-search','admin-search','lunch-history-search'].includes(event.target.id)){const el=event.target,pos=el.selectionStart,expectedTab=el.id==='course-search'?'classes':el.id==='club-search'?'clubs':el.id==='lunch-history-search'?'lunch':'admin';if(el.id==='course-search')courseSearch=el.value;else if(el.id==='club-search')clubSearch=el.value;else if(el.id==='lunch-history-search'){lunchHistorySearch=el.value;lunchHistoryLimit=12;}else adminSearch=el.value;clearTimeout(searchTimer);searchTimer=setTimeout(()=>{if(tab!==expectedTab)return;el.id==='course-search'?renderClasses():el.id==='club-search'?renderClubs():el.id==='lunch-history-search'?renderLunch():renderAdmin();const input=ui.querySelector('#'+el.id);input?.focus();if(input&&pos!==null)try{input.setSelectionRange(pos,pos);}catch{}},180);}if(event.target.id==='chat-message'){event.target.style.height='auto';event.target.style.height=Math.min(event.target.scrollHeight,120)+'px';}});
-modal.addEventListener('click',event=>{if(event.target===modal)modal.close();});
+ui.addEventListener('input',event=>{if(event.target.id==='universal-search'){renderSearchResults(event.target.value);return;}if(['course-search','club-search','admin-search','lunch-history-search'].includes(event.target.id)){const el=event.target,pos=el.selectionStart,expectedTab=el.id==='course-search'?'classes':el.id==='club-search'?'clubs':el.id==='lunch-history-search'?'lunch':'admin';if(el.id==='course-search')courseSearch=el.value;else if(el.id==='club-search')clubSearch=el.value;else if(el.id==='lunch-history-search'){lunchHistorySearch=el.value;lunchHistoryLimit=12;}else{adminSearch=el.value;studentOffset=0;}const expectedAdminTab=adminTab;clearTimeout(searchTimer);searchTimer=setTimeout(()=>{if(tab!==expectedTab)return;if(el.id==='admin-search'){if(adminTab!==expectedAdminTab)return;if(adminTab==='students'){void loadAdminStudents();return;}}el.id==='course-search'?renderClasses():el.id==='club-search'?renderClubs():el.id==='lunch-history-search'?renderLunch():renderAdmin();const input=ui.querySelector('#'+el.id);input?.focus();if(input&&pos!==null)try{input.setSelectionRange(pos,pos);}catch{}},180);}if(event.target.id==='chat-message'){event.target.style.height='auto';event.target.style.height=Math.min(event.target.scrollHeight,120)+'px';}});
+modal.addEventListener('click',event=>{if(event.target===modal)closeModal();});
+modal.addEventListener('cancel',()=>{modalGeneration++;});
 modal.addEventListener('close',()=>{stopSetupSync();if(!modal.open||!modal.querySelector('#universal-search')){searchEntries=[];searchResults=[];}});
 ui.addEventListener('keydown',event=>{
  if(!embedded&&(event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='k'&&data&&!modal.open){event.preventDefault();openSearch();return;}
@@ -1222,7 +1258,7 @@ if(embedded){
 }
 window.addEventListener('error',event=>{if(event.error)void reportBrowserBug(event.error);});
 window.addEventListener('unhandledrejection',event=>void reportBrowserBug(event.reason));
-window.addEventListener('hashchange',()=>{if(location.hash==='#main')return;const previousTab=tab,previousDetail=assignmentDetail;syncHash();if(tab!==previousTab||assignmentDetail?.id!==previousDetail?.id||assignmentDetail?.course!==previousDetail?.course)render();});
+window.addEventListener('hashchange',()=>{if(location.hash==='#main')return;modalGeneration++;const previousTab=tab,previousDetail=assignmentDetail;syncHash();if(tab!==previousTab||assignmentDetail?.id!==previousDetail?.id||assignmentDetail?.course!==previousDetail?.course)render();});
 window.addEventListener('storage',event=>{if(event.key!=='wickcentral-apps-script-result'||!event.newValue)return;try{void handleAppsScriptResult(JSON.parse(event.newValue));}catch{}});
 window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;});
 window.addEventListener('online',async()=>{try{if(!await honorPendingLogout()){if(data){await refresh();toast('Back online. Your schedule has refreshed.');}}}catch{}});

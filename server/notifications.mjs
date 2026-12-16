@@ -108,19 +108,25 @@ export function createNotificationService(db,env,{send,clock=Date.now,logger=con
  }
  async function tick(){
   if(!available||!deliver)return 0;const now=clock();db.prepare('DELETE FROM notification_deliveries WHERE sent_at<?').run(now-90*86400000);let sent=0;
-  const rows=db.prepare(`SELECT * FROM push_subscriptions WHERE ${active} ORDER BY last_seen DESC LIMIT 500`).all(origin);
+  const page=db.prepare(`SELECT * FROM push_subscriptions WHERE ${active} AND id>? AND created_at<=? ORDER BY id LIMIT 500`);
   const sentBefore=db.prepare('SELECT 1 FROM notification_deliveries WHERE subscription_id=? AND event_key=?');
   const record=db.prepare('INSERT OR IGNORE INTO notification_deliveries VALUES(?,?,?)');
-  for(const row of rows){
-   for(const event of eventsFor(db,row.user_id,preferenceRow(db,row.user_id),now)){
-    // Logout can revoke a device while an earlier delivery is in flight.
-    if(!registered.get(row.user_id,row.id,origin))break;
-    if(sentBefore.get(row.id,event.key))continue;
-    const result=await attempt(row,event.payload);
-    if(result==='removed')break;
-    if(result==='sent'&&registered.get(row.user_id,row.id,origin)){
-     record.run(row.id,event.key,now);
-     sent++;
+  let after='';
+  while(true){
+   const rows=page.all(origin,after,now);
+   if(!rows.length)break;
+   after=rows.at(-1).id;
+   for(const row of rows){
+    for(const event of eventsFor(db,row.user_id,preferenceRow(db,row.user_id),now)){
+     // Logout can revoke a device while an earlier delivery is in flight.
+     if(!registered.get(row.user_id,row.id,origin))break;
+     if(sentBefore.get(row.id,event.key))continue;
+     const result=await attempt(row,event.payload);
+     if(result==='removed')break;
+     if(result==='sent'&&registered.get(row.user_id,row.id,origin)){
+      record.run(row.id,event.key,now);
+      sent++;
+     }
     }
    }
   }

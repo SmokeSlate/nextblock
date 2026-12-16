@@ -2,7 +2,7 @@
 
 ## Requirements
 
-Use Node 22.16 or newer for direct execution, or Docker with Compose. No npm dependencies are installed. Public deployments require HTTPS and must run at the origin root.
+Use Node 22.16 or newer for direct execution, or Docker with Compose. For direct use, run `npm ci --ignore-scripts --omit=dev` first. The Docker setup script installs these dependencies for you. Public deployments require HTTPS and must run at the origin root.
 
 Use one Node process with one local SQLite volume. Do not point multiple app instances at the same database file.
 
@@ -34,6 +34,14 @@ Browser and Apps Script reports are enabled per user by default and can be disab
 Do not log bridge request bodies, signatures, pairing states, private calendar paths, or `.env`. Raw bridge cycles can contain school email and assignment text.
 
 ## Persistence and backups
+
+### Windows cold standby
+
+Keep the PowerShell scripts, SQLite verifier and health check in `ops/` together. Install `snapshot-sqlite-primary.py` under the primary server's `/opt/wickcentral-ha/production/` directory. For an existing standby, run `backup-sqlite-fallback.ps1 -Source <ssh-user@primary>`. It verifies each backup before replacing `current.db` and retains the previous verified copy.
+
+Take the primary offline and prevent it from restarting before activating the standby. On the standby run `activate-sqlite-fallback.ps1 -PrimaryFenced -EnvFile <protected-env> -AppImage <tested-image>`. If verification fails for `current.db`, the script checks `previous.db`.
+
+### Manual backups
 
 SQLite uses WAL mode and foreign keys. Back up before upgrades.
 

@@ -8,9 +8,10 @@ Students can sign in with Google Workspace or their school's Canvas account. Goo
 
 ## Try the fictional demo
 
-Node 22.16 or newer is enough. No package installation is required.
+Use Node 22.16 or newer. Install the dependencies before running the demo.
 
 ```sh
+npm ci --ignore-scripts --omit=dev
 NEXT_BLOCK_SITE=true npm run demo
 ```
 
@@ -31,6 +32,7 @@ Use an always-on machine with Docker Engine and Compose. An 8 GB machine is a re
 Generate `.env`:
 
 ```sh
+npm ci --ignore-scripts --omit=dev
 node scripts/setup.mjs
 ```
 

@@ -27,7 +27,7 @@ import {authenticateOAuthAccess,authorizationRequest,beginNativeAuthorization,co
 import {beginProviderLogin,completeProviderLogin,loginProviders,PROVIDER_LOGIN_TTL,takeProviderAttempt} from './provider-auth.mjs';
 import {appsScriptRuntime} from './apps-script-runtime.mjs';
 import {clubDirectory,clubDetail,createClub,updateClub,joinClub,leaveClub,clubRoster,manageClubMember} from './clubs.mjs';
-import {studentDirectory,updateStudentPolicy} from './student-admin.mjs';
+import {studentDirectory,studentDirectoryPage,updateStudentPolicy} from './student-admin.mjs';
 import {createDiagnostics,diagnosticRoute} from './diagnostics.mjs';
 import {adminConfigurationView} from './admin-configuration.mjs';
 import {runAccountDiagnostic} from './account-diagnostics.mjs';
@@ -51,6 +51,8 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
  const sessionName=env.secure?'__Host-wickcentral_session':'wickcentral_session';const pairName=env.secure?'__Host-wickcentral_pair':'wickcentral_pair',pairPopupName=env.secure?'__Host-wickcentral_pair_popup':'wickcentral_pair_popup';
  const providerCookie=provider=>(env.secure?'__Host-':'')+'wickcentral_oauth_'+provider;
  const limit=rateLimiter({max:500}),apiLimit=rateLimiter({max:600}),guestLimit=rateLimiter({max:1500}),loginLimit=rateLimiter({max:600}),oauthLimit=rateLimiter({max:1500}),syncLimit=rateLimiter({max:3,window:60000});
+ // The tunnel shares an origin socket. Use its coarse budget for ingress and the signed identity for sync frequency.
+ const bridgeIngress=rateLimiter({max:4000,window:60000}),bridgeAccount=rateLimiter({max:20,window:60000});
  const json=(res,data,status=200)=>{res.statusCode=status;res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','no-store');res.end(JSON.stringify(data));};
  function newSession(res,id){const token=randomToken();db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(hash(token),id,randomToken(),Date.now()+7*86400000);res.setHeader('Set-Cookie',cookie(sessionName,token,{secure:env.secure}));}
  const selectSession=db.prepare(`SELECT s.id session_id,s.csrf session_csrf,s.expires_at session_expiry,u.*,
@@ -154,7 +156,8 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
   }
   if(serveFeed(db,env,url,req,res))return;
   if(pathname==='/healthz'){if(method!=='GET')throw new HttpError(405,'Method not allowed');db.prepare('SELECT 1').get();return json(res,{ok:true});}
-  const ip=req.socket.remoteAddress||'unknown';if(pathname.startsWith('/auth/')||pathname.startsWith('/bridge/')||pathname==='/api/public/config'||pathname==='/api/demo')guestLimit(ip);
+  const ip=req.socket.remoteAddress||'unknown';if(pathname.startsWith('/bridge/'))bridgeIngress(ip);
+  if(pathname.startsWith('/auth/')||pathname==='/api/public/config'||pathname==='/api/demo')guestLimit(ip);
   if(pathname==='/api/public/config'&&method==='GET')return json(res,{schoolName:getConfig(db).schoolName,appsScriptReady:!!(env.appsScriptUrl&&env.appsScriptSecret),canvasReady:!!env.canvasReady,providers:loginProviders(env),demo:env.demo,domains:env.domains});
   const providerRoute=pathname.match(/^\/auth\/(google|canvas)\/(start|callback)$/);
   if(providerRoute&&method==='GET'){
@@ -201,9 +204,9 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
    try{const id=finishAppsScriptPairing(db,{state:url.searchParams.get('state'),browser:cookies(req)[pairName]});newSession(res,id);const sessionCookie=res.getHeader('Set-Cookie');res.setHeader('Set-Cookie',[sessionCookie,clearPair,clearPopup]);if(!popup){res.writeHead(302,{Location:'/', 'Cache-Control':'no-store'});return res.end();}res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});return res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#254b42"><link rel="stylesheet" href="/style.css?v=65"><title>Google Classroom synced · Next Block</title></head><body><main class="pairing-page" data-pairing-result="success" data-message="Google Classroom sync finished."><section class="pairing-card"><div class="brand"><div class="brand-mark">W</div><div>Next Block<small>Google Classroom sync</small></div></div><span class="eyebrow green">Connected</span><h1>All done.</h1><p>Your classes and assignments are returning to Next Block. This window will close automatically.</p><button class="btn primary wide" type="button" data-close-window hidden>Close this window</button></section></main><script type="module" src="/pairing-complete.js?v=12"></script></body></html>`);}
    catch(e){const message=e.status?e.message:'Apps Script sign-in could not be completed.';res.setHeader('Set-Cookie',[clearPair,clearPopup]);if(!popup){res.writeHead(302,{Location:'/?auth_error='+encodeURIComponent(message),'Cache-Control':'no-store'});return res.end();}res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});return res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#254b42"><link rel="stylesheet" href="/style.css?v=65"><title>Google Classroom needs attention · Next Block</title></head><body><main class="pairing-page pairing-error" data-pairing-result="error" data-message="${htmlEscape(message)}"><section class="pairing-card"><div class="brand"><div class="brand-mark">W</div><div>Next Block<small>Google Classroom sync</small></div></div><span class="eyebrow">Sync stopped</span><h1>Google Classroom could not connect.</h1><p>${htmlEscape(message)}</p><button class="btn primary wide" type="button" data-close-window>Close this window</button></section></main><script type="module" src="/pairing-complete.js?v=12"></script></body></html>`);}
   }
-  if(pathname==='/bridge/v1/pair'&&method==='POST'){loginLimit(ip);const payload=await authenticateAppsScriptRequest(db,env,req,'pair');return json(res,pairAppsScriptUser(db,env,payload));}
-  if(pathname==='/bridge/v1/cycle'&&method==='POST'){const payload=await authenticateAppsScriptRequest(db,env,req,'cycle'),result=await importAppsScriptCycle(db,env,payload);diagnosticOps.resolveBridgeHealth?.(result.userId);worker?.request(result.userId);const {userId,...body}=result;return json(res,body);}
-  if(pathname==='/bridge/v1/report'&&method==='POST'){const payload=await authenticateAppsScriptRequest(db,env,req,'report');return json(res,reportAppsScriptFailure(db,env,payload,diagnosticOps));}
+  if(pathname==='/bridge/v1/pair'&&method==='POST'){const payload=await authenticateAppsScriptRequest(db,env,req,'pair',{limit:bridgeAccount});return json(res,pairAppsScriptUser(db,env,payload));}
+  if(pathname==='/bridge/v1/cycle'&&method==='POST'){const payload=await authenticateAppsScriptRequest(db,env,req,'cycle',{limit:bridgeAccount}),result=await importAppsScriptCycle(db,env,payload);diagnosticOps.resolveBridgeHealth?.(result.userId);worker?.request(result.userId);const {userId,...body}=result;return json(res,body);}
+  if(pathname==='/bridge/v1/report'&&method==='POST'){const payload=await authenticateAppsScriptRequest(db,env,req,'report',{limit:bridgeAccount});return json(res,reportAppsScriptFailure(db,env,payload,diagnosticOps));}
   if(pathname==='/api/demo'&&method==='POST'){
    if(!env.demo)throw new HttpError(404,'Not found');sameOrigin(req);loginLimit(ip);newSession(res,'demo-user');return json(res,{ok:true});
   }
@@ -354,6 +357,10 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
    if(pathname==='/api/admin/clubs'&&method==='POST'){const club=createClub(db,user.id,await readJson(req));audit(db,user.id,'club.create',club.name);return json(res,{club},201);}
    const adminClubMatch=pathname.match(/^\/api\/admin\/clubs\/([^/]+)$/);
    if(adminClubMatch&&method==='PATCH'){const club=updateClub(db,user.id,decodeURIComponent(adminClubMatch[1]),await readJson(req),{admin:true});audit(db,user.id,'club.update',club.name);return json(res,{club});}
+   if(pathname==='/api/admin/students'&&method==='GET'){
+    const {searchParams}=url;
+    return json(res,studentDirectoryPage(db,env,{search:searchParams.get('search'),limit:Number(searchParams.get('limit')??100),offset:Number(searchParams.get('offset')??0)}));
+   }
    const studentPolicyMatch=pathname.match(/^\/api\/admin\/students\/([^/]+)$/);
    if(studentPolicyMatch&&method==='PATCH'){const student=updateStudentPolicy(db,env,user.id,decodeURIComponent(studentPolicyMatch[1]),await readJson(req));audit(db,user.id,'student.policy',`${student.email}: ${student.status}, ${student.verificationOverride}`);return json(res,{student});}
    const studentDiagnosticMatch=pathname.match(/^\/api\/admin\/students\/([^/]+)\/diagnostics$/);

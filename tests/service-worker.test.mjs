@@ -16,3 +16,35 @@ test('stale Classroom sync offers a dedicated Apps Script repair action',()=>{as
 test('browser failures report automatically with a user privacy control',()=>{assert.match(appSource,/window\.addEventListener\('error'.*reportBrowserBug/);assert.match(appSource,/window\.addEventListener\('unhandledrejection'.*reportBrowserBug/);assert.match(appSource,/automaticBugReports===false/);assert.match(appSource,/data-setting="automaticBugReports"/);});
 test('assignment details have a saved page preference and a dialog fallback',()=>{assert.match(appSource,/data\.settings\.fullAssignmentPage\?\?!!data\.beta/);assert.match(appSource,/function renderAssignmentDetail/);assert.match(appSource,/data-setting="fullAssignmentPage"/);assert.match(appSource,/openModal\(a\.title/);});
 test('the app and its module dependencies use one release version',()=>{const version=indexSource.match(/app\.js\?v=(\d+)/)?.[1];assert.ok(version);for(const moduleSource of [appSource,presentationSource])for(const match of moduleSource.matchAll(/from ['"]([^'"]+\.js(?:\?v=\d+)?)['"]/g))assert.equal(new URL(match[1],'https://wick.example/'+(moduleSource===appSource?'':'core/')).searchParams.get('v'),version,match[1]);for(const path of ['/app.js','/core/device.js','/core/native-login.js','/icons.js','/core/schedule.js','/core/schedule-presentation.js','/core/student-tools.js','/core/assignments.js','/core/offline-data.js','/core/release-notes.js','/core/onboarding.js','/core/lunch-menu.js'])assert.ok(source.includes(`'${path}?v=${version}'`),path);});
+
+
+test('sign-out mutes push even after offline coursework is cleared',async()=>{
+ const {handlers,shown}=worker();
+ const send=type=>new Promise(resolve=>handlers.message({data:{type},ports:[{postMessage:resolve}],waitUntil(){}}));
+ const emit=()=>{let done;handlers.push({data:{json:()=>({title:'Assignment reminder'})},waitUntil:promise=>done=promise});return done;};
+ assert.equal((await send('MUTE_PUSH')).ok,true);
+ assert.equal((await send('CLEAR_OFFLINE_SNAPSHOT')).ok,true);
+ await emit();
+ assert.equal(shown.length,0);
+ assert.equal((await send('UNMUTE_PUSH')).ok,true);
+ await emit();
+ assert.equal(shown.length,1);
+});
+
+test('deferred logout removes the stored endpoint before closing the session',async()=>{
+ const calls=[],store=new Map([['wickcentral-pending-logout',JSON.stringify({endpoint:'https://push.example/device'})]]);
+ const context=vm.createContext({
+  localStorage:{getItem:key=>store.get(key),removeItem:key=>store.delete(key)},
+  serviceWorkerRegistration:null,
+  navigator:{serviceWorker:{getRegistration:async()=>({pushManager:{getSubscription:async()=>null}})}},
+  api:async(path,options)=>{calls.push({path,options});return {csrf:'fixture'};},
+  siteLogout:async(csrf,endpoint)=>calls.push({path:'logout',csrf,endpoint}),clearOffline:async()=>{},renderLogin(){},data:null,offline:true,
+ });
+ const start=appSource.indexOf('async function devicePushSubscription()');
+ const end=appSource.indexOf('async function refresh(',start);
+ vm.runInContext(appSource.slice(start,end),context);
+ assert.equal(await vm.runInContext('honorPendingLogout()',context),true);
+ assert.deepEqual(calls.map(call=>call.path),['/api/bootstrap','logout']);
+ assert.equal(calls[1].endpoint,'https://push.example/device');
+ assert.equal(store.has('wickcentral-pending-logout'),false);
+});

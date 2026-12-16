@@ -87,7 +87,7 @@ function syncWickCentral(force) {
   // quota. Only the browser repair flow may replace a trigger. A trigger that
   // is already running should always continue into the guarded sync cycle.
   var nextSyncAt = Number(properties.getProperty('NEXT_SYNC_AT') || 0);
-  if (!force && nextSyncAt > Date.now()) return {deferred: true, retryAt: nextSyncAt};
+  if (force !== true && nextSyncAt > Date.now()) return {deferred: true, retryAt: nextSyncAt};
   var lock = LockService.getUserLock();
   if (!lock.tryLock(1000)) return {busy: true};
   try {
