@@ -57,6 +57,21 @@ struct Preferences: Codable {
   var rooms: [String: String]?
   var courseBlocks: [String: String]?
   var manualClasses: [ManualClass]?
+
+  func blockChanges(_ block: String, name: String, room: String, from oldID: String, to newID: String)
+    -> [String: [String: String]]
+  {
+    var changes: [String: [String: String]] = [:]
+    if name != (blockNames?[block] ?? "") { changes["blockNames"] = [block: name] }
+    if room != (rooms?[block] ?? "") { changes["rooms"] = [block: room] }
+    if oldID != newID {
+      var links: [String: String] = [:]
+      if !oldID.isEmpty { links[oldID] = "" }
+      if !newID.isEmpty { links[newID] = block }
+      changes["courseBlocks"] = links
+    }
+    return changes
+  }
 }
 struct ManualClass: Codable {
   var id, name, block, room: String

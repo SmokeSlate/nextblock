@@ -208,6 +208,7 @@
     @State private var room = ""
     @State private var courseID = ""
     @State private var original = ""
+    @State private var initialPrefs: Preferences?
     var body: some View {
       NavigationStack {
         Form {
@@ -234,6 +235,8 @@
           }
         }
         .onAppear {
+          guard initialPrefs == nil else { return }
+          initialPrefs = data.prefs
           name = data.prefs.blockNames?[block] ?? ""
           room = data.prefs.rooms?[block] ?? ""
           if let c = data.course(block), !c.id.hasPrefix("local-"), c.source != "manual" {
@@ -244,19 +247,9 @@
       }
     }
     func save() {
-      var fields: [String: Any] = [:]
-      var rooms = data.prefs.rooms ?? [:]
-      var names = data.prefs.blockNames ?? [:]
-      rooms[block] = room
-      names[block] = name
-      fields["rooms"] = rooms
-      fields["blockNames"] = names
-      if original != courseID {
-        var links = data.prefs.courseBlocks ?? [:]
-        if !original.isEmpty { links[original] = "" }
-        if !courseID.isEmpty { links[courseID] = block }
-        fields["courseBlocks"] = links
-      }
+      guard let initialPrefs else { return }
+      let fields = initialPrefs.blockChanges(block, name: name, room: room, from: original, to: courseID)
+      guard !fields.isEmpty else { dismiss(); return }
       Task {
         if await s.saveChanges("settings", "PATCH", fields, close: false) {
           dismiss()

@@ -40,6 +40,8 @@ The metadata field `scopes_supported` lists available permissions. Each operatio
 
 Use `settings:read` for `GET /api/v1/settings` and `settings:write` for `PATCH /api/v1/settings`. Send the fields you want to change as JSON. For example, `{"displayName":"Alex","grade":"10","lunchVariant":"variant1"}` changes a name, grade and lunch period. Grades are strings from 9 to 12. Use `variant1` for later lunch, `variant2` for earlier lunch, or an empty string for the school default. Only verified students can enable `discoverable`. Device appearance and Keychain credentials remain local.
 
+In `PATCH /api/v1/settings`, send only changed entries in `rooms`, `blockNames` and `courseBlocks`. Omitted keys keep their current values. An empty string clears an override or unlinks a course.
+
 Course fields in settings require both permissions. To read `courseNames`, `courseBlocks`, `hiddenCourses` and `manualClasses`, request `settings:read` and `courses:read`. Changes to those fields require `settings:write` and `courses:write`. A settings-only response omits them. Delegated roster access always requires active leadership of the specific club, even if the approving account is an administrator.
 
 To rename an imported class, update its entry in `courseNames`. A class without a provider goes in `manualClasses` with a unique `id` of `manual:` followed by a lowercase UUID, a `name` and optional `block` and `room`. Submit up to 100 manual classes. Read settings first and preserve other entries when sending an updated list or name map. Manual classes also appear under `GET /courses` with `source` set to `manual`.

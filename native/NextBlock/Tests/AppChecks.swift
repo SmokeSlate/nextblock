@@ -33,6 +33,11 @@ struct AppChecks {
     let cleared = WorkEditor.changes(from: task, title: task.title, notes: "", done: false,
       remind: false, date: nil, time: nil, estimate: nil)
     precondition(cleared["due_date"] is NSNull && cleared["due_time"] is NSNull && cleared["estimate_minutes"] is NSNull)
+    let prefs = Preferences(blockNames: ["A": "Latin"], rooms: ["A": "101", "B": "202"])
+    precondition(prefs.blockChanges("A", name: "Latin", room: "101", from: "a", to: "b")
+      == ["courseBlocks": ["a": "", "b": "A"]])
+    precondition(prefs.blockChanges("A", name: "Latin", room: "", from: "a", to: "a")
+      == ["rooms": ["A": ""]])
     let alerts = TestAlerts()
     Vault.clearAlerts(alerts)
     precondition(alerts.pending.isEmpty && alerts.delivered.isEmpty)

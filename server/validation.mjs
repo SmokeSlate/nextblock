@@ -37,7 +37,7 @@ export function exception(v){object(v);const out={date:date(v.date),label:text(v
  if(out.kind==='closed'&&(out.slots||out.variants||out.lunchOrder||out.omittedBlocks||out.notBefore||out.dismissal||out.rotationIndex!==undefined))fail('Closed days cannot contain periods or reset the rotation');
  return out;
 }
-export function settings(v){object(v);const out={};
+export function settings(v,{partialBlocks=false}={}){object(v);const out={};
  if(v.displayName!==undefined)out.displayName=text(v.displayName,80);
  if(v.appName!==undefined)out.appName=text(v.appName,40);
  if(v.grade!==undefined){if(!['','9','10','11','12'].includes(String(v.grade)))fail('Choose grade 9–12');out.grade=String(v.grade);}
@@ -49,7 +49,10 @@ export function settings(v){object(v);const out={};
  for(const key of ['discoverable','offlineSchedule','automaticBugReports','fullAssignmentPage'])if(v[key]!==undefined)out[key]=boolean(v[key]);
  if(v.setupVersion!==undefined){if(!Number.isInteger(v.setupVersion)||v.setupVersion<0||v.setupVersion>1)fail('Invalid setup version');out.setupVersion=v.setupVersion;}
  if(v.setupStage!==undefined){if(!['profile','classes','schedule'].includes(v.setupStage))fail('Invalid setup stage');out.setupStage=v.setupStage;}
- for(const key of ['blockNames','rooms'])if(v[key]!==undefined){object(v[key]);out[key]={};for(const b of BLOCKS)out[key][b]=text(v[key][b]||'',100,true);}
+ for(const key of ['blockNames','rooms'])if(v[key]!==undefined){
+  object(v[key]);out[key]={};
+  for(const b of BLOCKS)if(!partialBlocks||Object.hasOwn(v[key],b))out[key][b]=text(v[key][b]||'',100,true);
+ }
  if(v.courseNames!==undefined){
   const names=Object.entries(object(v.courseNames));
   if(names.length>200)fail('Too many class names');

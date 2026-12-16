@@ -265,3 +265,24 @@ test('an estimate-only edit preserves a second client’s changes to the task',a
  const {data}=await saved.json();
  assert.deepEqual(data,{...original,...changes,estimate_minutes:30});
 });
+
+test('block edits merge individual entries and accept explicit clears',async t=>{
+ const {call}=await fixture(t);
+ const {token:bearer}=await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Block settings'}})).json();
+ const save=async body=>{
+  const res=await call('/api/v1/settings',{method:'PATCH',bearer,body});
+  assert.equal(res.status,200);
+  return (await res.json()).data;
+ };
+ await save({rooms:{A:'204'},blockNames:{B:'Lab'},courseBlocks:{'demo-C':'F'}});
+ const next=await save({rooms:{B:'102'},blockNames:{A:'Writing'},courseBlocks:{'demo-A':''}});
+ assert.equal(next.rooms.A,'204');
+ assert.equal(next.blockNames.B,'Lab');
+ assert.equal(next.courseBlocks['demo-C'],'F');
+ assert.equal(next.courseBlocks['demo-A'],'');
+ const cleared=await save({rooms:{A:''},blockNames:{B:''}});
+ assert.equal(cleared.rooms.A,'');
+ assert.equal(cleared.rooms.B,'102');
+ assert.equal(cleared.blockNames.B,'');
+ assert.equal(cleared.blockNames.A,'Writing');
+});

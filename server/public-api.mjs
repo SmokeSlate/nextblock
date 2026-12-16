@@ -57,9 +57,15 @@ function visibleSettings(settings,scope){
  return Object.fromEntries(Object.entries(settings).filter(([key])=>!courseFields.includes(key)));
 }
 function saveSettings(db,env,user,body){
- const patch=validateSettings(body),before=settingsFor(db,user.id),profile=publicUser(user,env);
+ const patch=validateSettings(body,{partialBlocks:true}),before=settingsFor(db,user.id),profile=publicUser(user,env);
  mergeCourseNames(db,user.id,before,patch);
-    if(patch.courseBlocks){const own=new Set(db.prepare('SELECT id FROM courses WHERE user_id=?').all(user.id).map(row=>row.id));if(Object.keys(patch.courseBlocks).some(id=>!own.has(id)))throw new HttpError(403,'Only your imported courses can be mapped');}
+ if(patch.courseBlocks){
+  const own=new Set(db.prepare('SELECT id FROM courses WHERE user_id=?').all(user.id).map(row=>row.id));
+  if(Object.keys(patch.courseBlocks).some(id=>!own.has(id)))throw new HttpError(403,'Only your imported courses can be mapped');
+ }
+ for(const key of ['blockNames','rooms','courseBlocks']){
+  if(patch[key])patch[key]={...before[key],...patch[key]};
+ }
  const {displayName,...rest}=patch,next={...before,...rest};if(next.discoverable&&!profile.studentVerified)throw new HttpError(403,'Verify your student enrollment before enabling classmate matching');
  if(displayName!==undefined)db.prepare('UPDATE users SET settings=?,name=?,display_name_customized=1 WHERE id=?').run(JSON.stringify(next),displayName,user.id);else db.prepare('UPDATE users SET settings=? WHERE id=?').run(JSON.stringify(next),user.id);return {...next,displayName:displayName??user.name};
 }
@@ -117,8 +123,7 @@ export async function apiV1Route({db,env,req,res,url,json,user,scope}){
    if(disposition!==undefined)applyCourseDisposition(db,userId,id,disposition);
    if(block!==undefined){
     if(!db.prepare('SELECT 1 FROM courses WHERE user_id=? AND id=?').get(userId,id))throw new HttpError(404,'Course not found');
-    const current=settingsFor(db,userId);
-    saveSettings(db,env,user,{courseBlocks:{...(current.courseBlocks||{}),[id]:block}});
+    saveSettings(db,env,user,{courseBlocks:{[id]:block}});
    }
    return courseViews(db,userId).courses.find(course=>course.id===id)||null;
   });
