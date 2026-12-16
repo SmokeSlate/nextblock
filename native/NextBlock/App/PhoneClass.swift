@@ -65,7 +65,9 @@
                 action("Open class", "book.closed", 14) { openCourse(course) }
               }
               action("Add task", "plus", 15) { s.sheet = .work(nil) }
-              if block != nil { action("Edit block", "pencil", 16) { edit = true } }
+              if block != nil {
+                action(course?.source == "manual" ? "Edit class" : "Edit block", "pencil", 16) { edit = true }
+              }
             }
           } else if let course {
             classDetail(course)

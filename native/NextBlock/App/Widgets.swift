@@ -10,12 +10,15 @@ import WidgetKit
 enum WidgetSync {
   static func publish(_ snapshot: WickWidgetSnapshot?) throws {
     guard let url = WickAppGroup.snapshotURL() else { throw Failure.widgets }
+    try write(snapshot, to: url)
+    WidgetCenter.shared.reloadAllTimelines()
+  }
+  static func write(_ snapshot: WickWidgetSnapshot?, to url: URL) throws {
     if let snapshot {
       try JSONEncoder().encode(snapshot).write(to: url, options: .atomic)
     } else if FileManager.default.fileExists(atPath: url.path) {
       try FileManager.default.removeItem(at: url)
     }
-    WidgetCenter.shared.reloadAllTimelines()
   }
   #if os(iOS)
     typealias Live = Activity<WickScheduleAttributes>

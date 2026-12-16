@@ -51,7 +51,10 @@ Run these checks from the repository root on macOS with Node 22 or newer.
 ```sh
 node native/NextBlock/Tests/fixture.mjs "$TMPDIR/nextblock-fixture.json"
 cd native/NextBlock
-swiftc App/School.swift App/Account.swift Shared/*.swift Tests/SchoolTests.swift -o "$TMPDIR/nextblock-tests"
+bash Tests/check.sh
+swiftc App/Session.swift Tests/SessionTests.swift -o "$TMPDIR/nextblock-session-tests"
+"$TMPDIR/nextblock-session-tests"
+swiftc App/School.swift App/Account.swift App/Session.swift Shared/*.swift Tests/SchoolTests.swift -o "$TMPDIR/nextblock-tests"
 "$TMPDIR/nextblock-tests" "$TMPDIR/nextblock-fixture.json"
 ```
 

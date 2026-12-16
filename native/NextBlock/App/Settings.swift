@@ -71,18 +71,22 @@ struct Options: View {
         Toggle("Weekly lunch menus", isOn: $store.look.weekLunch)
       }
       Section("Widgets") {
-        Text("Add Next Block from the widget gallery for class times and your next assignment.")
-        Text(s.widgetMessage).foregroundStyle(.secondary).font(.nextBlock(.caption))
-        Button("Refresh widgets") { s.publish() }
-        #if os(iOS)
-          Toggle("Live Activities", isOn: $store.look.live)
-          if s.look.live {
-            Text(s.liveMessage).font(.nextBlock(.callout))
-            Button("Show on Lock Screen", systemImage: "iphone") {
-              Task { await s.updateLive(manual: true) }
+        if s.remember {
+          Text("Add Next Block from the widget gallery for class times and your next assignment.")
+          Text(s.widgetMessage).foregroundStyle(.secondary).font(.nextBlock(.caption))
+          Button("Refresh widgets") { s.publish() }
+          #if os(iOS)
+            Toggle("Live Activities", isOn: $store.look.live)
+            if s.look.live {
+              Text(s.liveMessage).font(.nextBlock(.callout))
+              Button("Show on Lock Screen", systemImage: "iphone") {
+                Task { await s.updateLive(manual: true) }
+              }
             }
-          }
-        #endif
+          #endif
+        } else {
+          WidgetSignInNotice()
+        }
       }
       Button("Sign out", role: .destructive) { s.logout() }
     }.formStyle(.grouped)
@@ -132,8 +136,7 @@ struct ThemeEditor: View {
         ToolbarItem(placement: .confirmationAction) {
           Button("Save") {
             theme.name = theme.name.trimmingCharacters(in: .whitespacesAndNewlines)
-            s.themes.removeAll { $0.name == original }
-            s.themes.append(theme)
+            s.themes = theme.saved(in: s.themes, replacing: original)
             s.look.theme = theme
             dismiss()
           }.disabled(!valid)
@@ -145,5 +148,15 @@ struct ThemeEditor: View {
     return !name.isEmpty && name.count <= 40
       && !Theme.palettes.contains { $0.name.lowercased() == name.lowercased() }
       && !s.themes.contains { $0.name.lowercased() == name.lowercased() && $0.name != original }
+  }
+}
+
+struct WidgetSignInNotice: View {
+  var body: some View {
+    #if os(iOS)
+      Text("To use widgets and Live Activities, sign in again with “Stay signed in” turned on.")
+    #else
+      Text("To use widgets, sign in again with “Stay signed in” turned on.")
+    #endif
   }
 }

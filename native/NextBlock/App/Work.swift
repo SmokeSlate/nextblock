@@ -198,6 +198,9 @@ struct WorkEditor: View {
   }
   var personal: Bool { item?.personal ?? true }
   var valid: Bool {
+    Self.isValid(personal: personal, title: title, notes: notes, estimate: estimate)
+  }
+  static func isValid(personal: Bool, title: String, notes: String, estimate: String) -> Bool {
     (!personal || (title.nonempty != nil && title.count <= 300 && notes.count <= 2000))
       && (estimate.isEmpty || (1...1440).contains(Int(estimate) ?? 0))
   }

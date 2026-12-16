@@ -41,6 +41,7 @@ jobs:
       - if: matrix.target == 'macos'
         run: |
           set -euo pipefail
+          bash native/NextBlock/Tests/check.sh
           python3 -m venv "$RUNNER_TEMP/dmg-tools"
           "$RUNNER_TEMP/dmg-tools/bin/pip" install setuptools==80.9.0 dmgbuild==1.5.2
           WICKCENTRAL_DMGBUILD="$RUNNER_TEMP/dmg-tools/bin/dmgbuild" zsh native/release/build-unsigned-mac.sh "$VERSION" "$BUILD" "$RUNNER_TEMP/release"

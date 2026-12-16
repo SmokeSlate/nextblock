@@ -4,6 +4,9 @@ struct Theme: Codable, Hashable, Identifiable {
   var name: String
   var codes: [String]
   var id: String { name }
+  func saved(in themes: [Theme], replacing original: String) -> [Theme] {
+    themes.filter { $0.name != original } + [self]
+  }
   static let palettes = [
     Theme(
       name: "Pine",

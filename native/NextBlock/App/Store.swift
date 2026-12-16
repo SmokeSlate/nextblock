@@ -73,7 +73,10 @@ final class Store {
   private var waitingForKeychain = false
   private var retrySync = false
   var canResume: Bool { waitingForKeychain || session != nil }
-  private var remember = true
+  private(set) var remember: Bool
+  init(remember: Bool = true) {
+    self.remember = remember
+  }
   private var pending: Task<Void, Never>?
   private var epoch = UUID()
   private var snapshot: WickWidgetSnapshot?
@@ -288,12 +291,12 @@ final class Store {
     }
     await updateLive()
   }
-  func publish() {
+  func publish(using writeSnapshot: @MainActor (WickWidgetSnapshot?) throws -> Void = WidgetSync.publish) {
     if remember, let data, data.day(.now) == nil { return }
     let theme = look.theme
     snapshot = remember ? data?.snapshot([theme.name, theme.codes[3], theme.codes[14]].joined(separator: "|")) : nil
     do {
-      try WidgetSync.publish(snapshot)
+      try writeSnapshot(snapshot)
       widgetMessage = snapshot == nil ? "" : "Schedule and assignments updated"
     } catch { widgetMessage = error.localizedDescription }
   }

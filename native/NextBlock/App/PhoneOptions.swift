@@ -227,29 +227,33 @@
     var widgets: some View {
       @Bindable var store = s
       return Form {
-        Section("Home Screen") {
-          if let p = data.day(s.now)?.slots.first(where: { $0.end > School.format(s.now, "HH:mm") })
-          {
-            let color = s.look.shade(14, scheme)
-            HStack {
-              VStack(alignment: .leading) {
-                Text(data.name(p)).font(.nextBlock(.title3, weight: .bold))
-                Text(p.hours).font(.nextBlock(.caption))
-              }
-              Spacer()
-              Rosette().frame(width: 60, height: 60)
-            }.padding().foregroundStyle(color.contrast).tile(color)
+        if s.remember {
+          Section("Home Screen") {
+            if let p = data.day(s.now)?.slots.first(where: { $0.end > School.format(s.now, "HH:mm") })
+            {
+              let color = s.look.shade(14, scheme)
+              HStack {
+                VStack(alignment: .leading) {
+                  Text(data.name(p)).font(.nextBlock(.title3, weight: .bold))
+                  Text(p.hours).font(.nextBlock(.caption))
+                }
+                Spacer()
+                Rosette().frame(width: 60, height: 60)
+              }.padding().foregroundStyle(color.contrast).tile(color)
+            }
+            Text("Touch and hold the Home Screen, tap Edit, then Add Widget. Search for Next Block.")
+            Button("Refresh widgets") { s.publish() }
+            Text(s.widgetMessage).font(.nextBlock(.footnote)).foregroundStyle(.secondary)
           }
-          Text("Touch and hold the Home Screen, tap Edit, then Add Widget. Search for Next Block.")
-          Button("Refresh widgets") { s.publish() }
-          Text(s.widgetMessage).font(.nextBlock(.footnote)).foregroundStyle(.secondary)
-        }
-        Section("Lock Screen & Dynamic Island") {
-          Toggle("Live Activities", isOn: $store.look.live)
-          if s.look.live {
-            Text(s.liveMessage).font(.nextBlock(.callout))
-            Button("Show on Lock Screen") { Task { await s.updateLive(manual: true) } }
+          Section("Lock Screen & Dynamic Island") {
+            Toggle("Live Activities", isOn: $store.look.live)
+            if s.look.live {
+              Text(s.liveMessage).font(.nextBlock(.callout))
+              Button("Show on Lock Screen") { Task { await s.updateLive(manual: true) } }
+            }
           }
+        } else {
+          WidgetSignInNotice()
         }
       }.navigationTitle("Widgets & Live Activities")
     }
@@ -269,7 +273,11 @@
             "\(data.courses.filter { !$0.id.hasPrefix("local-") }.count) classes")
         }
         Section("On your iPhone") {
-          Toggle("Live Activities", isOn: $store.look.live)
+          if s.remember {
+            Toggle("Live Activities", isOn: $store.look.live)
+          } else {
+            WidgetSignInNotice()
+          }
           Toggle("Next school day", isOn: $store.look.tomorrow)
         }
         Button("Open my schedule", systemImage: "arrow.right") {
