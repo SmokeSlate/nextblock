@@ -1330,6 +1330,8 @@ try {
   await click('menuView:full');
   await click('lunchDate:2026-09-09');
   assert((await p.locator('.lunchDay').boundingBox()).y < 400);
+  const picker = await p.locator('.lunchDay .lunchOrder').boundingBox();
+  assert(picker.y >= 0 && picker.y + picker.height <= p.viewportSize().height);
   await click('go:work');
   assert(await p.locator('.clicktext').count());
   await click('go:day');

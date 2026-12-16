@@ -6,7 +6,7 @@ struct LunchOrderPicker: View {
   let date: Date
 
   var body: some View {
-    if data.day(date)?.slots.contains(where: \.lunch) == true {
+    if let day = data.day(date), day.fixedLunchOrder != true, day.slots.contains(where: \.lunch) {
       let key = School.key(date)
       let order = data.prefs.lunchOrderDays?[key] ?? ""
       Picker("Lunch order for " + School.format(date, "MMM d"), selection: Binding(

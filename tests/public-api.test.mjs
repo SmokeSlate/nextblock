@@ -49,6 +49,34 @@ test('Classroom posts and dismissals require distinct scopes from campus notices
  assert.ok(result.data.every(p=>p.dismissed));
 });
 
+test('a lunch edit changes only the selected date and clearing restores its schedule',async t=>{
+ const {db,call}=await fixture(t);
+ const {token:bearer}=await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Lunch'}})).json();
+ const patch=body=>call('/api/v1/settings',{method:'PATCH',bearer,body});
+ const day='2026-09-09',next='2026-09-10';
+ const edit=(date,order)=>patch({lunchOrderEdit:{date,order}});
+ const lunch=async()=>{
+  const {data}=await(await call('/api/v1/schedule?start='+day+'&days=1',{bearer})).json();
+  return data[0].slots.find(slot=>slot.type==='lunch').start;
+ };
+ const original=await lunch();
+ assert.equal((await edit(next,'meet_then_eat')).status,200);
+ assert.equal((await edit(day,'eat_then_meet')).status,200);
+ const early=await lunch();
+ assert.equal((await edit(day,'meet_then_eat')).status,200);
+ assert.ok(early<await lunch());
+ assert.equal((await edit(day,'invalid')).status,400);
+ assert.equal((await edit('2026-02-30',null)).status,400);
+ assert.equal((await patch({lunchOrderDays:{},lunchOrderEdit:{date:day,order:null}})).status,400);
+ const cleared=await(await edit(day,null)).json();
+ assert.deepEqual(cleared.data.lunchOrderDays,{[next]:'meet_then_eat'});
+ assert.equal(await lunch(),original);
+ const slots=[{type:'lunch',label:'Lunch',start:'12:00',end:'12:30'}];
+ db.prepare('INSERT OR REPLACE INTO exceptions VALUES(?,?,?)').run(day,JSON.stringify({date:day,kind:'special',slots}),Date.now());
+ const schedule=await(await call('/api/v1/schedule?start='+day+'&days=2',{bearer})).json();
+ assert.deepEqual(schedule.data.map(d=>d.fixedLunchOrder),[true,false]);
+});
+
 test('API v1 reads core resources and applies owner-scoped writes',async t=>{
  const {call}=await fixture(t);const issued=await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Integration'}})).json(),bearer=issued.token;
  let response=await call('/api/v1/schedule?start=2026-09-13&days=7',{bearer});assert.equal(response.status,200);let value=await response.json();assert.equal(value.data.length,7);assert.equal(value.data[0].date,'2026-09-13');

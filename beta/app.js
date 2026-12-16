@@ -1532,7 +1532,8 @@ function schedule() {
   );
 }
 function lunchOrder(d) {
-  if (!periods(d).some(slot => slot.lunch)) return '';
+  const day = data.days.get(d) || data.lookAhead?.find(day => day.date === d);
+  if (day?.fixedLunchOrder || !periods(d).some(slot => slot.lunch)) return '';
   const order = data.settings.lunchOrderDays?.[d] || 'regular';
   return D('lunchOrder', h('Lunch order for ' + pretty(d), 3) +
     segment({ regular: 'Regular order', eat_then_meet: 'Eat then meet', meet_then_eat: 'Meet then eat' },
@@ -1587,7 +1588,7 @@ function lunch() {
   const slots = periods(date);
   const menus = D(
     'lunchDay',
-    schools.map((_, i) => diningCard(date, i)).join('') + (slots.length ? lunchSchedule(slots) : ''),
+    lunchOrder(date) + schools.map((_, i) => diningCard(date, i)).join('') + (slots.length ? lunchSchedule(slots) : ''),
   );
   const cell = (d, i) => {
     const items = meal(d, i)?.items;
@@ -1615,7 +1616,7 @@ function lunch() {
   const hours = lunchTime(date);
   return (
     title('Lunch', line(tag(meta(dayName(date), hours)) + arrows())) +
-    stack(strip() + lunchOrder(date) + (prefs.mealLayout === 'Week first' ? week + menus : menus + week), 17)
+    stack(strip() + (prefs.mealLayout === 'Week first' ? week + menus : menus + week), 17)
   );
 }
 function isOverdue(t, today, now) {

@@ -108,6 +108,7 @@ struct Day: Codable, Identifiable {
   var open: Bool
   var reason: String?
   var rotationIndex: Int?
+  var fixedLunchOrder: Bool?
   var slots: [Period]
   var id: String { date }
 }
