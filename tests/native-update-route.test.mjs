@@ -48,12 +48,13 @@ test('native release files stream publicly with stable cache rules',async t=>{
 test('both native updater generations get a signed installer on their pinned host',()=>{
  const {privateKey,publicKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
  const installer={url:'https://nextblock.fyi/native-releases/test.exe',size:11,sha256:'abc'};
- const feeds=new Map(signedManifests({version:'2.0.2',build:27,platforms:{windows:installer}},privateKey));
+ const feeds=new Map(signedManifests({version:'2.0.2',build:27,platforms:{windows:installer,macos:{...installer,url:'https://nextblock.fyi/native-releases/test.pkg'}}},privateKey));
  assert.equal(feeds.size,2);
  for(const host of ['wc.smke.gg','nextblock.fyi']){
   const {payload,signature}=feeds.get(releaseFile('stable.json',host));
   const bytes=Buffer.from(payload,'base64');
   assert(verify('sha256',bytes,publicKey,Buffer.from(signature,'base64')));
+  assert.equal(!!JSON.parse(bytes).platforms.macos,host==='nextblock.fyi');
   assert.deepEqual(JSON.parse(bytes).platforms.windows,{...installer,url:'https://'+host+'/native-releases/test.exe'});
  }
  assert.equal(releaseFile('stable.json','wc.smke.gg.example'),'stable.json');

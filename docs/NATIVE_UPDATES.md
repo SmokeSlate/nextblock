@@ -37,6 +37,8 @@ python3 -m venv ~/.wickcentral-dmg-tools
 
 Run `zsh native/release/build-unsigned-mac.sh VERSION BUILD OUTPUT_DIRECTORY` to create a DMG, PKG and ZIP for the Next Block beta. Set `MAC_SIGN_IDENTITY` and `MAC_TEAM_ID` for widget sharing. See [Native builds](NATIVE_BUILDS.md).
 
+The Mac beta installs alongside the previous Mac app and requires a fresh sign-in. The apps use different bundle identifiers and Keychain entries. Install the beta manually and check the account before removing the old app. The legacy update manifest omits the Mac package, even for Mac-only releases.
+
 On Android, publish a signed APK with the stable release keystore. Set `AndroidPackageFormats=apk`, `AndroidKeyStore=true`, `AndroidSigningKeyStore`, `AndroidSigningKeyAlias`, `AndroidSigningKeyPass`, and `AndroidSigningStorePass`. Verify the APK with `apksigner verify --print-certs`. A device that has the debug-signed app needs one manual uninstall before it can accept the release-signed app. Future APKs update in place. Devices on Android 8 or later must allow Next Block to install unknown apps when prompted. Google Play builds should use Play in-app updates instead of this sideload path.
 
 ## Stage and publish
