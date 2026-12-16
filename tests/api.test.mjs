@@ -77,7 +77,7 @@ test('manual classes and private names survive imports without changing school r
  const schoolCourse={id:'demo-A',externalId:'demo-A',name:'English 10',section:'A',url:'https://classroom.google.com/'};
  replaceAcademicSnapshot(db,'demo-user','classroom',{courses:[schoolCourse],assignments:[]});
  replaceAcademicSnapshot(db,'demo-user','canvas',{courses:[],assignments:[]});
- const courses=async who=>(await (await call('/api/site/v1/courses',{who})).json()).data;
+ const courses=async who=>(await (await call('/api/site/v1/courses',{who,headers:{'X-CSRF-Token':who?.csrf??'csrf-demo-user'}})).json()).data;
  const items=await courses();
  assert.equal(items.find(c=>c.id==='demo-A').name,'Writing');
  assert.equal(items.find(c=>c.id===manual.id).room,'101');

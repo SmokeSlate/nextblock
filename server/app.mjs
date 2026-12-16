@@ -210,9 +210,13 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,dia
   if(pathname.startsWith('/api/')){
    const {session,user}=signedIn(req);requestUserId=user.id;limit('user:'+user.id);const profile=publicUser(user,env);
    analyticsChannel='web';
+   const siteApi=site&&pathname.startsWith('/api/site/v1/');
+   // A second tab can replace the cookie in the middle of a paged dashboard load.
+   if(siteApi && (['GET','HEAD'].includes(method)||req.headers['x-csrf-token']) &&
+      !equal(req.headers['x-csrf-token'],session.csrf))throw new HttpError(401,'School session changed');
    if(!['GET','HEAD'].includes(method))csrf(req,session);
    if(site&&pathname==='/api/site/session'&&method==='GET')return json(res,{csrf:session.csrf, user:profile});
-   if(site&&pathname.startsWith('/api/site/v1/')){
+   if(siteApi){
     url.pathname=pathname.replace('/api/site/v1/','/api/v1/');
     return await apiV1Route({db,env,req,res,url,json,user,scope:'api'});
    }

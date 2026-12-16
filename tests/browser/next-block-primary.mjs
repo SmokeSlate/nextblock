@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
 import { openDatabase } from '../../server/db.mjs';
+import { hash } from '../../server/security.mjs';
 import { seedDemo } from '../../server/demo.mjs';
 import { createApp } from '../../server/app.mjs';
 
@@ -355,6 +356,36 @@ try {
   assert(removed);
   assert(await p.evaluate(()=> window.unsubscribed));
   assert(!await p.evaluate(async()=> (await caches.keys()).includes('wickcentral-private-v1')));
+  // Another tab replaces the session during a dashboard read or between Work pages.
+  const addTask=db.prepare("INSERT INTO tasks VALUES(?, 'demo-user', 'Private', NULL, 0, ?)");
+  for(let i=0;i<501;i++)addTask.run('paged-'+i,i);
+  for(const [index,needle] of ['/api/site/v1/settings','/api/site/v1/tasks?limit=500&offset=500'].entries()){
+    const isolated=await browser.newContext();
+    const tab=await isolated.newPage();
+    tab.setDefaultTimeout(8000);
+    const switchTo=async id=>{
+      const value='student-'+index+'-'+id;
+      db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(hash(value),id,'bind-'+value,Date.now()+60000);
+      await isolated.addCookies([{url:origin,name:'wickcentral_session',value,httpOnly:true}]);
+    };
+    await switchTo('demo-user');
+    await tab.exposeFunction('switchSession',()=>switchTo('demo-jamie'));
+    await tab.addInitScript(target=>{
+      const send=window.fetch.bind(window);
+      window.fetch=async (url,opts)=>{
+        if(String(url).endsWith(target)) await window.switchSession();
+        return send(url,opts);
+      };
+    },needle);
+    const denied=tab.waitForResponse(r=>r.url().endsWith(needle));
+    await tab.goto(origin);
+    assert.equal((await denied).status(),401);
+    await tab.waitForSelector('.signin .error');
+    assert.match(await tab.innerText('.signin .error'),/Reload to reconnect/);
+    assert.equal(await tab.locator('.dashboard').count(),0);
+    assert.equal(await tab.evaluate(async()=> (await(await fetch('/api/site/session')).json()).user.id),'demo-jamie');
+    await isolated.close();
+  }
   assert.deepEqual(external,[]);
   assert.deepEqual(errors,[]);
   console.log('Same-origin sign-in, role checks, admin, CSRF, settings and logout passed.');

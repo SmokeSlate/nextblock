@@ -678,6 +678,11 @@ function disconnect(message = '', tokenMode = false) {
   login(message, tokenMode);
 }
 function problem(e) {
+  if (e.status === 401 && client?.csrf) {
+    // An expired tab must never sign out the session that replaced it.
+    snapshotRequest?.abort();
+    return disconnect('Your school session changed. Reload to reconnect.');
+  }
   if (e.status === 401) return signOut(e.message);
   lastError =
     e instanceof TypeError
@@ -715,7 +720,8 @@ async function extendPreview() {
   try {
     const result = await client.request('schedule?start=' + start + '&days=90');
     snapshot.lookAhead = result.data;
-  } catch {
+  } catch (e) {
+    if (data === snapshot && e.status === 401) return problem(e);
     snapshot.lookAheadError = true;
   } finally {
     snapshot.checkingDays = false;
@@ -1383,7 +1389,7 @@ async function dismissPosts(id, target) {
     accountChannel?.postMessage({type:'dismissPosts',ids,user:data.person.id});
   } catch(e) {
     if(data!==snapshot)return;
-    if(e.status===401)return signOut(e.message);
+    if(e.status===401)return problem(e);
     error.textContent='Could not dismiss. Refresh and try again.';
   } finally {dialog.removeAttribute('aria-busy');}
 }
@@ -2822,17 +2828,15 @@ app.addEventListener('submit', (e) => {
       if (f.get('notes').trim() !== (task.description || '')) changes.notes = f.get('notes').trim();
       if (f.has('notify') !== task.notify) changes.notify = f.has('notify');
       if (f.has('done') !== task.done) changes.done = f.has('done');
-      if (day !== task.date || clock !== task.dueTime) {
-        changes.due_date = day;
-        changes.due_time = clock || null;
-      }
+      if (day !== task.date) changes.due_date = day;
+      if (clock !== task.dueTime) changes.due_time = clock || null;
     }
     if (!Object.keys(changes).length) return $('dialog').close();
     const onlyEstimate = Object.keys(changes).length === 1 && 'estimate_minutes' in changes;
     return mutate(
       () =>
         task.source === 'task'
-          ? client.saveTask(changes, task.id)
+          ? client.saveTask(changes, task)
           : client.saveAssignmentEstimate(task, estimate),
       e.submitter || e.target.querySelector('.btn:not([type="button"])'),
       null,

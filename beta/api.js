@@ -264,17 +264,20 @@ export class Account {
     } catch {}
     return '';
   }
-  async saveTask(fields, id) {
+  async saveTask(fields, original) {
+    const id = original?.id;
     const { data: task } = await this.request(
       id ? 'tasks/' + encodeURIComponent(id) : 'tasks',
       id ? 'PATCH' : 'POST',
       fields,
     );
     if (Object.hasOwn(task, 'due_time')) return this.#forgetTime(task.id);
-    if (!Object.hasOwn(fields, 'due_time')) return;
+    // A date-only legacy server leaves the clock in this browser, keyed by day.
+    if (!Object.hasOwn(fields, 'due_time') && !Object.hasOwn(fields, 'due_date')) return;
+    const clock = Object.hasOwn(fields, 'due_time') ? fields.due_time : original?.dueTime;
     try {
       const key = this.#timePrefix + task.id;
-      if (fields.due_time) localStorage.setItem(key, task.due_date + 'T' + fields.due_time);
+      if (clock && task.due_date) localStorage.setItem(key, task.due_date + 'T' + clock);
       else localStorage.removeItem(key);
     } catch {
       return 'Task saved, but this browser could not update its due time.';

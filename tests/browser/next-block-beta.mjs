@@ -524,6 +524,15 @@ try {
   await saveDeadline();
   assert.match(await personal.innerText(), /Sep 9.*2:35\sPM/);
   assert.doesNotMatch(await personal.innerText(), /Overdue/);
+  if (process.env.BETA_LEGACY_TASKS) {
+    await editDeadline();
+    await p.fill('#dueDate', '2026-09-10');
+    await saveDeadline();
+    await editDeadline();
+    assert.equal(await p.inputValue('#dueTime'), '14:35');
+    await p.fill('#dueDate', '2026-09-09');
+    await saveDeadline();
+  }
   await editDeadline();
   await click('clearDue:dueTime');
   assert.equal(await p.inputValue('#dueDate'), '2026-09-09');
@@ -547,6 +556,17 @@ try {
     const key = 'nextblock.beta.due.demo-user.' + id;
     const currentTime = () =>
       db.prepare('SELECT due_time FROM task_details WHERE task_id=?').get(id)?.due_time;
+    assert.equal(currentTime(), '16:30');
+    await editDeadline();
+    db.prepare("UPDATE tasks SET due_date='2026-09-10' WHERE id=?").run(id);
+    await p.fill('#dueTime','13:45');
+    await saveDeadline();
+    await editDeadline();
+    assert.equal(await p.inputValue('#dueDate'),'2026-09-10');
+    assert.equal(await p.inputValue('#dueTime'),'13:45');
+    db.prepare("UPDATE task_details SET due_time='16:30' WHERE task_id=?").run(id);
+    await p.fill('#dueDate','2026-09-08');
+    await saveDeadline();
     assert.equal(currentTime(), '16:30');
     // Simulate the date-only backend and a deadline set in this browser before the upgrade.
     db.prepare('UPDATE task_details SET due_time=NULL WHERE task_id=?').run(id);
