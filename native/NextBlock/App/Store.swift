@@ -20,6 +20,9 @@ enum SectionID: String, CaseIterable, Identifiable {
   }
 }
 enum Sheet: Identifiable {
+  #if NEXT_BLOCK_PUSH
+    case schoolAlerts
+  #endif
   case work(Work?, day: Date? = nil)
   case period(Period, Date)
   case meal(Date)
@@ -41,6 +44,9 @@ enum Sheet: Identifiable {
     case .appearance: "appearance"
     case .widgets: "widgets"
     case .setup: "setup"
+    #if NEXT_BLOCK_PUSH
+      case .schoolAlerts: "schoolAlerts"
+    #endif
     }
   }
 }
@@ -125,6 +131,9 @@ final class Store {
     session = SessionAccess(value, save: remember ? Vault.save : nil) { token in
       try await API.exchange(["grant_type": "refresh_token", "refresh_token": token])
     }
+    #if NEXT_BLOCK_PUSH
+      SchoolAlerts.shared.connect(remember && value.refresh != nil ? session : nil)
+    #endif
   }
   private func restoreLogin() async {
     do {
@@ -204,6 +213,9 @@ final class Store {
     epoch = UUID()
     waitingForKeychain = false
     retrySync = false
+    #if NEXT_BLOCK_PUSH
+      SchoolAlerts.shared.signOut()
+    #endif
     session?.invalidate()
     pending?.cancel()
     pending = nil

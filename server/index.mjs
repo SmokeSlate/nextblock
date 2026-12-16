@@ -7,6 +7,7 @@ import {seedReferenceCalendar,seedPlannerCalendar} from './seed-calendar.mjs';
 import {syncFeeds} from './feeds.mjs';
 import {createCanvasService} from './canvas.mjs';
 import {createNotificationService} from './notifications.mjs';
+import {createNativePush} from './native-push.mjs';
 import {formatNextLunchMonth} from './lunch-ai.mjs';
 import {createDiagnostics} from './diagnostics.mjs';
 import {detectAppsScriptHealth} from './apps-script-health.mjs';
@@ -15,7 +16,8 @@ const diagnostics=createDiagnostics(db),backgroundLogger={log:(...parts)=>diagno
 const worker=createAutomationWorker(db,env);worker.start();
 const canvas=createCanvasService(db,env,{logger:backgroundLogger});canvas.start();
 const notifications=createNotificationService(db,env,{logger:backgroundLogger});
-const server=createApp(db,env,{worker,canvas,notifications,diagnostics});server.listen(env.port,env.host,()=>diagnostics.log('info',{event:'server_started',origin:env.origin,demo:env.demo}));
+const nativePush=createNativePush(db,env,{logger:backgroundLogger});
+const server=createApp(db,env,{worker,canvas,notifications,nativePush,diagnostics});server.listen(env.port,env.host,()=>diagnostics.log('info',{event:'server_started',origin:env.origin,demo:env.demo}));
 let busy=false,lastFeeds=0;
 async function runBackground({aiOnly=false}={}){
  if(busy)return;busy=true;
@@ -23,7 +25,7 @@ async function runBackground({aiOnly=false}={}){
   cleanExpired(db);
   const now=Date.now();
   detectAppsScriptHealth(db,diagnostics,{now});
-  if(env.background&&!aiOnly){if(now-lastFeeds>15*60000){lastFeeds=now;await syncFeeds(db,env);}await notifications.tick();}
+  if(env.background&&!aiOnly){if(now-lastFeeds>15*60000){lastFeeds=now;await syncFeeds(db,env);}await notifications.tick();await nativePush.tick();}
   if(env.aiBackground){
    await formatNextLunchMonth(db,env,{now});
    if(aiOnly&&env.beta)await formatNextLunchMonth(db,env,{now:Date.now()});

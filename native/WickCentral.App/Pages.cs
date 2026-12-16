@@ -4859,7 +4859,11 @@ public sealed class SettingsPage(WickCentralApi api, NativeNotifications notific
         Grid.SetColumn(deviceAlerts, 1);
         deviceRow.Children.Add(deviceAlerts);
         accountColumn.Children.Add(Ui.Card(deviceRow));
+#if WICKCENTRAL_FCM || WICKCENTRAL_WNS
+        accountColumn.Children.Add(Ui.Detail("Device alerts include school announcements when you sign in with Next Block and your school enables push."));
+#else
         accountColumn.Children.Add(Ui.Detail("School notices appear in the inbox. New notices cannot trigger a device alert until native push is configured."));
+#endif
         accountColumn.Children.Add(Ui.Heading("App updates"));
         accountColumn.Children.Add(Ui.Card(
             Ui.Label($"Next Block {updater.CurrentVersion}"),

@@ -20,6 +20,35 @@ if [[ "$sdk" == iphoneos ]]; then
     signing+=(-allowProvisioningUpdates -allowProvisioningDeviceRegistration)
   fi
 fi
+# Only the host app registers with APNs. Keep widget entitlements unchanged.
+push="${NEXTBLOCK_PUSH_ENVIRONMENT:-}"
+if [[ -n "$push" ]]; then
+  case "$push" in
+    development) flags="NEXT_BLOCK_PUSH NEXT_BLOCK_PUSH_SANDBOX" ;;
+    production) flags=NEXT_BLOCK_PUSH ;;
+    *) echo 'NEXTBLOCK_PUSH_ENVIRONMENT must be development or production' >&2; exit 2 ;;
+  esac
+  mkdir -p "build/$mode"
+  pushfile="build/$mode/SchoolAlerts.entitlements"
+  if [[ "$mode" == mac ]]; then
+    sourcefile=NextBlock.entitlements
+    entitlement=com.apple.developer.aps-environment
+    setting=NEXTBLOCK_MAC_APP_ENTITLEMENTS
+    if [[ -n "${MAC_TEAM_ID:-}" ]]; then
+      signing=("DEVELOPMENT_TEAM=$MAC_TEAM_ID")
+    elif [[ -n "${MAC_SIGN_IDENTITY:-}" ]]; then
+      echo "Set MAC_TEAM_ID for Xcode provisioning when building Mac push notifications." >&2
+      exit 2
+    fi
+  else
+    sourcefile=iOS.entitlements
+    entitlement=aps-environment
+    setting=NEXTBLOCK_IOS_APP_ENTITLEMENTS
+  fi
+  cp "$sourcefile" "$pushfile"
+  /usr/libexec/PlistBuddy -c "Add :$entitlement string $push" "$pushfile"
+  signing+=("$setting=$pushfile" "SWIFT_ACTIVE_COMPILATION_CONDITIONS=\$(inherited) $flags")
+fi
 mkdir -p Assets.xcassets/{AppIcon.appiconset,Campus.imageset}
 cp ../../public/icons/campus.svg Assets.xcassets/Campus.imageset/
 sips -z 1024 1024 ../WickCentral.App/Resources/AppIcon/icon.png --out Assets.xcassets/AppIcon.appiconset/icon.png >/dev/null
@@ -45,7 +74,15 @@ dir="$PWD/build/$mode/Build/Products/$config"
 if [[ "$mode" != mac ]]; then dir="$dir-$sdk"; fi
 app="$dir/Next Block.app"
 test -d "$app"
-if [[ "$mode" == mac ]]; then
+if [[ -n "$push" && ( "$mode" == signed || ( "$mode" == mac && -n "${MAC_TEAM_ID:-}" ) ) ]]; then
+  signedfile="build/$mode/SignedApp.entitlements"
+  codesign -d --entitlements :- "$app" > "$signedfile"
+  if [[ "$(/usr/libexec/PlistBuddy -c "Print :$entitlement" "$signedfile")" != "$push" ]]; then
+    echo "Signed app does not have the requested APNs environment." >&2
+    exit 1
+  fi
+fi
+if [[ "$mode" == mac && -z "$push" ]]; then
   identity="${MAC_SIGN_IDENTITY:--}"
   entitlements=NextBlock.entitlements
   extension="$app/Contents/PlugIns/NextBlockWidgets.appex"

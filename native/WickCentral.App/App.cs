@@ -15,6 +15,28 @@ public sealed class App : Application
     private bool connected;
     private bool sessionResolved;
 
+#if WICKCENTRAL_FCM || WICKCENTRAL_WNS
+    private static bool pendingAlerts;
+
+    internal static void OpenSchoolAlerts()
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            pendingAlerts = true;
+            (Current as App)?.ShowPendingAlerts();
+        });
+    }
+
+    private async void ShowPendingAlerts()
+    {
+        if (!pendingAlerts || !connected || window?.Page is not HomeShell home || home.Handler is null) return;
+        pendingAlerts = false;
+        if (home.Navigation.ModalStack.LastOrDefault() is AlertsPage) return;
+        try { await home.Navigation.PushModalAsync(new AlertsPage(api, notifications, modal: true)); }
+        catch (InvalidOperationException) { pendingAlerts = connected; }
+    }
+#endif
+
     public App(WickCentralApi api, NativeOAuth oauth, NativeNotifications notifications, NativeUpdater updater, CredentialStore secrets)
     {
         this.api = api;
@@ -37,6 +59,9 @@ public sealed class App : Application
                 ? new NavigationPage(new ConnectPage(signIn, oauth, ShowHome))
                 : new SplashPage();
         window = new Window(initial);
+#if WICKCENTRAL_FCM || WICKCENTRAL_WNS
+        window.Activated += (_, _) => ShowPendingAlerts();
+#endif
         window.Resumed += (_, _) =>
         {
             _ = RefreshNotifications();
@@ -138,7 +163,14 @@ public sealed class App : Application
         connected = true;
         sessionResolved = true;
         if (api.RefreshToken is null) ClearOAuthStorage();
-        if (window is not null && window.Page is not HomeShell) window.Page = new HomeShell(api, notifications, updater, secrets, SignOut);
+        if (window is not null && window.Page is not HomeShell)
+        {
+            var home = new HomeShell(api, notifications, updater, secrets, SignOut);
+#if WICKCENTRAL_FCM || WICKCENTRAL_WNS
+            home.Loaded += (_, _) => ShowPendingAlerts();
+#endif
+            window.Page = home;
+        }
         _ = RefreshNotifications();
         LiveActivityService.SyncFromCache(api, force: true);
     }
@@ -147,6 +179,9 @@ public sealed class App : Application
     {
         if (!connected) return;
         connected = false;
+#if WICKCENTRAL_FCM || WICKCENTRAL_WNS
+        pendingAlerts = false;
+#endif
         _ = notifications.DisableDeviceAlerts();
         LiveActivityService.ClearAllOnSignOut();
         var refresh = api.RefreshToken;

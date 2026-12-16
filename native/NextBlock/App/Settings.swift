@@ -70,6 +70,9 @@ struct Options: View {
         Toggle("Classes as list", isOn: $store.look.listClasses)
         Toggle("Weekly lunch menus", isOn: $store.look.weekLunch)
       }
+      #if NEXT_BLOCK_PUSH
+        SchoolAlertSettings()
+      #endif
       Section("Widgets") {
         if s.remember {
           Text("Add Next Block from the widget gallery for class times and your next assignment.")

@@ -7,10 +7,10 @@ import {seedDemo} from '../server/demo.mjs';
 import {createApp} from '../server/app.mjs';
 import {hash} from '../server/security.mjs';
 
-async function fixture(t){
+async function fixture(t,options={}){
  const db=openDatabase(':memory:');seedDemo(db);
  const env={demo:true,secure:false,key:randomBytes(32),origin:'http://localhost:0',domains:['example.invalid'],admins:[],verifiedStudents:[],automation:false};
- const server=createApp(db,env);server.listen(0,'127.0.0.1');await once(server,'listening');env.origin='http://127.0.0.1:'+server.address().port;
+ const server=createApp(db,env,options);server.listen(0,'127.0.0.1');await once(server,'listening');env.origin='http://127.0.0.1:'+server.address().port;
  t.after(async()=>{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));db.close();});
  db.prepare('INSERT INTO sessions VALUES(?,?,?,?)').run(hash('browser-session'),'demo-user','browser-csrf',Date.now()+3600000);
  const call=(path,{method='GET',body,browser=false,bearer,form=false,csrf=true,origin=env.origin}={})=>fetch(env.origin+path,{method,redirect:'manual',headers:{...(browser?{Cookie:'wickcentral_session=browser-session',...(origin===null?{}:{Origin:origin}),...(csrf?{'X-CSRF-Token':'browser-csrf'}:{})}:{}),...(bearer?{Authorization:'Bearer '+bearer}:{}),...(body!==undefined?{'Content-Type':form?'application/x-www-form-urlencoded':'application/json'}:{})},body:body===undefined?undefined:form?new URLSearchParams(body):JSON.stringify(body)});
@@ -174,4 +174,20 @@ test('OAuth consent, exchange and refresh stay within registered and requested s
   assert.equal((await call('/api/v1/tasks',{bearer,method:'POST',body:{title:'No'}})).status,403);
   assert.equal((await call('/api/v1/schedule',{bearer})).status,403);
  }
+});
+
+test('native notification endpoints pass the signed-in installation to the delivery service',async t=>{
+ const calls=[];
+ const {call,db}=await fixture(t,{nativePush:{
+  register(...params){calls.push(params);return {registered:true};},
+  unregister(...params){calls.push(params);return {removed:true};}
+ }});
+ const {access_token:bearer}=await (await exchange(call,await grant(call))).json();
+ const grantId=db.prepare('SELECT id FROM oauth_grants WHERE client_id=?').get('wickcentral-native').id;
+ const installationId='12345678-1234-4234-8234-123456789abc';
+ const device={installationId,provider:'fcm',token:'test-device'};
+ const send=async(action,body)=>(await call('/api/v1/notifications/native/'+action,{method:'POST',bearer,body})).json();
+ assert.deepEqual(await send('register',device),{data:{registered:true}});
+ assert.deepEqual(await send('unregister',{installationId}),{data:{removed:true}});
+ assert.deepEqual(calls,[['demo-user',grantId,device],['demo-user',grantId,{installationId}]]);
 });

@@ -228,6 +228,9 @@
       @Bindable var store = s
       return Form {
         if s.remember {
+          #if NEXT_BLOCK_PUSH
+            SchoolAlertSettings()
+          #endif
           Section("Home Screen") {
             if let p = data.day(s.now)?.slots.first(where: { $0.end > School.format(s.now, "HH:mm") })
             {

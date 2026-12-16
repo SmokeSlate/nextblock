@@ -50,6 +50,8 @@ export function openDatabase(file){
  CREATE INDEX IF NOT EXISTS analytics_activity_user ON analytics_activity(user_id);
  CREATE TABLE IF NOT EXISTS exceptions(date TEXT PRIMARY KEY,value TEXT NOT NULL,updated_at INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS announcements(id TEXT PRIMARY KEY,title TEXT NOT NULL,body TEXT NOT NULL,start_date TEXT NOT NULL,end_date TEXT NOT NULL,severity TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS native_push_devices(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,grant_id TEXT NOT NULL REFERENCES oauth_grants(id) ON DELETE CASCADE,provider TEXT NOT NULL,token TEXT,enabled INTEGER NOT NULL DEFAULT 1,UNIQUE(provider,token));
+ CREATE TABLE IF NOT EXISTS native_push_deliveries(device_id TEXT NOT NULL REFERENCES native_push_devices(id) ON DELETE CASCADE,event_key TEXT NOT NULL,state TEXT NOT NULL,next_attempt INTEGER NOT NULL,attempts INTEGER NOT NULL,PRIMARY KEY(device_id,event_key));
  CREATE TABLE IF NOT EXISTS notification_preferences(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,assignments INTEGER NOT NULL DEFAULT 1,announcements INTEGER NOT NULL DEFAULT 1,lunch INTEGER NOT NULL DEFAULT 1,updated_at INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS push_subscriptions(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,endpoint TEXT UNIQUE NOT NULL,p256dh TEXT NOT NULL,auth TEXT NOT NULL,created_at INTEGER NOT NULL,last_seen INTEGER NOT NULL);
  CREATE INDEX IF NOT EXISTS push_subscription_users ON push_subscriptions(user_id);

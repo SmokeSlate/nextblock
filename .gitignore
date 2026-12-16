@@ -21,6 +21,7 @@ native/**/bin/
 native/**/obj/
 native/WickCentral.App/Platforms/iOS/WidgetExtension/build/
 /native-releases/
+/native/WickCentral.App/Platforms/Android/google-services.json
 native/visual-tests/artifacts/
 
 # Recovery material stays in the restricted Windows job directory.
