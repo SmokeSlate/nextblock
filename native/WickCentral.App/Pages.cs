@@ -240,6 +240,12 @@ internal sealed class SegmentedSwitch : Border
 
 internal static class Ui
 {
+    public static async Task CloseCurrentModal(INavigation navigation, Page owner)
+    {
+        if (ReferenceEquals(navigation.ModalStack.LastOrDefault(), owner))
+            await navigation.PopModalAsync();
+    }
+
     public static Image Icon(string name, double size = 20, string tintKey = "Accent")
     {
         return new Image
@@ -3350,7 +3356,7 @@ internal static class AssignmentUi
                 try
                 {
                     await api.SetAssignmentDone(item, !complete);
-                    await navigation.PopModalAsync();
+                    await Ui.CloseCurrentModal(navigation, page);
                     await onChanged();
                 }
                 catch (Exception error) { await onError("Assignment", error.Message); }
@@ -3384,7 +3390,7 @@ internal static class AssignmentUi
             {
                 var minutes = ReadEstimate(estimate);
                 if (minutes != item.EstimateMinutes) await api.SetAssignmentEstimate(item, minutes);
-                await navigation.PopModalAsync();
+                await Ui.CloseCurrentModal(navigation, page);
                 await onChanged();
             }
             catch (Exception error) { await onError("Time estimate", error.Message); }
@@ -3739,7 +3745,7 @@ public sealed class WorkPage : DataPage
                 TimeOnly? dueTime = clock.IsVisible ? TimeOnly.FromTimeSpan(clock.Time) : null;
                 await Api.SaveTaskDetails(task, title.Text.Trim(), dueDate, dueTime, AssignmentUi.ReadEstimate(estimate),
                     task?.Done ?? false, notes: notes.Text?.Trim() ?? "", notify: remind.IsToggled);
-                await Navigation.PopModalAsync();
+                await Ui.CloseCurrentModal(Navigation, page);
                 await Reload();
             }
             catch (Exception error) { await ShowError("Task", error.Message); }
