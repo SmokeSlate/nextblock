@@ -26,13 +26,5 @@ export function seedDemo(db){
   {courseId:'demo-B',announcement:[{id:'lab',body:'Meet in the science lab tomorrow. Bring your goggles and lab notebook.',postedAt:new Date(now-3600000).toISOString()}],assignment:[],material:[]},
   {courseId:'demo-A',announcement:[],assignment:[],material:[{id:'reading',title:'Discussion questions',body:'Choose one of the prompts for our next seminar.',postedAt:new Date(now-7200000).toISOString()}]},
  ],now)(new Set(['demo-A','demo-B']));
- const clubs=[
-  ['demo-club-robotics','robotics','Robotics Team','Build, program, and compete with student-designed robots.','STEM','Tuesdays · 3:15 PM','Innovation Lab','["robots","engineering"]','published','approval'],
-  ['demo-club-newspaper','student-newspaper','Student Newspaper','Report school stories, take photos, and publish the weekly edition.','Media','Thursdays · Lunch','Library','["writing","photography"]','published','open'],
-  ['demo-club-outdoors','outdoors-club','Outdoors Club','Plan weekend hikes and local conservation projects.','Service','Fridays · 3:10 PM','Student Center','["outdoors","service"]','published','open'],
-  ['demo-club-draft','new-club-draft','New Club Draft','A private draft used to test the publishing workflow.','Other','TBD','TBD','[]','draft','approval']
- ];
- for(const club of clubs)db.prepare('INSERT OR IGNORE INTO clubs(id,slug,name,description,category,meeting_schedule,location,tags,visibility,membership_mode,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').run(...club,'demo-user',now,now);
- for(const membership of [['demo-club-robotics','demo-jamie','leader','active'],['demo-club-robotics','demo-user','member','pending'],['demo-club-newspaper','demo-morgan','leader','active'],['demo-club-newspaper','demo-user','member','active'],['demo-club-outdoors','demo-sam','leader','active']])db.prepare('INSERT OR IGNORE INTO club_memberships VALUES(?,?,?,?,?,?)').run(...membership,now,now);
  });
 }

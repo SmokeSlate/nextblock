@@ -49,7 +49,7 @@ SQLite contains school emails, course memberships, assignments, Classroom posts,
 
 Classmate matching requires both users to opt in, an exact shared Classroom course ID, the same school domain, and verification newer than 24 hours. Students may hide individual courses. The API never returns peer emails.
 
-The service worker caches a fixed public shell and never intercepts `/api/`, `/auth/`, `/bridge/`, or private calendar requests. With explicit device consent, the page sends a separate, whitelisted 24-hour snapshot to a private service-worker cache. It contains schedule presentation data, visible assignments, and lunch menus, but no API response, token, email, class chat, classmate list, or personal task.
+The service worker caches a fixed public shell and never intercepts `/api/`, `/auth/`, `/bridge/`, or private calendar requests. With explicit device consent, the page sends a separate, whitelisted 24-hour snapshot to a private service-worker cache. It contains schedule presentation data, visible assignments, and lunch menus, but no API response, token, email, classmate list, or personal task.
 
 ## API outline
 

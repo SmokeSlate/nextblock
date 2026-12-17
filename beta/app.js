@@ -3049,5 +3049,5 @@ function scheduleTick() {
 scheduleTick();
 document.addEventListener('visibilitychange', tick);
 theme();
-if(firstParty && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js?v=68').catch(()=>{});
+if(firstParty && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js?v=69').catch(()=>{});
 restoreLogin();

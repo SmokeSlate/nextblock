@@ -66,7 +66,7 @@ try {
   for(const width of [1280,390]){
     await p.setViewportSize({width,height:840});
     await p.goto(origin+'/manage#admin');
-    for(const id of ['calendar','year','imports','students','clubs','chats','notices','diagnostics','analytics','overview']){
+    for(const id of ['calendar','year','imports','students','notices','diagnostics','analytics','overview']){
       await p.click('.admin-toolbar [data-admin-tab="'+id+'"]');
       if(id==='students')await p.waitForSelector('#admin-search');
       if(id==='analytics')await p.waitForFunction(()=>!document.querySelector('#admin-analytics')?.textContent.includes('Loading'));

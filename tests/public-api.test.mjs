@@ -6,9 +6,7 @@ import {openDatabase} from '../server/db.mjs';
 import {seedDemo} from '../server/demo.mjs';
 import {createApp} from '../server/app.mjs';
 import {hash} from '../server/security.mjs';
-import {createClub} from '../server/clubs.mjs';
 import {replaceAcademicSnapshot} from '../server/academic-store.mjs';
-import {setCourseChatApproval} from '../server/course-chat.mjs';
 
 async function fixture(t){
  const db=openDatabase(':memory:');seedDemo(db);const env={demo:true,secure:false,key:randomBytes(32),origin:'http://localhost:0',domains:['example.invalid'],admins:['student@example.invalid'],verifiedStudents:[],canvasReady:false,canvasTokenOwner:'',canvasOrigin:'',pushPublicKey:'',pushPrivateKey:'',pushSubject:'',automation:false};
@@ -187,22 +185,19 @@ test('estimates are private, survive edits and provider refreshes, and can be cl
  assert.equal(db.prepare('SELECT count(*) n FROM assignment_estimates').get().n,0);
 });
 
-test('API v1 supports club membership and approved class chat',async t=>{
- const {db,call}=await fixture(t);
- const club=createClub(db,'demo-user',{name:'Robotics',description:'Build robots',category:'STEM',meeting_schedule:'Fridays',location:'Lab',website_url:'',tags:['robots'],visibility:'published',membership_mode:'open'});
+test('retired community routes and permissions are unavailable',async t=>{
+ const {call}=await fixture(t);
  const token=(await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Native app'}})).json()).token;
- assert.equal((await call('/api/v1/clubs')).status,401);
- const list=(await(await call('/api/v1/clubs',{bearer:token})).json()).data;
- assert.equal(list.find(item=>item.id===club.id).name,'Robotics');
- assert.equal((await call('/api/v1/clubs/'+club.id+'/membership',{method:'POST',bearer:token,body:{}})).status,201);
- assert.equal((await(await call('/api/v1/clubs/'+club.id,{bearer:token})).json()).data.membership.status,'active');
- assert.equal((await call('/api/v1/clubs/'+club.id+'/membership',{method:'DELETE',bearer:token})).status,200);
- setCourseChatApproval(db,'demo-user','demo-A',true);
- assert.equal((await(await call('/api/v1/courses',{bearer:token})).json()).data.find(item=>item.id==='demo-A').chatEnabled,true);
- const posted=await call('/api/v1/courses/demo-A/chat',{method:'POST',bearer:token,body:{body:'Hello class'}});
- assert.equal(posted.status,201);
- const thread=(await(await call('/api/v1/courses/demo-A/chat',{bearer:token})).json()).data;
- assert.equal(thread.messages.at(-1).body,'Hello class');
+ for(const path of ['clubs','clubs/1','clubs/1/membership','clubs/1/members','clubs/1/members/2','courses/demo-A/chat']){
+  assert.equal((await call('/api/v1/'+path,{bearer:token})).status,404);
+  assert.equal((await call('/api/'+path,{browser:true})).status,404);
+ }
+ for(const scope of ['clubs:read','rosters:write','chat:write']){
+  assert.equal((await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Retired',scopes:[scope]}})).status,400);
+ }
+ const bootstrap=await(await call('/api/bootstrap',{browser:true})).json();
+ assert.ok(!Object.hasOwn(bootstrap,'clubs'));
+ assert.ok(bootstrap.courses.every(course=>!Object.hasOwn(course,'chatEnabled')));
 });
 
 test('API v1 lunch endpoint reads past menus by start, end, and school ranges',async t=>{
@@ -225,14 +220,10 @@ test('API v1 lunch endpoint reads past menus by start, end, and school ranges',a
  assert.deepEqual(spec.paths['/api/v1/lunch'].get.parameters.map(param=>param.name),['start','end','days','school','limit','offset']);
 });
 
-test('a delegated admin cannot manage another club or access courses with settings alone',async t=>{
+test('a delegated admin cannot access courses with settings alone',async t=>{
  const {db,call}=await fixture(t);
  const issue=async scopes=>(await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Limited',scopes}})).json()).token;
- const bearer=await issue(['rosters:write','settings:write']);
- const club=createClub(db,'demo-user',{name:'Robotics',description:'Robots',category:'STEM',meeting_schedule:'Fridays',location:'Lab',website_url:'',tags:[],visibility:'published',membership_mode:'open'});
- const members='/api/v1/clubs/'+club.id+'/members';
- assert.equal((await call(members,{bearer})).status,403);
- assert.equal((await call(members+'/demo-jamie',{bearer,method:'PATCH',body:{}})).status,403);
+ const bearer=await issue(['settings:write']);
  const path='/api/v1/settings';
  for(const field of ['courseBlocks','courseNames','manualClasses','manualClassEdits','hiddenCourses']){
   assert.equal((await call(path,{bearer,method:'PATCH',body:{[field]:{}}})).status,403);

@@ -5,9 +5,6 @@ export function outstandingWorkCount(assignments=[],tasks=[]){
  return assignments.filter(item=>item.course_visibility!=='hidden'&&!COMPLETE.has(item.state)).length+tasks.filter(item=>!item.done).length;
 }
 
-export function navigationAccess({admin=false,clubs=[],courses=[]}={}){
- return {clubs:!!admin||clubs.length>0,chat:!!admin||courses.some(course=>course.chatEnabled)};
-}
 
 const isCalendarDate=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+'T12:00:00Z'))&&new Date(value+'T12:00:00Z').toISOString().slice(0,10)===value;
 

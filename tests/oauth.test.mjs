@@ -134,7 +134,7 @@ test('suspending an account immediately stops OAuth access and refresh',async t=
  const refresh=await call('/oauth/token',{method:'POST',form:true,body:{grant_type:'refresh_token',client_id:'wickcentral-native',refresh_token:tokens.refresh_token}});
  assert.equal(refresh.status,400);
 });
-test('scoped personal tokens isolate settings, course chat and write access',async t=>{
+test('scoped personal tokens isolate settings, classmates and write access',async t=>{
  const {call}=await fixture(t);
  const issue=scopes=>call('/api/developer/tokens',{browser:true,method:'POST',body:{name:'Shortcut',scopes}});
  for(const scopes of [[],null,['api','tasks:read'],['tasks:delete'],['constructor']])assert.equal((await issue(scopes)).status,400);
@@ -143,7 +143,7 @@ test('scoped personal tokens isolate settings, course chat and write access',asy
  assert.equal(saved.status,200);
  assert.equal((await saved.json()).data.displayName,'Alex');
  assert.equal((await (await call('/api/v1/settings',{bearer})).json()).data.grade,'10');
- for(const path of ['tasks','me','courses/1/chat','courses/1/classmates','clubs/1/members','calendar.ics']){
+ for(const path of ['tasks','me','courses/1/classmates','calendar.ics']){
   assert.equal((await call('/api/v1/'+path,{bearer})).status,403,path);
  }
  assert.equal((await call('/api/v1/tasks',{method:'POST',bearer,body:{title:'No'}})).status,403);

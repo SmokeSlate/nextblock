@@ -22,23 +22,23 @@ test('admin configuration reports readiness without returning secret values',()=
 test('admin overview prioritizes real work and treats optional services as optional',()=>{
  const state={
   configuration:{classroom:{configured:true},canvas:{configured:false},notifications:{configured:false},schoolFeed:{configured:false},ai:{configured:true,model:'qwen'}},
-  feedStatus:[{kind:'lunch',error:'Timed out'}],candidates:[{id:'one'}],bugReports:[{id:'bug'}],clubs:[{pendingCount:2}]
+  feedStatus:[{kind:'lunch',error:'Timed out'}],candidates:[{id:'one'}],bugReports:[{id:'bug'}]
  };
  const result=adminOverview({state,config:{verified:false}});
  assert.equal(result.readyCount,1);
  assert.equal(result.totalCount,2);
- assert.deepEqual(result.actions.map(item=>item.id),['verify-year','feed-errors','calendar-review','bug-reports','club-requests']);
+ assert.deepEqual(result.actions.map(item=>item.id),['verify-year','feed-errors','calendar-review','bug-reports']);
  assert.equal(result.checks.find(item=>item.id==='canvas').required,false);
  assert.equal(result.checks.find(item=>item.id==='notifications').required,false);
 });
 
 test('admin overview is clear when required setup and operations are healthy',()=>{
- const result=adminOverview({state:{configuration:{classroom:{configured:true}},feedStatus:[],candidates:[],bugReports:[],clubs:[]},config:{verified:true}});
+ const result=adminOverview({state:{configuration:{classroom:{configured:true}},feedStatus:[],candidates:[],bugReports:[]},config:{verified:true}});
  assert.equal(result.readyCount,result.totalCount);
  assert.deepEqual(result.actions,[]);
 });
 
 test('admin overview raises one repair action for unhealthy Classroom bridges',()=>{
- const result=adminOverview({state:{configuration:{classroom:{configured:true}},bridgeHealth:{attention:3,silent:2,stale:1,error:0},feedStatus:[],candidates:[],bugReports:[],clubs:[]},config:{verified:true}});
+ const result=adminOverview({state:{configuration:{classroom:{configured:true}},bridgeHealth:{attention:3,silent:2,stale:1,error:0},feedStatus:[],candidates:[],bugReports:[]},config:{verified:true}});
  assert.equal(result.actions[0].id,'classroom-health');assert.match(result.actions[0].detail,/2 never verified/);assert.equal(result.actions[0].tab,'students');
 });
