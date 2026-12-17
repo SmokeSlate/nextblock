@@ -5,9 +5,9 @@ import vm from 'node:vm';
 const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const start=source.includes('let modalGeneration=')?source.indexOf('let modalGeneration='):source.indexOf('function openModal(');
 const code=source.slice(start,source.indexOf("ui.addEventListener('click'",start)).replace('\nsyncHash();','');
-for(const kind of ['showClassmates','runAccountDiagnostic'])for(const action of ['close','replace','navigate','repeat'])test(`${kind} ignores ${action} stale results`,async()=>{
+for(const kind of ['runAccountDiagnostic'])for(const action of ['close','replace','navigate','repeat'])test(`${kind} ignores ${action} stale results`,async()=>{
  const pending=[];const modal={open:false,innerHTML:'',showModal(){this.open=true;},close(){this.open=false;}};
- const ctx={configureAppsScriptLinks(){},clearTimeout(){},searchTimer:null,history:{pushState(){}},modal,tab:'classes',data:{courses:[{id:'one',name:'Original'}],settings:{discoverable:true}},adminState:null,h:String,icon:()=>'',initials:()=>'',empty:()=>'',api:()=>new Promise(resolve=>pending.push(resolve)),profileMenuOpen:false,expandedLunchDate:'',location:{},render(){},window:{scrollTo(){}}};
+ const ctx={configureAppsScriptLinks(){},clearTimeout(){},searchTimer:null,history:{pushState(){}},modal,tab:'classes',data:{courses:[{id:'one',name:'Original'}],settings:{}},adminState:null,h:String,icon:()=>'',initials:()=>'',empty:()=>'',api:()=>new Promise(resolve=>pending.push(resolve)),profileMenuOpen:false,expandedLunchDate:'',location:{},render(){},window:{scrollTo(){}}};
  vm.runInNewContext(code,ctx);
  const first=vm.runInNewContext(`${kind}('one')`,ctx);
  if(action==='close'){vm.runInNewContext(typeof ctx.closeModal==='function'?'closeModal();':'modal.close();',ctx);}
@@ -20,8 +20,8 @@ for(const kind of ['showClassmates','runAccountDiagnostic'])for(const action of 
  assert.equal(modal.innerHTML,before);
  if(action==='close')assert.equal(modal.open,false);
 });
-for(const kind of ['showClassmates','runAccountDiagnostic'])test(`${kind} renders a current result`,async()=>{
+for(const kind of ['runAccountDiagnostic'])test(`${kind} renders a current result`,async()=>{
  const modal={open:false,innerHTML:'',showModal(){this.open=true;}};
- const ctx={configureAppsScriptLinks(){},modal,tab:'classes',data:{courses:[{id:'one',name:'Original'}],settings:{discoverable:true}},adminState:null,h:String,icon:()=>'',initials:()=>'',empty:()=>'',api:async()=>({members:[],scope:'current result',account:{id:'one',name:'Current account'},summary:{status:'pass'},checks:[],limits:[]})};
+ const ctx={configureAppsScriptLinks(){},modal,tab:'classes',data:{courses:[{id:'one',name:'Original'}],settings:{}},adminState:null,h:String,icon:()=>'',initials:()=>'',empty:()=>'',api:async()=>({members:[],scope:'current result',account:{id:'one',name:'Current account'},summary:{status:'pass'},checks:[],limits:[]})};
  vm.runInNewContext(code,ctx);await vm.runInNewContext(`${kind}('one')`,ctx);assert.equal(modal.open,true);assert.doesNotMatch(modal.innerHTML,/Checking shared|Checking the account|Loading roster/);
 });

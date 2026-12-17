@@ -20,7 +20,7 @@ test('offline snapshot whitelists schedule, visible assignments, and lunch',()=>
  assert.equal(snapshot.assignments[0].description,'Draft two pages');
  assert.deepEqual(snapshot.lunch[0].items,['Pasta']);
  assert.deepEqual(snapshot.settings.courseBlocks,{});
- assert.equal(snapshot.settings.discoverable,false);
+ assert.equal(snapshot.settings.discoverable,undefined);
  const serialized=JSON.stringify(snapshot);
  for(const secret of ['alex@example.invalid','secret','Do not copy','Hidden work'])assert.ok(!serialized.includes(secret),secret);
 });

@@ -50,7 +50,7 @@ export function settings(v,{partialBlocks=false}={}){object(v);const out={};
  if(v.theme!==undefined){if(!['system','light','dark'].includes(v.theme))fail('Invalid theme');out.theme=v.theme;}
  if(v.density!==undefined){if(!['comfortable','compact'].includes(v.density))fail('Invalid display density');out.density=v.density;}
  if(v.palette!==undefined){if(!['evergreen','rose-sage','dusk-gold'].includes(v.palette))fail('Invalid color palette');out.palette=v.palette;}
- for(const key of ['discoverable','offlineSchedule','automaticBugReports','fullAssignmentPage'])if(v[key]!==undefined)out[key]=boolean(v[key]);
+ for(const key of ['offlineSchedule','automaticBugReports','fullAssignmentPage'])if(v[key]!==undefined)out[key]=boolean(v[key]);
  if(v.setupVersion!==undefined){if(!Number.isInteger(v.setupVersion)||v.setupVersion<0||v.setupVersion>1)fail('Invalid setup version');out.setupVersion=v.setupVersion;}
  if(v.setupStage!==undefined){if(!['profile','classes','schedule'].includes(v.setupStage))fail('Invalid setup stage');out.setupStage=v.setupStage;}
  for(const key of ['blockNames','rooms'])if(v[key]!==undefined){
@@ -77,6 +77,5 @@ export function settings(v,{partialBlocks=false}={}){object(v);const out={};
   });
  }
  if(v.courseBlocks!==undefined){object(v.courseBlocks);out.courseBlocks={};if(Object.keys(v.courseBlocks).length>200)fail('Too many course mappings');for(const [k,b] of Object.entries(v.courseBlocks)){if(!/^[\w:-]{1,100}$/.test(k)||(!BLOCKS.includes(b)&&b!==''))fail('Invalid course mapping');out.courseBlocks[k]=b;}}
- if(v.hiddenCourses!==undefined){if(!Array.isArray(v.hiddenCourses)||v.hiddenCourses.length>200||v.hiddenCourses.some(x=>typeof x!=='string'||x.length>100))fail('Invalid course privacy choices');out.hiddenCourses=v.hiddenCourses;}
  return out;
 }

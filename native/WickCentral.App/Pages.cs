@@ -3862,8 +3862,7 @@ public sealed class ClassesPage(WickCentralApi api, NativeNotifications notifica
                     Ui.OpenExternalAppOrBrowser(new Uri(WickCentralApi.ProductionOrigin, "#settings/classes")), compact: phone));
             else
             {
-                var privateForMatching = settings.HiddenCourses?.Contains(course.Id) == true;
-                actionViews.Add(Ui.ActionPill("More", "ellipsis", "info", () => MoreCourseActions(course, privateForMatching, settings), compact: phone));
+                actionViews.Add(Ui.ActionPill("More", "ellipsis", "info", () => MoreCourseActions(course), compact: phone));
             }
 
             if (phone)
@@ -3983,22 +3982,10 @@ public sealed class ClassesPage(WickCentralApi api, NativeNotifications notifica
         catch (Exception error) { await ShowError("Schedule block", error.Message); }
     }
 
-    private async Task MoreCourseActions(Course course, bool privateForMatching, ScheduleSettings settings)
+    private async Task MoreCourseActions(Course course)
     {
-        var matching = privateForMatching ? "Allow classmate matching" : "Hide from classmate matching";
-        var choice = await CourseMenu(course.Name, [matching, "Hide course", "Remove from Next Block"]);
-        if (choice == matching)
-        {
-            try
-            {
-                var excluded = (settings.HiddenCourses ?? []).ToHashSet();
-                if (!excluded.Add(course.Id)) excluded.Remove(course.Id);
-                await Api.UpdateScheduleSettings(new { hiddenCourses = excluded.ToList() });
-                await Reload();
-            }
-            catch (Exception error) { await ShowError("Classmate matching", error.Message); }
-        }
-        else if (choice == "Hide course") await ChangeVisibility(course.Id, "hidden");
+        var choice = await CourseMenu(course.Name, ["Hide course", "Remove from Next Block"]);
+        if (choice == "Hide course") await ChangeVisibility(course.Id, "hidden");
         else if (choice == "Remove from Next Block" && await ConfirmRemove(course.Name)) await ChangeVisibility(course.Id, "removed");
     }
 
@@ -4647,15 +4634,6 @@ public sealed class SettingsPage(WickCentralApi api, NativeNotifications notific
         accountColumn.Children.Add(Ui.Card(Ui.Eyebrow("Connected account"), Ui.Label(profile.Name), Ui.Detail(profile.Email), Ui.Detail($"Classroom sync: {profile.BridgeState}")));
         accountColumn.Children.Add(Ui.ActionPill("Manage school connections", "arrow.up.right", "external", () => Browser.Default.OpenAsync(new Uri(WickCentralApi.ProductionOrigin, "#settings"), BrowserLaunchMode.External)));
         if (!string.IsNullOrWhiteSpace(profile.SyncError)) accountColumn.Children.Add(Ui.Card(Ui.Label(profile.SyncError)));
-        accountColumn.Children.Add(Ui.Heading("Classmate matching"));
-        var discoverable = new Switch { IsToggled = schedule.Discoverable };
-        discoverable.SetDynamicResource(Switch.OnColorProperty, "Accent");
-        discoverable.Toggled += async (_, args) =>
-        {
-            try { schedule = await Api.UpdateScheduleSettings(new { discoverable = args.Value }); }
-            catch (Exception error) { discoverable.IsToggled = schedule.Discoverable; await ShowError("Classmate matching", error.Message); }
-        };
-        accountColumn.Children.Add(Ui.Card(Ui.Label("Show me to classmates"), Ui.Detail("Only verified students in the exact same imported course can appear. Hide individual classes in Classes."), discoverable));
         accountColumn.Children.Add(Ui.Heading("Reminder preferences"));
         foreach (var (label, current, update) in new (string, bool, Func<bool, NotificationPreferences>)[]
         {

@@ -10,7 +10,6 @@ import {randomUUID} from 'node:crypto';
 import {securityHeaders,cookies,cookie,randomToken,hash,equal,readJson,rateLimiter} from './security.mjs';
 import {HttpError,text,date,object,settings as validateSettings,config as validateConfig,exception as validateException} from './validation.mjs';
 import {publicUser,getConfig,getExceptions,audit,transaction,defaultSettings,hasSchoolEmailIdentity} from './db.mjs';
-import {classmates} from './db.mjs';
 import {importFeed,syncFeeds} from './feeds.mjs';
 import {scheduleIcal} from './ical.mjs';
 import {daySchedule,addDays,schoolDate,guessBlock} from '../public/core/schedule.js';
@@ -267,7 +266,6 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,nat
     mergeCourseNames(db,user.id,before,body);
     if(body.courseBlocks){const own=new Set(db.prepare('SELECT id FROM courses WHERE user_id=?').all(user.id).map(x=>x.id));if(Object.keys(body.courseBlocks).some(x=>!own.has(x)))throw new HttpError(403,'Only your imported courses can be mapped');}
     const {displayName,...rest}=body;const next={...before,...rest};
-    if(next.discoverable&&!profile.studentVerified)throw new HttpError(403,'Verify your student enrollment before enabling classmate matching');
     if(displayName!==undefined)db.prepare('UPDATE users SET settings=?,name=?,display_name_customized=1 WHERE id=?').run(JSON.stringify(next),displayName,user.id);else db.prepare('UPDATE users SET settings=? WHERE id=?').run(JSON.stringify(next),user.id);
     return json(res,{ok:true,settings:next});
    }
@@ -291,12 +289,6 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,nat
    if(['/api/canvas','/api/admin/canvas'].includes(pathname)&&method==='DELETE')return json(res,canvasOps.disconnect(user.id));
    const dispositionMatch=pathname.match(/^\/api\/courses\/([^/]+)\/disposition$/);
    if(dispositionMatch&&method==='PATCH'){const id=decodeURIComponent(dispositionMatch[1]),body=object(await readJson(req)),result=setCourseDisposition(db,user.id,id,body.disposition);try{reconcileLocal(db,env,user.id);}catch{}return json(res,result);}
-   const memberMatch=pathname.match(/^\/api\/courses\/([^/]+)\/classmates$/);
-   if(memberMatch&&method==='GET'){
-    const id=decodeURIComponent(memberMatch[1]);if(!db.prepare('SELECT id FROM courses WHERE user_id=? AND id=?').get(user.id,id))throw new HttpError(404,'Course not found');
-    if(!profile.studentVerified)throw new HttpError(403,'Student verification expired. Sync a connected learning system to refresh it.');
-    return json(res,{members:classmates(db,user,id,env),scope:'Only students using this app who opted in and have fresh, verified membership in this exact imported course.'});
-   }
    const completionMatch=pathname.match(/^\/api\/assignments\/([^/]+)\/([^/]+)\/completion$/);
    if(completionMatch&&method==='PATCH'){const body=object(await readJson(req));return json(res,setAssignmentCompletion(db,user.id,decodeURIComponent(completionMatch[1]),decodeURIComponent(completionMatch[2]),body.done));}
    if(pathname==='/api/tasks'&&method==='POST'){

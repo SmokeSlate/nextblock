@@ -45,8 +45,6 @@ public sealed record ManualClass(
 public sealed record ScheduleSettings(
     [property: JsonPropertyName("blockNames")] Dictionary<string, string>? BlockNames,
     [property: JsonPropertyName("rooms")] Dictionary<string, string>? Rooms,
-    [property: JsonPropertyName("discoverable")] bool Discoverable = false,
-    [property: JsonPropertyName("hiddenCourses")] List<string>? HiddenCourses = null,
     [property: JsonPropertyName("lunchOrderDays")] Dictionary<string, string>? LunchOrderDays = null,
     [property: JsonPropertyName("manualClasses")] List<ManualClass>? ManualClasses = null);
 
@@ -83,10 +81,6 @@ public sealed record Assignment(
 {
     [JsonIgnore] public bool Visible => CourseVisibility is not ("hidden" or "removed");
 }
-
-public sealed record Classmate(
-    [property: JsonPropertyName("id")] string Id,
-    [property: JsonPropertyName("name")] string Name);
 
 public sealed record RemovedCourse(
     [property: JsonPropertyName("id")] string Id,

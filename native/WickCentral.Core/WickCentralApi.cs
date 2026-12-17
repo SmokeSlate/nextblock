@@ -565,8 +565,6 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
             InvalidateSchedule();
         }
     }
-    public async Task<List<Classmate>> Classmates(string id, CancellationToken ct = default) =>
-        (await Send<Envelope<List<Classmate>>>(HttpMethod.Get, $"api/v1/courses/{Uri.EscapeDataString(id)}/classmates", cancellationToken: ct)).Data;
     private sealed record PageMeta(int Count);
     private sealed record WorkPage<T>(List<T> Data, PageMeta? Meta);
 

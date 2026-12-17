@@ -36,9 +36,9 @@ Use `limit` from 1 to 500 and `offset` from 0 to 10000. API responses are not ca
 
 In Settings, open App access and choose permissions for each token or OAuth app. OAuth clients can request a space-separated subset of their registration. For example, `scope=schedule%3Aread%20tasks%3Awrite` lets a planner read the calendar and manage personal tasks. Approval shows the requested permissions. Token exchange and refresh keep those permissions. Disconnect an app or revoke a token to stop access.
 
-The metadata field `scopes_supported` lists available permissions. Each operation in [OpenAPI](https://nextblock.fyi/api/v1/openapi.json) names its required scope. A write permission includes reads for that resource. Classmates and course data have separate permissions. Missing access returns HTTP 403.
+The metadata field `scopes_supported` lists available permissions. Each operation in [OpenAPI](https://nextblock.fyi/api/v1/openapi.json) names its required scope. A write permission includes reads for that resource. Missing access returns HTTP 403.
 
-Use `settings:read` for `GET /api/v1/settings` and `settings:write` for `PATCH /api/v1/settings`. Send the fields you want to change as JSON. For example, `{"displayName":"Alex","grade":"10","lunchVariant":"variant1"}` changes a name, grade and lunch period. Grades are strings from 9 to 12. Use `variant1` for later lunch, `variant2` for earlier lunch, or an empty string for the school default. Only verified students can enable `discoverable`. Device appearance and Keychain credentials remain local.
+Use `settings:read` for `GET /api/v1/settings` and `settings:write` for `PATCH /api/v1/settings`. Send the fields you want to change as JSON. For example, `{"displayName":"Alex","grade":"10","lunchVariant":"variant1"}` changes a name, grade and lunch period. Grades are strings from 9 to 12. Use `variant1` for later lunch, `variant2` for earlier lunch, or an empty string for the school default. Device appearance and Keychain credentials remain local.
 
 In `PATCH /api/v1/settings`, send only changed entries in `rooms`, `blockNames` and `courseBlocks`. Omitted keys keep their current values. An empty string clears an override or unlinks a course.
 
@@ -46,7 +46,7 @@ To change lunch for one day, send `{"lunchOrderEdit":{"date":"2026-09-09","order
 
 Use `manualClassEdits` in the settings PATCH to change individual manual classes by ID. Send an array of objects containing `id` and the changed fields. Include `create: true` with a new ID and name to add a class or `remove: true` to delete it. Editing a deleted class returns 409. The older `manualClasses` field replaces the entire list. Send only one of these fields per request. Both require `settings:write` and `courses:write`.
 
-Course fields in settings require both permissions. To read `courseNames`, `courseBlocks`, `hiddenCourses` and `manualClasses`, request `settings:read` and `courses:read`. Changes to those fields require `settings:write` and `courses:write`. A settings-only response omits them.
+Course fields in settings require both permissions. To read `courseNames`, `courseBlocks` and `manualClasses`, request `settings:read` and `courses:read`. Changes to those fields require `settings:write` and `courses:write`. A settings-only response omits them.
 
 To rename an imported class, update its entry in `courseNames`. A class without a provider goes in `manualClasses` with a unique `id` of `manual:` followed by a lowercase UUID, a `name` and optional `block` and `room`. Submit up to 100 manual classes. Read settings first and preserve other entries when sending an updated list or name map. Manual classes also appear under `GET /courses` with `source` set to `manual`.
 
@@ -61,7 +61,6 @@ Personal scripts and OAuth apps use bearer credentials. Creating tokens, registe
 | `GET` | `/api/v1/schedule?start=YYYY-MM-DD&days=7` | Read 1 to 90 schedule days |
 | `GET` | `/api/v1/courses` | List visible and hidden courses, block mappings, and removed courses |
 | `PATCH` | `/api/v1/courses/{id}` | Set `block` or `disposition` |
-| `GET` | `/api/v1/courses/{id}/classmates` | Read eligible, opted-in classmates |
 | `GET` | `/api/v1/assignments` | List assignments |
 | `PATCH` | `/api/v1/assignments/{courseId}/{assignmentId}/estimate` | Set or clear the signed-in user's time estimate |
 | `GET`, `POST` | `/api/v1/tasks` | List or create personal tasks |

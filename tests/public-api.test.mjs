@@ -225,7 +225,7 @@ test('a delegated admin cannot access courses with settings alone',async t=>{
  const issue=async scopes=>(await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Limited',scopes}})).json()).token;
  const bearer=await issue(['settings:write']);
  const path='/api/v1/settings';
- for(const field of ['courseBlocks','courseNames','manualClasses','manualClassEdits','hiddenCourses']){
+ for(const field of ['courseBlocks','courseNames','manualClasses','manualClassEdits']){
   assert.equal((await call(path,{bearer,method:'PATCH',body:{[field]:{}}})).status,403);
   assert.equal(Object.hasOwn((await(await call(path,{bearer})).json()).data,field),false);
  }

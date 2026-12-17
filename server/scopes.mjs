@@ -7,7 +7,6 @@ export const permissions = {
  'schedule:read':'Read your schedule and calendar',
  'courses:read':'View courses and block mappings',
  'courses:write':'View and change course visibility and blocks',
- 'classmates:read':'See opted-in classmates',
  'assignments:read':'View assignments',
  'assignments:write':'View assignments and update completion and estimates',
  'tasks:read':'Read personal tasks',
@@ -36,7 +35,6 @@ export function permits(scope,key){
 
 const resources=[
  [/^me$/,'profile'],[/^(schedule|calendar\.ics)$/,'schedule'],[/^stream$/,'stream'],
- [/^courses\/[^/]+\/classmates$/,'classmates'],
  [/^courses(?:\/[^/]+)?$/,'courses'],
  [/^assignments(?:\/[^/]+\/[^/]+\/(completion|estimate))?$/,'assignments'],
  [/^tasks(?:\/[^/]+)?$/,'tasks'],...['settings','notifications','announcements','lunch'].map(key=>[new RegExp('^'+key+'$'),key])

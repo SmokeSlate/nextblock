@@ -14,7 +14,7 @@
 
 `server/public-api.mjs` owns token issuance, bearer authentication, API resource projection, and versioned routing. `server/app.mjs` keeps browser sessions and hands authenticated API calls to that module. This keeps bearer authentication out of the browser route tree and avoids copying it into every endpoint.
 
-The API exposes profile, schedule, courses, assignments, personal tasks, lunch menus, notices, notification preferences, settings, classmates, and calendar export. It does not expose Google, Canvas, push-subscription, mailbox, or administrative credentials.
+The API exposes profile, schedule, courses, assignments, personal tasks, lunch menus, notices, notification preferences, settings, and calendar export. It does not expose Google, Canvas, push-subscription, mailbox, or administrative credentials.
 
 ## Alternatives considered
 
