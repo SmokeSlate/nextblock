@@ -91,7 +91,7 @@
             Divider()
             row("Appearance", "paintpalette", 16, .appearance, s.look.theme.name)
             Divider()
-            row("Home & Lock Screen", "square.grid.2x2", 14, .widgets)
+            row("Notifications & Widgets", "square.grid.2x2", 14, .widgets)
           }.padding(13).tile(s.look.card(scheme))
           HStack {
             Button(
@@ -110,11 +110,10 @@
           person
           row("Account settings", "person.crop.circle", 15, .account)
         }
-        SchoolAlertSettings()
         Section("Personalize") {
           row("Appearance", "paintpalette", 14, .appearance, s.look.theme.name)
           row("Day layout", "square.grid.2x2", 17, .appearance, stack ? "Card stack" : "Mosaic")
-          row("Widgets & Live Activities", "square.stack", 15, .widgets)
+          row("Notifications & Widgets", "square.stack", 15, .widgets)
         }
         Section("Schedule") {
           Toggle(isOn: $store.look.rooms) {
@@ -227,6 +226,7 @@
       @Bindable var store = s
       return Form {
         if s.remember {
+          SchoolAlertSettings()
           Section("Home Screen") {
             if let p = data.day(s.now)?.slots.first(where: { $0.end > School.format(s.now, "HH:mm") })
             {
@@ -254,7 +254,7 @@
         } else {
           WidgetSignInNotice()
         }
-      }.navigationTitle("Widgets & Live Activities")
+      }.navigationTitle("Notifications & Widgets")
     }
     var setup: some View {
       @Bindable var store = s
