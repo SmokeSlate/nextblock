@@ -55,12 +55,12 @@ struct NextBlockApp: App {
         #endif
     }
     #if os(iOS)
-      #if !NEXT_BLOCK_PUSH
-        .backgroundTask(.appRefresh(SchoolAlerts.refreshID)) {
+      .backgroundTask(.appRefresh(WidgetSync.identifier)) {
+        await WidgetSync.backgroundRefresh()
+        #if !NEXT_BLOCK_PUSH
           await store.refreshAlerts()
-        }
-      #endif
-      .backgroundTask(.appRefresh(WidgetSync.identifier)) { await WidgetSync.backgroundRefresh() }
+        #endif
+      }
     #endif
     #if os(macOS)
       .defaultSize(width: 1280, height: 820)

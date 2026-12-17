@@ -49,16 +49,13 @@ struct LocalReminder {
 
 #if os(iOS) && !NEXT_BLOCK_PUSH
   import SwiftUI
-  import BackgroundTasks
   import UserNotifications
 
   @MainActor @Observable
   final class SchoolAlerts {
     static let shared = SchoolAlerts()
-    nonisolated static let refreshID =
-      (Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String])?
-        .first { $0.hasSuffix(".alerts") } ?? "gg.smke.wickcentral.alerts"
     private let preference = "nextblock.localAlerts"
+    var refreshRequested: Bool { UserDefaults.standard.bool(forKey: preference) }
     private let seen = "nextblock.localNoticeIDs"
     private weak var session: SessionAccess?
     private let center = UNUserNotificationCenter.current()
@@ -100,7 +97,7 @@ struct LocalReminder {
       session = nil
       UserDefaults.standard.removeObject(forKey: preference)
       UserDefaults.standard.removeObject(forKey: seen)
-      BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.refreshID)
+      WidgetSync.scheduleRefresh()
       Vault.clearAlerts(center)
     }
 
@@ -124,16 +121,9 @@ struct LocalReminder {
       if let data = store.data { sync(data) }
     }
 
-    func scheduleRefresh() {
-      guard enabled else { return }
-      let request = BGAppRefreshTaskRequest(identifier: Self.refreshID)
-      request.earliestBeginDate = Date().addingTimeInterval(1800)
-      try? BGTaskScheduler.shared.submit(request)
-    }
-
     func sync(_ data: SchoolData) {
       guard enabled else { return }
-      scheduleRefresh()
+      WidgetSync.scheduleRefresh()
       let previous = job
       previous?.cancel()
       job = Task {
@@ -192,12 +182,14 @@ struct LocalReminder {
   extension Store {
     func refreshAlerts() async {
       let alerts = SchoolAlerts.shared
+      guard alerts.refreshRequested else { return }
       if starting {
         await start()
+      } else if !alerts.available {
+        await resume()
       } else if alerts.enabled {
         await reload()
       }
-      alerts.scheduleRefresh()
       await alerts.finishSync()
     }
   }

@@ -17,5 +17,5 @@
   </dict></array>
   <key>UIBackgroundModes</key><array><string>fetch</string></array>
   <key>BGTaskSchedulerPermittedIdentifiers</key>
-  <array><string>$(PRODUCT_BUNDLE_IDENTIFIER).schedule</string><string>$(PRODUCT_BUNDLE_IDENTIFIER).alerts</string></array>
+  <array><string>$(PRODUCT_BUNDLE_IDENTIFIER).schedule</string></array>
 </dict></plist>

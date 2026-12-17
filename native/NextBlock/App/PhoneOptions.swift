@@ -127,9 +127,7 @@
             Label("Next school day", systemImage: "calendar.badge.clock")
           }
           Toggle(isOn: $store.look.showWork) { Label("Due work", systemImage: "checklist") }
-          if !stack {
-            Toggle(isOn: $store.look.showLunch) { Label("Lunch menus", systemImage: "fork.knife") }
-          }
+          Toggle(isOn: $store.look.showLunch) { Label("Lunch menus", systemImage: "fork.knife") }
         }
         Section("Account") {
           row("Connections", "link", 10, .connections)
