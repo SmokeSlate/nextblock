@@ -138,6 +138,11 @@ struct Schedule: View {
           if s.look.showLunch { MenuPair(data: data, date: s.date, compact: true) }
         }
       }
+    } else if let day = data.day(s.date), !day.exams.isEmpty {
+      VStack(spacing: 12) {
+        ExamCards(exams: day.exams)
+        if s.look.showLunch { MenuPair(data: data, date: s.date, compact: true) }
+      }
     } else {
       VStack(spacing: 18) {
         ContentUnavailableView(

@@ -46,7 +46,7 @@ enum Vault {
   }
   #if os(iOS)
     static func retireLegacyStorage(signingOut: Bool = false) throws {
-      // The Swift app has no local alert scheduler. Retire the old app's queue once.
+      // Retire the old app's queue once, then preserve local reminders until sign-out.
       let key = "nextblock.retiredMAUIAlerts"
       if signingOut || !UserDefaults.standard.bool(forKey: key) {
         clearAlerts(UNUserNotificationCenter.current())

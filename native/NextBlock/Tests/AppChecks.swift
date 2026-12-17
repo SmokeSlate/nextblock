@@ -44,6 +44,45 @@ struct AppChecks {
     let today = Date()
     let key = School.key(today)
     var calendar = Sample.school()
+    var reminders = calendar
+    reminders.days = [Day(date: "2027-01-15", open: true, slots: [])]
+    reminders.meals = [Meal(date: "2027-01-15", school: "north", items: ["Soup"])]
+    reminders.work = [
+      Work(id: "one", title: "Read", due_date: "2027-01-16", due_time: "15:00"),
+      Work(id: "two", title: "Finished", due_date: "2027-01-16", done: true),
+      Work(id: "three", title: "No deadline"),
+    ]
+    let reminderMorning = School.instant("2027-01-15", "09:00")!
+    let planned = LocalReminder.plan(reminders, now: reminderMorning)
+    precondition(planned.map(\.body) == ["Soup", "Read"])
+    precondition(planned[0].date == School.instant("2027-01-15", "10:00"))
+    precondition(planned[1].date == School.instant("2027-01-15", "15:00"))
+    precondition(LocalReminder.plan(reminders, now: planned[1].date).isEmpty)
+    let suite = "timing-tests-" + UUID().uuidString
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    precondition(ReminderTiming.load(defaults).leadMinutes == 1440)
+    ReminderTiming(leadMinutes: 30, lunchTime: "11:35").save(defaults)
+    let custom = LocalReminder.plan(reminders, now: reminderMorning, timing: .load(defaults))
+    precondition(custom.map(\.id) == planned.map(\.id))
+    precondition(custom[0].date == School.instant("2027-01-15", "11:35"))
+    precondition(custom[1].date == School.instant("2027-01-16", "14:30"))
+    precondition(custom[1].title == "Due in 30 minutes")
+    precondition(ReminderTiming(leadMinutes: 60).leadLabel == "1 hour")
+    reminders.work[0].done = true
+    reminders.days[0].open = false
+    precondition(LocalReminder.plan(reminders, now: reminderMorning).isEmpty)
+    let examJSON = """
+      {"date":"2027-01-15","open":true,"slots":[],"exception":{"midterms":[
+        {"label":"Science","time":"9:00 AM"},{"label":"Conflicts","time":"1:00–3:00 PM"}
+      ]}}
+      """
+    let examDay = try JSONDecoder().decode(Day.self, from: Data(examJSON.utf8))
+    var examCalendar = calendar
+    examCalendar.days = [examDay]
+    let nextExams = examCalendar.next(School.instant("2027-01-14")!)?.exams
+    precondition(nextExams?.map(\.label) == ["Science", "Conflicts"])
+    precondition(nextExams?.last?.time == "1:00–3:00 PM")
     calendar.days.removeAll { $0.date == key }
     calendar.meals.removeAll { $0.date == key }
     let day = Day(date: key, open: true, slots: [])

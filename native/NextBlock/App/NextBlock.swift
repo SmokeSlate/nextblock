@@ -6,7 +6,7 @@ import SwiftUI
 @main
 struct NextBlockApp: App {
   @State private var store = Store()
-  #if NEXT_BLOCK_PUSH
+  #if NEXT_BLOCK_PUSH || os(iOS)
     #if os(iOS)
       @UIApplicationDelegateAdaptor(SchoolAlertDelegate.self) private var schoolAlerts
     #else
@@ -55,6 +55,11 @@ struct NextBlockApp: App {
         #endif
     }
     #if os(iOS)
+      #if !NEXT_BLOCK_PUSH
+        .backgroundTask(.appRefresh(SchoolAlerts.refreshID)) {
+          await store.refreshAlerts()
+        }
+      #endif
       .backgroundTask(.appRefresh(WidgetSync.identifier)) { await WidgetSync.backgroundRefresh() }
     #endif
     #if os(macOS)
@@ -104,7 +109,7 @@ struct Root: View {
             desktop(data)
           #endif
         }
-        #if NEXT_BLOCK_PUSH
+        #if NEXT_BLOCK_PUSH || os(iOS)
           .onChange(of: SchoolAlerts.shared.openInbox && store.sheet == nil, initial: true) { _, open in
             guard open, SchoolAlerts.shared.available else { return }
             SchoolAlerts.shared.openInbox = false

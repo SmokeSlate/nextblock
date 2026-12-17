@@ -70,7 +70,7 @@ struct Options: View {
         Toggle("Classes as list", isOn: $store.look.listClasses)
         Toggle("Weekly lunch menus", isOn: $store.look.weekLunch)
       }
-      #if NEXT_BLOCK_PUSH
+      #if NEXT_BLOCK_PUSH || os(iOS)
         SchoolAlertSettings()
       #endif
       Section("Widgets") {

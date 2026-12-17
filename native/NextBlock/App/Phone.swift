@@ -92,10 +92,8 @@
             s.sheet = .calendar
           } label: {
             HStack(spacing: 6) {
-              ViewThatFits(in: .horizontal) {
-                Text(School.format(s.date, "EEE, MMM d")).fixedSize()
-                Text(School.format(s.date, "MMM d")).fixedSize()
-              }.font(s.look.heading(35)).tracking(-1.6).layoutPriority(1)
+              Text(School.format(s.date, "EEE, MMM d"))
+                .font(s.look.heading(35)).tracking(-1.6).lineLimit(1).minimumScaleFactor(0.65)
               if s.look.phoneStack == true {
                 Image(systemName: "chevron.down").font(.caption.bold())
               }
@@ -219,16 +217,19 @@
       slots.filter { s.look.earlier || !past($0) || $0.id == current?.id }
     }
     var body: some View {
-      if !stacked || slots.isEmpty { PhoneDates() }
-      if let focus = current {
+      PhoneDates()
+      if let day, !day.exams.isEmpty {
+        ExamCards(exams: day.exams)
+        if s.look.showLunch { lunch(s.date) }
+        if s.look.showWork { due(s.date, row: true, expanded: true) }
+      } else if let focus = current {
         if stacked {
           VStack(spacing: -15) {
             ForEach(visible) { p in
               if p.id == focus.id { hero(p) } else { block(p, row: true) }
             }
           }
-          if s.look.showWork { due(s.date, row: true) }
-          PhoneDates().tile(s.look.card(scheme), radius: 16)
+          if s.look.showWork { due(s.date, row: true, expanded: true) }
         } else {
           hero(focus)
           let rest = visible.filter { $0.id != focus.id }
@@ -254,6 +255,12 @@
         if !stacked { Spacer(minLength: 0) }
         nextDay(next, date)
       }
+    }
+
+    var shortMenu: String? {
+      guard stacked, s.look.showLunch else { return nil }
+      return ["north", "south"].compactMap { data.menu(s.date, $0).first?.nonempty }
+        .joined(separator: " · ").nonempty
     }
 
     func hero(_ p: Period) -> some View {
@@ -283,6 +290,9 @@
                 stacked ? s.look.heading(31) : .nextBlock(size: 31, weight: .bold)
               )
               .tracking(-1.4).lineLimit(2).minimumScaleFactor(0.73)
+              if p.lunch, let shortMenu {
+                Text(shortMenu).font(.nextBlock(.subheadline)).lineLimit(2)
+              }
               let room = s.look.rooms ? data.room(p) : ""
               if !stacked || !room.isEmpty {
                 Text(
@@ -323,6 +333,9 @@
             PhoneBadge(period: p)
             if row {
               Text(data.name(p)).font(.nextBlock(.subheadline, weight: .bold)).lineLimit(1).minimumScaleFactor(0.79)
+              if p.lunch, let shortMenu {
+                Text(shortMenu).font(.nextBlock(.caption)).lineLimit(1).layoutPriority(-1)
+              }
             }
             Spacer(minLength: 0)
             Text(p.hours).font(.nextBlock(size: row ? 13 : 12, weight: .medium)).minimumScaleFactor(
@@ -341,7 +354,7 @@
       }.buttonStyle(Press())
     }
 
-    func due(_ date: Date, row: Bool) -> some View {
+    func due(_ date: Date, row: Bool, expanded: Bool = false) -> some View {
       let tasks = data.due(date).filter { !$0.finished }
       let minutes = tasks.minutes
       let fill = s.look.shade(15, scheme)
@@ -365,7 +378,20 @@
             if row { Text(minutes > 0 ? "\(minutes) min" : "Open work").font(.nextBlock(.subheadline)) }
             Image(systemName: row ? "chevron.right" : "checklist")
           }
-          if !row {
+          if expanded {
+            if tasks.isEmpty {
+              Text("All clear").font(.nextBlock(.subheadline))
+            }
+            ForEach(tasks.prefix(5), id: \.key) { task in
+              Divider()
+              Label(task.title, systemImage: "circle").font(.nextBlock(.subheadline))
+                .lineLimit(2).multilineTextAlignment(.leading)
+            }
+            if tasks.count > 5 {
+              Text("+\(tasks.count - 5) more").font(.nextBlock(.caption))
+            }
+            Spacer(minLength: 0)
+          } else if !row {
             Spacer(minLength: 0)
             Text(
               tasks.isEmpty
@@ -418,6 +444,9 @@
             }
             Image(systemName: "chevron.right")
           }.font(.nextBlock(.caption)).lineLimit(1).minimumScaleFactor(0.8)
+          if !next.exams.isEmpty {
+            ExamSummary(exams: next.exams)
+          }
           HStack(spacing: 5) {
             ForEach(next.slots) { p in
               let color = s.look.phoneColor(p, scheme)

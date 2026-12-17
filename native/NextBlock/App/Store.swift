@@ -20,7 +20,7 @@ enum SectionID: String, CaseIterable, Identifiable {
   }
 }
 enum Sheet: Identifiable {
-  #if NEXT_BLOCK_PUSH
+  #if NEXT_BLOCK_PUSH || os(iOS)
     case schoolAlerts
   #endif
   case work(Work?, day: Date? = nil)
@@ -44,7 +44,7 @@ enum Sheet: Identifiable {
     case .appearance: "appearance"
     case .widgets: "widgets"
     case .setup: "setup"
-    #if NEXT_BLOCK_PUSH
+    #if NEXT_BLOCK_PUSH || os(iOS)
       case .schoolAlerts: "schoolAlerts"
     #endif
     }
@@ -131,8 +131,12 @@ final class Store {
     session = SessionAccess(value, save: remember ? Vault.save : nil) { token in
       try await API.exchange(["grant_type": "refresh_token", "refresh_token": token])
     }
-    #if NEXT_BLOCK_PUSH
-      SchoolAlerts.shared.connect(remember && value.refresh != nil ? session : nil)
+    #if NEXT_BLOCK_PUSH || os(iOS)
+      #if NEXT_BLOCK_PUSH
+        SchoolAlerts.shared.connect(remember && value.refresh != nil ? session : nil)
+      #else
+        SchoolAlerts.shared.connect(remember ? session : nil)
+      #endif
     #endif
   }
   private func restoreLogin() async {
@@ -213,7 +217,7 @@ final class Store {
     epoch = UUID()
     waitingForKeychain = false
     retrySync = false
-    #if NEXT_BLOCK_PUSH
+    #if NEXT_BLOCK_PUSH || os(iOS)
       SchoolAlerts.shared.signOut()
     #endif
     session?.invalidate()
@@ -266,6 +270,9 @@ final class Store {
       }
       guard id == epoch else { return }
       data = incoming
+      #if os(iOS) && !NEXT_BLOCK_PUSH
+        if remember { SchoolAlerts.shared.sync(incoming) }
+      #endif
       retrySync = false
       if remember {
         do {

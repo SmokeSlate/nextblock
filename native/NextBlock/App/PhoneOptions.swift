@@ -110,6 +110,7 @@
           person
           row("Account settings", "person.crop.circle", 15, .account)
         }
+        SchoolAlertSettings()
         Section("Personalize") {
           row("Appearance", "paintpalette", 14, .appearance, s.look.theme.name)
           row("Day layout", "square.grid.2x2", 17, .appearance, stack ? "Card stack" : "Mosaic")
@@ -228,9 +229,6 @@
       @Bindable var store = s
       return Form {
         if s.remember {
-          #if NEXT_BLOCK_PUSH
-            SchoolAlertSettings()
-          #endif
           Section("Home Screen") {
             if let p = data.day(s.now)?.slots.first(where: { $0.end > School.format(s.now, "HH:mm") })
             {
