@@ -8,7 +8,7 @@ The app and widgets share native SwiftUI code under `native/NextBlock`. Use [Nex
 
 Choose **Sign in with Next Block**, open the approval page and verify the matching code. Return to the app after approving. You can also connect with a personal token. Each app stores its own credentials in Keychain and keeps an encrypted copy of the last sync for offline reading. Sign out to clear that copy, widget data and any running Live Activity.
 
-The WidgetKit extension reads a shared snapshot of the schedule and upcoming work. Add Next Block Schedule from the widget gallery. On iPhone, enable Live Activities in Settings. Opening Next Block during the school day or up to an hour before classes starts the activity. After school, choose **Settings → Widgets → Show on Lock Screen** to preview the next school day. Countdown text uses the system clock. Class changes refresh while the app is open and on return. iOS decides when background refreshes run.
+The WidgetKit extension reads a shared snapshot of the schedule and upcoming work. Add Next Block Schedule from the widget gallery. On iPhone, enable Live Activities in Settings. Opening Next Block during the school day or up to an hour before classes starts the activity. After school, choose **Settings → Notifications & Widgets → Show on Lock Screen** to preview the next school day. Countdown text uses the system clock. Class changes refresh while the app is open and on return. iOS decides when background refreshes run.
 
 ### Build and test Apple targets
 

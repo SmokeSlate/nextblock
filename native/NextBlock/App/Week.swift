@@ -1,5 +1,32 @@
 import SwiftUI
 
+struct ExamCards: View {
+  @Environment(Store.self) var s
+  @Environment(\.colorScheme) var scheme
+  let exams: [Midterm]
+
+  var body: some View {
+    ForEach(exams.indices, id: \.self) { i in
+      let fill = s.look.shade(4 + i % 2, scheme)
+      VStack(alignment: .leading, spacing: 6) {
+        Text(i == 0 ? "Midterms · Morning" : "Midterms · Afternoon")
+          .font(.nextBlock(.caption, weight: .bold))
+        Text(exams[i].label).font(.nextBlock(.headline))
+        Text(exams[i].time).font(.nextBlock(.subheadline))
+      }.frame(maxWidth: .infinity, alignment: .leading).padding(14)
+        .foregroundStyle(fill.contrast).tile(fill)
+    }
+  }
+}
+
+struct ExamSummary: View {
+  let exams: [Midterm]
+  var body: some View {
+    Text(exams.map { $0.label + " · " + $0.time }.joined(separator: "   "))
+      .font(.nextBlock(.caption, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+  }
+}
+
 struct PreviewDay: View {
   @Environment(Store.self) var s
   @Environment(\.colorScheme) var scheme
@@ -22,6 +49,7 @@ struct PreviewDay: View {
         }.font(.nextBlock(.caption))
       }.buttonStyle(Press())
       HStack(spacing: 4) {
+        if !day.exams.isEmpty { ExamSummary(exams: day.exams) }
         ForEach(day.slots) { p in
           let active = p.id == expanded
           let color = s.look.block(p, scheme)
@@ -93,11 +121,14 @@ struct Week: View {
     GeometryReader { geo in
       if s.look.weekRows {
         ScrollView([.horizontal, .vertical]) {
-          let maxCount = max(1, days.map { data.day($0)?.slots.count ?? 0 }.max() ?? 1)
+          let maxCount = max(1, days.map { max(data.day($0)?.slots.count ?? 0, data.day($0)?.exams.count ?? 0) }.max() ?? 1)
           VStack(spacing: 10) {
             ForEach(days, id: \.self) { d in
               HStack(spacing: 7) {
                 dayButton(d).frame(width: 83)
+                if let day = data.day(d), !day.exams.isEmpty {
+                  ExamCards(exams: day.exams)
+                }
                 ForEach(data.day(d)?.slots ?? []) { p in
                   PeriodCard(p: p, day: d, data: data).frame(
                     width: max(142, (geo.size.width - 90) / CGFloat(maxCount) - 7))
@@ -119,7 +150,9 @@ struct Week: View {
               let slots = data.day(d)?.slots ?? []
               VStack(spacing: 7) {
                 dayButton(d).frame(height: 36)
-                if slots.isEmpty {
+                if let day = data.day(d), !day.exams.isEmpty {
+                  ExamCards(exams: day.exams)
+                } else if slots.isEmpty {
                   Text(data.day(d)?.reason ?? "No classes").font(.nextBlock(.callout))
                   Spacer()
                 } else {

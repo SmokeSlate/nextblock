@@ -1,4 +1,4 @@
-#if NEXT_BLOCK_PUSH
+#if NEXT_BLOCK_PUSH || os(iOS)
   import SwiftUI
   import UserNotifications
   #if os(iOS)
@@ -17,6 +17,9 @@
     nonisolated func userNotificationCenter(
       _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
+      #if !NEXT_BLOCK_PUSH
+        if notification.request.identifier.hasPrefix("local.") { return [.banner, .sound] }
+      #endif
       guard notification.request.content.userInfo["eventId"] != nil else { return [] }
       return await MainActor.run { SchoolAlerts.shared.enabled ? [.banner, .sound] : [] }
     }
@@ -29,11 +32,14 @@
       await MainActor.run { SchoolAlerts.shared.openInbox = true }
     }
 
+    #if NEXT_BLOCK_PUSH
     func registered(_ data: Data) {
       Task { await SchoolAlerts.shared.register(data) }
     }
+    #endif
   }
 
+  #if NEXT_BLOCK_PUSH
   #if os(iOS)
     extension SchoolAlertDelegate: UIApplicationDelegate {
       func application(_ app: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
@@ -189,6 +195,10 @@
     }
   }
 
+  #else
+    extension SchoolAlertDelegate: UIApplicationDelegate {}
+  #endif
+
   struct SchoolNotice: Decodable, Identifiable {
     let id: String
     let title: String
@@ -236,9 +246,13 @@
       let alerts = SchoolAlerts.shared
       if alerts.available {
         Section("Notifications") {
+          #if NEXT_BLOCK_PUSH
           Toggle("School announcements", isOn: Binding(get: { alerts.enabled }, set: { value in
             Task { await alerts.toggle(value) }
           })).disabled(alerts.busy)
+          #else
+          LocalAlertToggle()
+          #endif
           NavigationLink("View school announcements") { SchoolNotices() }
           if let message = alerts.message {
             Text(message).font(.nextBlock(.footnote)).foregroundStyle(.secondary)

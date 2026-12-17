@@ -279,7 +279,7 @@ struct Detail: View {
   }
   @ViewBuilder var sharedContent: some View {
     switch item {
-    #if NEXT_BLOCK_PUSH
+    #if NEXT_BLOCK_PUSH || os(iOS)
       case .schoolAlerts: SchoolNotices()
     #endif
     case .work(let work, let day): WorkEditor(item: work, day: day ?? s.date)

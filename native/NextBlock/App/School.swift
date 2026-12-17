@@ -102,7 +102,17 @@ struct Period: Codable, Identifiable {
   }
   var hours: String { School.label(start) + " – " + School.label(end) }
 }
+struct Midterm: Codable {
+  let label, time: String
+}
+
 struct Day: Codable, Identifiable {
+  struct ExceptionInfo: Codable {
+    let midterms: [Midterm]?
+  }
+  var exception: ExceptionInfo?
+  var exams: [Midterm] { exception?.midterms ?? [] }
+
   var date: String
   var open: Bool
   var reason: String?
@@ -204,7 +214,7 @@ struct SchoolData: Codable {
   }
   func next(_ date: Date) -> Day? {
     let key = School.key(date)
-    return days.first { $0.date > key && !$0.slots.isEmpty }
+    return days.first { $0.date > key && (!$0.slots.isEmpty || !$0.exams.isEmpty) }
   }
   func menu(_ date: Date, _ school: String) -> [String] {
     let key = School.key(date)

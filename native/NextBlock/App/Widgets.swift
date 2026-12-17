@@ -22,24 +22,39 @@ enum WidgetSync {
   }
   #if os(iOS)
     typealias Live = Activity<WickScheduleAttributes>
-    static let identifier = (Bundle.main.bundleIdentifier ?? "gg.smke.wickcentral.beta") + ".schedule"
+    // JAS may change the bundle ID after Xcode expands the permitted identifier.
+    static let identifier =
+      (Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String])?
+        .first { $0.hasSuffix(".schedule") } ?? "gg.smke.wickcentral.schedule"
+
     static func scheduleRefresh() {
-      BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
-      guard !Live.activities.isEmpty, let snap = WickAppGroup.loadSnapshot() else { return }
-      let current = WickScheduleResolver.resolve(snapshot: snap, at: Date())
-      guard let slot = current.activeSlot else { return }
+      var next: Date?
+      #if !NEXT_BLOCK_PUSH
+        if SchoolAlerts.shared.refreshRequested { next = Date().addingTimeInterval(1800) }
+      #endif
+      if !Live.activities.isEmpty, let snap = WickAppGroup.loadSnapshot() {
+        let current = WickScheduleResolver.resolve(snapshot: snap, at: Date())
+        if let slot = current.activeSlot {
+          next = min(next ?? .distantFuture, current.mode == .current ? slot.endDate : slot.startDate)
+        }
+      }
+      guard let next else {
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
+        return
+      }
       let request = BGAppRefreshTaskRequest(identifier: identifier)
-      request.earliestBeginDate = current.mode == .current ? slot.endDate : slot.startDate
+      request.earliestBeginDate = next
       try? BGTaskScheduler.shared.submit(request)
     }
     static func backgroundRefresh() async {
+      // Queue the next wake even when protected data is unavailable.
+      scheduleRefresh()
       guard !Live.activities.isEmpty else { return }
       _ = try? await update(WickAppGroup.loadSnapshot(), enabled: true)
-      scheduleRefresh()
     }
     static func end() async {
-      BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
       for activity in Live.activities { await activity.end(nil, dismissalPolicy: .immediate) }
+      scheduleRefresh()
     }
     static func update(_ snapshot: WickWidgetSnapshot?, enabled: Bool, manual: Bool = false)
       async throws -> String

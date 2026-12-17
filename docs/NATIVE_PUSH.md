@@ -4,6 +4,12 @@ Next Block sends a generic notification for a school announcement. Students can 
 
 Remote delivery is off by default. The current public installers do not enable it. Enable each provider only after a signed test build receives an alert, opens the inbox on tap and stops receiving alerts after sign-out.
 
+## Local notifications on iPhone
+
+In the default JAS build, sign in with a saved session and choose Profile → Settings → Notifications & Widgets → Local notifications. Accept the iOS permission prompt. Choose how far ahead to get work reminders (5 minutes to 48 hours) and a lunch menu time in Eastern time. The defaults are 24 hours before a deadline and 10 a.m. for lunch. Changes apply immediately to the next 60 reminders for unfinished work and available menus. Each sync updates that list. Sign out or turn off the switch to clear it.
+
+The first successful announcement check records active notices without sending an alert. Later checks show one notification when new notices appear. Tap it to open the list. Background refresh timing depends on iOS. Open the app to sync if a notice is time sensitive.
+
 ## Server
 
 Use a test environment with background sync enabled. Set `NATIVE_PUSH_ENABLED=true` and configure the provider being tested. Keep private keys and client secrets on the server. Demo mode disables the providers.
