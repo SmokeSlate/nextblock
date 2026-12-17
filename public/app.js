@@ -1,16 +1,16 @@
-import {siteLogout} from './core/device.js?v=68';
-import {icon} from './icons.js?v=68';
-import {BLOCKS,ROTATION,isInstructional,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,validDate,weekday,ZONE} from './core/schedule.js?v=68';
-import {schedulePresentation} from './core/schedule-presentation.js?v=68';
-import {assignmentGroups,assignmentCounts,COMPLETE_ASSIGNMENT_STATES} from './core/assignments.js?v=68';
-import {createOfflineSnapshot,restoreOfflineSnapshot} from './core/offline-data.js?v=68';
-import {APP_VERSION,RELEASES} from './core/release-notes.js?v=68';
-import {structureNorthMenu,northHighlightItems,adjacentMenuDate,isClosedMenu} from './core/lunch-menu.js?v=68';
+import {siteLogout} from './core/device.js?v=69';
+import {icon} from './icons.js?v=69';
+import {BLOCKS,ROTATION,isInstructional,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,validDate,weekday,ZONE} from './core/schedule.js?v=69';
+import {schedulePresentation} from './core/schedule-presentation.js?v=69';
+import {assignmentGroups,assignmentCounts,COMPLETE_ASSIGNMENT_STATES} from './core/assignments.js?v=69';
+import {createOfflineSnapshot,restoreOfflineSnapshot} from './core/offline-data.js?v=69';
+import {APP_VERSION,RELEASES} from './core/release-notes.js?v=69';
+import {structureNorthMenu,northHighlightItems,adjacentMenuDate,isClosedMenu} from './core/lunch-menu.js?v=69';
 const accountSite=document.documentElement.dataset.accountSite;
 const insideSettings = document.documentElement.hasAttribute('data-first-party') && !accountSite;
 // The settings pane uses the host's navigation and badge. It doesn't need the admin or setup pages.
 const [tools, admin, setup] = insideSettings ? [{}, {}, {}] : await Promise.all([
-  import('./core/student-tools.js?v=68'), import('./core/admin-overview.js?v=68'), import('./core/onboarding.js?v=68'),
+  import('./core/student-tools.js?v=69'), import('./core/admin-overview.js?v=69'), import('./core/onboarding.js?v=69'),
 ]);
 const {outstandingWorkCount,navigationAccess,pastLunchHistory}=tools;
 const {adminOverview}=admin;
@@ -101,7 +101,7 @@ async function api(url,{method='GET',body,raw=false}={}){
  return raw?response:response.json();
 }
 async function nativeSignIn(provider){
- const login=await import('./core/native-login.js?v=68');
+ const login=await import('./core/native-login.js?v=69');
  return login.nativeSignIn(provider,{modal,openModal,h,accountSite});
 }
 async function reportBrowserBug(error){
@@ -199,7 +199,7 @@ async function updateAppBadge(){
 }
 async function start(){
 
- if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('controllerchange',()=>{if(data&&!offline)void persistSnapshot();});workerReady=navigator.serviceWorker.register('/sw.js?v=68').then(r=>serviceWorkerRegistration=r).catch(()=>null);}
+ if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('controllerchange',()=>{if(data&&!offline)void persistSnapshot();});workerReady=navigator.serviceWorker.register('/sw.js?v=69').then(r=>serviceWorkerRegistration=r).catch(()=>null);}
  const configReady=api('/api/public/config').then(config=>publicConfig=config).catch(()=>null);
  const signInUrl=new URL(location.href),authError=signInUrl.searchParams.get('auth_error');
  if(authError&&signInUrl.searchParams.has('oauth_return')){await configReady;renderLogin();return;}
@@ -1238,7 +1238,7 @@ if(embedded){
  tab=management.section==='classes'?'classes':'settings';
  installPrompt=management.installPrompt;
  if('serviceWorker'in navigator && (['devices','privacy'].includes(management.section)||deviceOfflineConsent())){
-  workerReady=navigator.serviceWorker.register('/sw.js?v=68').then(()=>navigator.serviceWorker.ready).then(r=>serviceWorkerRegistration=r).catch(()=>null);
+  workerReady=navigator.serviceWorker.register('/sw.js?v=69').then(()=>navigator.serviceWorker.ready).then(r=>serviceWorkerRegistration=r).catch(()=>null);
  }
  const storage=event=>{if(event.key==='wickcentral-apps-script-result'&&event.newValue)try{void handleAppsScriptResult(JSON.parse(event.newValue));}catch{}};
  window.addEventListener('storage',storage,{signal:management.signal});
