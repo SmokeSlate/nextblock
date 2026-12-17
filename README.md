@@ -2,7 +2,7 @@
 
 [Open Next Block](https://nextblock.fyi) · [Privacy](https://nextblock.fyi/privacy) · [Terms](https://nextblock.fyi/terms)
 
-A self-hosted student schedule app with Google Apps Script, Google Classroom and Canvas assignments, class chats, school calendar feeds, phone calendar sync, and a host-local model for lunch summaries.
+A self-hosted student schedule app with Google Apps Script, Google Classroom and Canvas assignments, school calendar feeds, phone calendar sync, and a host-local model for lunch summaries.
 
 Students can sign in with Google Workspace or their school's Canvas account. Google sign-in uses OpenID Connect and discards Google tokens after sign-in. The included Apps Script separately imports Classroom and updates a dedicated secondary calendar.
 

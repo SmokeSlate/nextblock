@@ -18,14 +18,9 @@ public=read('/api/public/config')
 assert public['demo'], 'Use a separate local demo server, never a real student deployment.'
 read('/api/demo',{})
 bootstrap=read('/api/bootstrap'); admin=read('/api/admin/state'); automation=read('/api/automation')
-bootstrap['courses'][0]['chatEnabled']=True
 fixture={'public':public,'bootstrap':bootstrap,'admin':admin,'automation':automation}
 shim="""
 const FIXTURE=__FIXTURE__;
-const CHAT_MESSAGES=[
- {id:'chat-1',body:'Does anyone know which problems are due?',created_at:Date.parse('2026-09-08T13:31:00Z'),author:'Jamie Rivera',mine:false},
- {id:'chat-2',body:'I think it is 12 through 18.',created_at:Date.parse('2026-09-08T13:34:00Z'),author:'Alex Morgan',mine:true}
-];
 const stored=new Map();Object.defineProperty(window,'localStorage',{value:{getItem:k=>stored.get(k)||null,setItem:(k,v)=>stored.set(k,String(v)),removeItem:k=>stored.delete(k)}});
 window.__offlineSnapshot=null;const fakeServiceWorker={postMessage(message,ports){if(message.type==='SAVE_OFFLINE_SNAPSHOT')window.__offlineSnapshot=message.snapshot;if(message.type==='CLEAR_OFFLINE_SNAPSHOT')window.__offlineSnapshot=null;ports[0].postMessage({ok:true,snapshot:message.type==='READ_OFFLINE_SNAPSHOT'?window.__offlineSnapshot:undefined});}};
 Object.defineProperty(navigator,'serviceWorker',{value:{addEventListener(){},removeEventListener(){},register:async()=>({active:fakeServiceWorker}),ready:Promise.resolve({active:fakeServiceWorker}),controller:fakeServiceWorker}});
@@ -49,8 +44,6 @@ window.fetch=async(input,options={})=>{
  else if(path==='/api/tasks'&&options.method==='POST'){const b=JSON.parse(options.body);FIXTURE.bootstrap.tasks.push({id:'browser-test',...b,done:0});payload={task:FIXTURE.bootstrap.tasks.at(-1)};}
  else if(path.startsWith('/api/tasks/')){const id=path.split('/').pop();if(options.method==='DELETE')FIXTURE.bootstrap.tasks=FIXTURE.bootstrap.tasks.filter(t=>t.id!==id);else Object.assign(FIXTURE.bootstrap.tasks.find(t=>t.id===id),JSON.parse(options.body));payload={ok:true};}
  else if(path.endsWith('/classmates'))payload={members:FIXTURE.bootstrap.settings.discoverable?[{id:'fictional-jamie',name:'Jamie Rivera'},{id:'fictional-morgan',name:'Morgan Lee'}]:[],scope:'Fictional participating classmates for interface testing.'};
- else if(path.endsWith('/chat')&&(!options.method||options.method==='GET'))payload={course:FIXTURE.bootstrap.courses[0],messages:CHAT_MESSAGES};
- else if(path.endsWith('/chat')&&options.method==='POST'){const b=JSON.parse(options.body),message={id:'chat-'+(CHAT_MESSAGES.length+1),body:b.body,created_at:Date.now(),author:FIXTURE.bootstrap.user.name,mine:true};CHAT_MESSAGES.push(message);payload={message};}
  else if(path==='/api/admin/exceptions'){const b=JSON.parse(options.body);FIXTURE.bootstrap.exceptions[b.date]=b;payload={ok:true};}
  else if(path==='/api/sync')payload={demo:true,courses:7,assignments:3,warnings:[]};
  else if(path==='/api/logout')payload={ok:true};
@@ -118,18 +111,6 @@ def run():
         assert 'Jamie Rivera' in page.locator('#modal').inner_text()
         page.locator('[data-action="close-modal"]').click()
         report['checks'].append('Discovery consent flow and classmate modal render')
-        page.locator('[data-action="profile-menu"]').click()
-        page.locator('[data-tab="help"]:visible').click()
-        page.get_by_role('heading', name='Deprecated features').wait_for()
-        page.get_by_role('button', name='Class chat', exact=True).click()
-        page.wait_for_selector('.chat-message-row')
-        assert 'Does anyone know which problems are due?' in page.locator('[data-chat-thread]').inner_text()
-        page.locator('#chat-message').fill('The review sheet says through 18.')
-        page.locator('#chat-message').press('Enter')
-        page.wait_for_selector('.chat-message-row',state='visible')
-        page.wait_for_timeout(120)
-        assert 'The review sheet says through 18.' in page.locator('[data-chat-thread]').inner_text()
-        report['checks'].append('Class chat loads messages and Enter sends through the persistent composer')
         visit('settings')
         page.locator('#offline-schedule').check()
         page.wait_for_timeout(100)
@@ -169,7 +150,7 @@ def run():
         assert page.locator('.admin-action-row').count()>=1
         page.screenshot(path=str(out/'admin-overview.png'),full_page=True)
         report['checks'].append('Admin overview shows readiness, operator work, and server configuration')
-        admin_tabs=['overview','calendar','year','imports','students','clubs','chats','notices','diagnostics']
+        admin_tabs=['overview','calendar','year','imports','students','notices','diagnostics']
         for tab in admin_tabs:
             page.locator(f'[data-admin-tab="{tab}"]').first.click()
             page.wait_for_timeout(120)

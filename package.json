@@ -3,7 +3,7 @@
   "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Private Next Block schedule with Classroom, Canvas, lunch, class chat, and calendar sync",
+  "description": "Private Next Block schedule with Classroom, Canvas, lunch, and calendar sync",
   "engines": {
     "node": ">=22.16.0"
   },

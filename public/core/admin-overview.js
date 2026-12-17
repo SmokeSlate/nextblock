@@ -17,8 +17,6 @@ export function adminOverview({state,config}){
  if(failedFeeds.length)actions.push({id:'feed-errors',label:`Repair ${failedFeeds.length} failed ${failedFeeds.length===1?'feed':'feeds'}`,detail:failedFeeds.map(item=>item.kind).join(', ')+' could not refresh.',tab:'imports',severity:'urgent'});
  if(state.candidates?.length)actions.push({id:'calendar-review',label:`Review ${state.candidates.length} imported ${state.candidates.length===1?'event':'events'}`,detail:'Imported school dates do not change schedules until an administrator reviews them.',tab:'imports',severity:'review'});
  if(state.bugReports?.length)actions.push({id:'bug-reports',label:`Check ${state.bugReports.length} open bug ${state.bugReports.length===1?'report':'reports'}`,detail:'Reports are scrubbed and grouped by cause.',tab:'diagnostics',severity:'review'});
- const pendingClubs=(state.clubs||[]).reduce((sum,club)=>sum+Number(club.pendingCount||0),0);
- if(pendingClubs)actions.push({id:'club-requests',label:`Review ${pendingClubs} club ${pendingClubs===1?'request':'requests'}`,detail:'Students are waiting for membership approval.',tab:'clubs',severity:'review'});
  const required=checks.filter(check=>check.required);
  return {checks,actions,readyCount:required.filter(check=>check.ready).length,totalCount:required.length};
 }
