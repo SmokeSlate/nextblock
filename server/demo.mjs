@@ -7,10 +7,10 @@ export function seedDemo(db){
  transaction(db,()=>{
  db.prepare("UPDATE settings SET value=? WHERE key='school'").run(JSON.stringify(c));
  const names={'A':'English Literature','B':'Honors Chemistry','C':'Precalculus','D':'Modern World History','E':'Spanish III','F':'Studio Art','G':'Computer Science'};
- const settings={...defaultSettings(),grade:'10',lunchVariant:'variant1',discoverable:false,blockNames:names,rooms:{A:'English 204',B:'Science 112',C:'Math 301',D:'History 208',E:'Language 105',F:'Art studio',G:'Computer lab'},courseBlocks:Object.fromEntries(Object.keys(names).map(b=>['demo-'+b,b]))};
+ const settings={...defaultSettings(),grade:'10',lunchVariant:'variant1',blockNames:names,rooms:{A:'English 204',B:'Science 112',C:'Math 301',D:'History 208',E:'Language 105',F:'Art studio',G:'Computer lab'},courseBlocks:Object.fromEntries(Object.keys(names).map(b=>['demo-'+b,b]))};
  db.prepare('INSERT OR IGNORE INTO users(id,google_sub,email,domain,name,settings,verified_at,last_sync,created_at,last_login) VALUES(?,?,?,?,?,?,?,?,?,?)').run('demo-user','demo-user','student@example.invalid','example.invalid','Alex Student',JSON.stringify(settings),now,now,now,now);
  const people=[['demo-jamie','Jamie Rivera',['A','B','D']],['demo-morgan','Morgan Lee',['A','C','F']],['demo-sam','Sam Taylor',['B','C','D']],['demo-robin','Robin Park',['A','B','G']]];
- for(const [id,name,blocks] of people){db.prepare('INSERT OR IGNORE INTO users(id,google_sub,email,domain,name,settings,verified_at,last_sync,created_at,last_login) VALUES(?,?,?,?,?,?,?,?,?,?)').run(id,id,id+'@example.invalid','example.invalid',name,JSON.stringify({...defaultSettings(),discoverable:true}),now,now,now,now);
+ for(const [id,name,blocks] of people){db.prepare('INSERT OR IGNORE INTO users(id,google_sub,email,domain,name,settings,verified_at,last_sync,created_at,last_login) VALUES(?,?,?,?,?,?,?,?,?,?)').run(id,id,id+'@example.invalid','example.invalid',name,JSON.stringify(defaultSettings()),now,now,now,now);
  for(const b of blocks)db.prepare('INSERT OR REPLACE INTO courses(user_id,id,name,section,room,url,verified_at,source,external_id) VALUES(?,?,?,?,?,?,?,?,?)').run(id,'demo-'+b,names[b],`Block ${b}`,'','https://classroom.google.com/',now,'classroom','demo-'+b);}
  for(const b of Object.keys(names))db.prepare('INSERT OR REPLACE INTO courses(user_id,id,name,section,room,url,verified_at,source,external_id) VALUES(?,?,?,?,?,?,?,?,?)').run('demo-user','demo-'+b,names[b],`Block ${b}`,settings.rooms[b],'https://classroom.google.com/',now,'classroom','demo-'+b);
  const assignments=[['B','1','Lab reflection: reaction rates','Summarize your observations and explain the effect of temperature.','2026-09-09T03:59:00Z'],['A','2','Read chapters 4–6','Annotate two passages to discuss in class.','2026-09-10T12:00:00Z'],['C','3','Functions practice set','Practice problems 1–12.','2026-09-11T03:59:00Z']];
@@ -26,13 +26,5 @@ export function seedDemo(db){
   {courseId:'demo-B',announcement:[{id:'lab',body:'Meet in the science lab tomorrow. Bring your goggles and lab notebook.',postedAt:new Date(now-3600000).toISOString()}],assignment:[],material:[]},
   {courseId:'demo-A',announcement:[],assignment:[],material:[{id:'reading',title:'Discussion questions',body:'Choose one of the prompts for our next seminar.',postedAt:new Date(now-7200000).toISOString()}]},
  ],now)(new Set(['demo-A','demo-B']));
- const clubs=[
-  ['demo-club-robotics','robotics','Robotics Team','Build, program, and compete with student-designed robots.','STEM','Tuesdays · 3:15 PM','Innovation Lab','["robots","engineering"]','published','approval'],
-  ['demo-club-newspaper','student-newspaper','Student Newspaper','Report school stories, take photos, and publish the weekly edition.','Media','Thursdays · Lunch','Library','["writing","photography"]','published','open'],
-  ['demo-club-outdoors','outdoors-club','Outdoors Club','Plan weekend hikes and local conservation projects.','Service','Fridays · 3:10 PM','Student Center','["outdoors","service"]','published','open'],
-  ['demo-club-draft','new-club-draft','New Club Draft','A private draft used to test the publishing workflow.','Other','TBD','TBD','[]','draft','approval']
- ];
- for(const club of clubs)db.prepare('INSERT OR IGNORE INTO clubs(id,slug,name,description,category,meeting_schedule,location,tags,visibility,membership_mode,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').run(...club,'demo-user',now,now);
- for(const membership of [['demo-club-robotics','demo-jamie','leader','active'],['demo-club-robotics','demo-user','member','pending'],['demo-club-newspaper','demo-morgan','leader','active'],['demo-club-newspaper','demo-user','member','active'],['demo-club-outdoors','demo-sam','leader','active']])db.prepare('INSERT OR IGNORE INTO club_memberships VALUES(?,?,?,?,?,?)').run(...membership,now,now);
  });
 }

@@ -11,7 +11,7 @@ const sections = {
   calendar: ['Calendar sync', 'sync', 'Google Apple iCal feed export subscription links'],
   devices: ['App & notifications', 'bell', 'install device push reminders icon name alerts'],
   access: ['App access', 'shield', 'developer api OAuth tokens permissions connected apps'],
-  privacy: ['Privacy & data', 'settings', 'classmates matching discovery offline reports reset export delete account diagnostics'],
+  privacy: ['Privacy & data', 'settings', 'offline reports reset export delete account diagnostics'],
 };
 export const settingsHash = () => /^#settings(?:\/|$)/.test(location.hash);
 export function currentSection() {

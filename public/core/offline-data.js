@@ -13,7 +13,7 @@ export function createOfflineSnapshot({data,blockNames={},rooms={},now=Date.now(
   exceptions:data.exceptions,
   settings:{
    grade:text(settings.grade),lunchVariant:text(settings.lunchVariant),lunchOrderDays:{...(settings.lunchOrderDays||{})},theme:text(settings.theme||'system'),palette:text(settings.palette||'evergreen'),density:settings.density==='compact'?'compact':'comfortable',appName:text(settings.appName||'Next Block'),offlineSchedule:true,fullAssignmentPage:settings.fullAssignmentPage??!!data.beta,
-   blockNames:{...blockNames},rooms:{...rooms},courseBlocks:{},hiddenCourses:[],discoverable:false,automaticBugReports:false
+   blockNames:{...blockNames},rooms:{...rooms},courseBlocks:{},automaticBugReports:false
   },
   firstName:text(data.user?.name).trim().split(/\s+/)[0]||'Student',
   assignments:(data.assignments||[]).filter(item=>item.course_visibility!=='hidden').map(item=>({
@@ -31,7 +31,7 @@ export function restoreOfflineSnapshot(snapshot,{now=Date.now()}={}){
  return {
   config:snapshot.config,exceptions:snapshot.exceptions,settings:snapshot.settings,
   user:{id:'offline',name:text(snapshot.firstName)||'Student',studentVerified:false,admin:false},
-  courses:[],assignments:snapshot.assignments,tasks:[],lunch:snapshot.lunch,announcements:[],feedStatus:[],removedCourses:[],clubs:[],
+  courses:[],assignments:snapshot.assignments,tasks:[],lunch:snapshot.lunch,announcements:[],feedStatus:[],removedCourses:[],
   demo:!!snapshot.demo,beta:!!snapshot.beta,serverNow:text(snapshot.serverNow),savedAt:snapshot.savedAt
  };
 }

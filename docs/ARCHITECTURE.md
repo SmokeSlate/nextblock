@@ -31,7 +31,7 @@ Apps Script login starts with a random ten-minute pairing state and a separate b
 
 Sessions use 32 random bytes. SQLite stores only the session token's SHA-256 hash, a CSRF token, local user ID, and expiry. HTTPS uses `__Host-` cookie names with Secure, HttpOnly, SameSite=Lax, and Path=/. Every session-authenticated account change requires both the configured Origin and the session CSRF header.
 
-Bridge cycles expire after five minutes and use one-use nonces. The central script and its Script Properties must remain operator-owned. If a student can edit the script or read the shared secret, Classroom membership can no longer be trusted for classmate matching.
+Bridge cycles expire after five minutes and use one-use nonces. The central script and its Script Properties must remain operator-owned. If a student can edit the script or read the shared secret, Classroom membership can no longer be trusted.
 
 Google sign-in requests identity scopes and discards the returned tokens after checking the Workspace identity. Apps Script keeps its own Classroom and Calendar authorization. Next Block encrypts Canvas OAuth credentials for background sync and links Canvas sign-in by school origin and Canvas user ID.
 
@@ -47,9 +47,7 @@ The local `auto_events` ledger remains the calendar source of truth. Node return
 
 SQLite contains school emails, course memberships, assignments, Classroom posts, preferences, tasks and event titles. Assignment and profile fields are not separately encrypted. Protect the host, volume, backups, `.env`, and Script Properties.
 
-Classmate matching requires both users to opt in, an exact shared Classroom course ID, the same school domain, and verification newer than 24 hours. Students may hide individual courses. The API never returns peer emails.
-
-The service worker caches a fixed public shell and never intercepts `/api/`, `/auth/`, `/bridge/`, or private calendar requests. With explicit device consent, the page sends a separate, whitelisted 24-hour snapshot to a private service-worker cache. It contains schedule presentation data, visible assignments, and lunch menus, but no API response, token, email, class chat, classmate list, or personal task.
+The service worker caches a fixed public shell and never intercepts `/api/`, `/auth/`, `/bridge/`, or private calendar requests. With explicit device consent, the page sends a separate, whitelisted 24-hour snapshot to a private service-worker cache. It contains schedule presentation data, visible assignments, and lunch menus, but no API response, token, email, or personal task.
 
 ## API outline
 
@@ -70,7 +68,6 @@ The service worker caches a fixed public shell and never intercepts `/api/`, `/a
 | `GET /api/bootstrap` | Current user's profile, courses, assignments, tasks, and schedule data |
 | `PATCH /api/settings` | Sanitized user preferences |
 | `POST /api/diagnostics/client-error` | Authenticated, optional browser failure report |
-| `GET /api/courses/:id/classmates` | Eligible opted-in participants in an owned course |
 | `/api/automation/*` | Mail review, schedules, feeds, buses, and automation settings |
 | `GET /calendar/:secret/:category.ics` | Revocable private calendar subscription |
 | `/api/admin/*` | Operator calendar, imports, and notices |

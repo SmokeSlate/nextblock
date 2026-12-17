@@ -3862,8 +3862,7 @@ public sealed class ClassesPage(WickCentralApi api, NativeNotifications notifica
                     Ui.OpenExternalAppOrBrowser(new Uri(WickCentralApi.ProductionOrigin, "#settings/classes")), compact: phone));
             else
             {
-                var privateForMatching = settings.HiddenCourses?.Contains(course.Id) == true;
-                actionViews.Add(Ui.ActionPill("More", "ellipsis", "info", () => MoreCourseActions(course, privateForMatching, settings), compact: phone));
+                actionViews.Add(Ui.ActionPill("More", "ellipsis", "info", () => MoreCourseActions(course), compact: phone));
             }
 
             if (phone)
@@ -3983,22 +3982,10 @@ public sealed class ClassesPage(WickCentralApi api, NativeNotifications notifica
         catch (Exception error) { await ShowError("Schedule block", error.Message); }
     }
 
-    private async Task MoreCourseActions(Course course, bool privateForMatching, ScheduleSettings settings)
+    private async Task MoreCourseActions(Course course)
     {
-        var matching = privateForMatching ? "Allow classmate matching" : "Hide from classmate matching";
-        var choice = await CourseMenu(course.Name, [matching, "Hide course", "Remove from Next Block"]);
-        if (choice == matching)
-        {
-            try
-            {
-                var excluded = (settings.HiddenCourses ?? []).ToHashSet();
-                if (!excluded.Add(course.Id)) excluded.Remove(course.Id);
-                await Api.UpdateScheduleSettings(new { hiddenCourses = excluded.ToList() });
-                await Reload();
-            }
-            catch (Exception error) { await ShowError("Classmate matching", error.Message); }
-        }
-        else if (choice == "Hide course") await ChangeVisibility(course.Id, "hidden");
+        var choice = await CourseMenu(course.Name, ["Hide course", "Remove from Next Block"]);
+        if (choice == "Hide course") await ChangeVisibility(course.Id, "hidden");
         else if (choice == "Remove from Next Block" && await ConfirmRemove(course.Name)) await ChangeVisibility(course.Id, "removed");
     }
 
@@ -4030,159 +4017,6 @@ public sealed class ClassesPage(WickCentralApi api, NativeNotifications notifica
 #else
         return DisplayAlert("Remove course?", $"{name} and its assignments will leave Next Block until you restore the course and sync again.", "Remove", "Cancel");
 #endif
-    }
-}
-
-public sealed class ClubsPage(WickCentralApi api, bool modal = false) : DataPage("Clubs", api, modal: modal)
-{
-    private string search = "";
-
-    protected override async Task Render()
-    {
-        var all = await Api.Clubs();
-        var clubs = all.Where(club => $"{club.Name} {club.Description} {club.Category} {string.Join(' ', club.Tags)}".Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
-        Body.Children.Clear();
-        SetPinnedHeader("Clubs", "Find your people");
-        var query = Ui.Input("Search clubs or interests");
-        query.Text = search;
-        query.Completed += async (_, _) => { search = query.Text?.Trim() ?? ""; await Reload(); };
-        Body.Children.Add(query);
-        var mine = clubs.Where(club => club.Membership?.Status is "active" or "pending").ToList();
-        if (mine.Count > 0)
-        {
-            Body.Children.Add(Ui.Heading("My clubs"));
-            Body.Children.Add(Ui.CardGrid(mine.Select(ClubCard).Cast<View>().ToList()));
-        }
-        Body.Children.Add(Ui.Heading("Discover clubs"));
-        if (clubs.Count == 0) Body.Children.Add(Ui.Empty("No clubs match", "Try another search or check back later."));
-        else Body.Children.Add(Ui.CardGrid(clubs.Select(ClubCard).Cast<View>().ToList()));
-    }
-
-    private Border ClubCard(Club club)
-    {
-        var status = club.Membership?.Status == "pending" ? "Pending approval" : club.Membership?.Status == "active" ? club.Membership.Role == "leader" ? "Leader" : "Joined" : club.Category ?? "Student club";
-        var card = Ui.Card(Ui.Eyebrow(status), Ui.Label(club.Name), Ui.Detail(club.Description ?? "Details are coming soon."),
-            Ui.Detail($"{club.MeetingSchedule ?? "Time TBA"} · {club.Location ?? "Location TBA"} · {club.ActiveCount} members"));
-        card.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () => await OpenClub(club)) });
-        return card;
-    }
-
-    private async Task OpenClub(Club club)
-    {
-        var detail = await Api.Club(club.Id);
-        var page = new ContentPage { Title = detail.Name, Padding = new Thickness(22, 28) };
-        page.SetDynamicResource(BackgroundColorProperty, "Page");
-        var body = new VerticalStackLayout { Spacing = 10 };
-        page.Content = new ScrollView { Content = body };
-        body.Children.Add(Ui.PageHeader(detail.Name, detail.Category ?? "Student club"));
-        body.Children.Add(Ui.Card(Ui.Label(detail.Description ?? "No description yet."), Ui.Detail($"Meets: {detail.MeetingSchedule ?? "To be announced"}"),
-            Ui.Detail($"Location: {detail.Location ?? "To be announced"}"), Ui.Detail($"Members: {detail.ActiveCount}"),
-            Ui.Detail($"Joining: {(detail.MembershipMode == "open" ? "Open to students" : "Request approval")}")));
-        if (detail.Leaders.Count > 0) body.Children.Add(Ui.Detail("Led by " + string.Join(", ", detail.Leaders.Select(person => person.Name))));
-        if (Uri.TryCreate(detail.WebsiteUrl, UriKind.Absolute, out var website) && website.Scheme == Uri.UriSchemeHttps)
-            body.Children.Add(Ui.QuietAction("Club website", async (_, _) => await Browser.Default.OpenAsync(website, BrowserLaunchMode.SystemPreferred)));
-        if (detail.Membership is null || detail.Membership.Status == "declined")
-            body.Children.Add(Ui.Action(detail.MembershipMode == "open" ? "Join club" : "Request to join", async (_, _) =>
-            {
-                try { await Api.JoinClub(detail.Id); await Navigation.PopModalAsync(); await Reload(); }
-                catch (Exception error) { await ShowError("Club", error.Message); }
-            }));
-        else if (detail.Membership.Role != "leader")
-            body.Children.Add(Ui.QuietAction(detail.Membership.Status == "pending" ? "Cancel request" : "Leave club", async (_, _) =>
-            {
-                try { await Api.LeaveClub(detail.Id); await Navigation.PopModalAsync(); await Reload(); }
-                catch (Exception error) { await ShowError("Club", error.Message); }
-            }));
-        if (detail.Membership is { Role: "leader", Status: "active" })
-            body.Children.Add(Ui.QuietAction("Manage roster", async (_, _) => await OpenRoster(detail)));
-        body.Children.Add(Ui.QuietAction("Close", async (_, _) => await Navigation.PopModalAsync()));
-        await Navigation.PushModalAsync(page);
-    }
-
-    private async Task OpenRoster(Club club)
-    {
-        var members = await Api.ClubRoster(club.Id);
-        var page = new ContentPage { Title = "Club roster", Padding = new Thickness(22, 28) };
-        page.SetDynamicResource(BackgroundColorProperty, "Page");
-        var body = new VerticalStackLayout { Spacing = 8, Children = { Ui.PageHeader(club.Name, "Membership requests and leaders") } };
-        foreach (var member in members)
-        {
-            var card = Ui.Card(Ui.Label(member.Name), Ui.Detail($"{member.Status} · {member.Role}"));
-            if (member.Status == "pending")
-            {
-                card.Content = new VerticalStackLayout { Spacing = 8, Children =
-                {
-                    Ui.Label(member.Name), Ui.Detail("Pending approval"),
-                    Ui.QuietAction("Approve", async (_, _) => await UpdateMember(club, member, "active", "member")),
-                    Ui.QuietAction("Decline", async (_, _) => await UpdateMember(club, member, "declined", "member"))
-                } };
-            }
-            body.Children.Add(card);
-        }
-        body.Children.Add(Ui.QuietAction("Done", async (_, _) => await Navigation.PopModalAsync()));
-        page.Content = new ScrollView { Content = body };
-        await Navigation.PushModalAsync(page);
-    }
-
-    private async Task UpdateMember(Club club, ClubMember member, string status, string role)
-    {
-        try
-        {
-            await Api.ManageClubMember(club.Id, member.Id, status, role);
-            await Navigation.PopModalAsync();
-            await OpenRoster(club);
-        }
-        catch (Exception error) { await ShowError("Club roster", error.Message); }
-    }
-}
-
-public sealed class ChatPage(WickCentralApi api, bool modal = false) : DataPage("Chat", api, modal: modal)
-{
-    private string? selectedCourseId;
-
-    protected override async Task Render()
-    {
-        var courses = (await Api.Courses()).Where(course => course.ChatEnabled && course.Visibility != "hidden" && course.Visibility != "removed").ToList();
-        Body.Children.Clear();
-        SetPinnedHeader("Class chat", "Approved classes");
-        if (courses.Count == 0)
-        {
-            Body.Children.Add(Ui.Empty("No class chats yet", "When your school approves a current class, its conversation will appear here."));
-            return;
-        }
-        if (!courses.Any(course => course.Id == selectedCourseId)) selectedCourseId = courses[0].Id;
-        var selector = new HorizontalStackLayout { Spacing = 8 };
-        foreach (var course in courses)
-        {
-            var button = Ui.QuietAction(course.Name, async (_, _) => { selectedCourseId = course.Id; await Reload(); });
-            button.SetDynamicResource(Button.BackgroundColorProperty, selectedCourseId == course.Id ? "Accent" : "AccentSoft");
-            button.SetDynamicResource(Button.TextColorProperty, selectedCourseId == course.Id ? "OnAccent" : "Accent");
-            selector.Children.Add(button);
-        }
-        Body.Children.Add(new ScrollView { Orientation = ScrollOrientation.Horizontal, Content = selector, HorizontalScrollBarVisibility = ScrollBarVisibility.Never });
-        var selected = courses.Single(course => course.Id == selectedCourseId);
-        var thread = await Api.Chat(selected.Id);
-        Body.Children.Add(Ui.Heading(selected.Name));
-        var messages = new VerticalStackLayout { Spacing = 8 };
-        foreach (var message in thread.Messages)
-        {
-            var card = Ui.Card(Ui.Eyebrow(message.Mine ? "You" : message.Author), Ui.Label(message.Body), Ui.Detail(DateTimeOffset.FromUnixTimeMilliseconds(message.CreatedAt).ToLocalTime().ToString("MMM d, h:mm tt")));
-            card.HorizontalOptions = message.Mine ? LayoutOptions.End : LayoutOptions.Start;
-            card.MaximumWidthRequest = 640;
-            if (message.Mine) card.SetDynamicResource(Border.BackgroundColorProperty, "AccentSoft");
-            messages.Children.Add(card);
-        }
-        if (thread.Messages.Count == 0) messages.Children.Add(Ui.Empty("No messages yet", "Start the conversation with your class."));
-        Body.Children.Add(messages);
-        var compose = Ui.Input($"Message {selected.Name}");
-        compose.MaxLength = 1000;
-        var send = Ui.Action("Send", async (_, _) =>
-        {
-            if (string.IsNullOrWhiteSpace(compose.Text)) return;
-            try { await Api.SendChat(selected.Id, compose.Text.Trim()); compose.Text = ""; await Reload(); }
-            catch (Exception error) { await ShowError("Class chat", error.Message); }
-        });
-        Body.Children.Add(Ui.Card(compose, send, Ui.Detail("Display names only. Membership is checked when you read or send.")));
     }
 }
 
@@ -4800,15 +4634,6 @@ public sealed class SettingsPage(WickCentralApi api, NativeNotifications notific
         accountColumn.Children.Add(Ui.Card(Ui.Eyebrow("Connected account"), Ui.Label(profile.Name), Ui.Detail(profile.Email), Ui.Detail($"Classroom sync: {profile.BridgeState}")));
         accountColumn.Children.Add(Ui.ActionPill("Manage school connections", "arrow.up.right", "external", () => Browser.Default.OpenAsync(new Uri(WickCentralApi.ProductionOrigin, "#settings"), BrowserLaunchMode.External)));
         if (!string.IsNullOrWhiteSpace(profile.SyncError)) accountColumn.Children.Add(Ui.Card(Ui.Label(profile.SyncError)));
-        accountColumn.Children.Add(Ui.Heading("Classmate matching"));
-        var discoverable = new Switch { IsToggled = schedule.Discoverable };
-        discoverable.SetDynamicResource(Switch.OnColorProperty, "Accent");
-        discoverable.Toggled += async (_, args) =>
-        {
-            try { schedule = await Api.UpdateScheduleSettings(new { discoverable = args.Value }); }
-            catch (Exception error) { discoverable.IsToggled = schedule.Discoverable; await ShowError("Classmate matching", error.Message); }
-        };
-        accountColumn.Children.Add(Ui.Card(Ui.Label("Show me to classmates"), Ui.Detail("Only verified students in the exact same imported course can appear. Hide individual classes in Classes."), discoverable));
         accountColumn.Children.Add(Ui.Heading("Reminder preferences"));
         foreach (var (label, current, update) in new (string, bool, Func<bool, NotificationPreferences>)[]
         {

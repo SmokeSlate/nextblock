@@ -4,7 +4,7 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {initAutomation} from './automation/store.mjs';
 import {defaultConfig} from '../public/core/schedule.js';
-export const defaultSettings=()=>({grade:'',lunchVariant:'',lunchOrderDays:{},theme:'system',density:'comfortable',appName:'Next Block',discoverable:false,offlineSchedule:false,automaticBugReports:true,setupVersion:0,setupStage:'profile',blockNames:{},rooms:{},courseBlocks:{},hiddenCourses:[]});
+export const defaultSettings=()=>({grade:'',lunchVariant:'',lunchOrderDays:{},theme:'system',density:'comfortable',appName:'Next Block',offlineSchedule:false,automaticBugReports:true,setupVersion:0,setupStage:'profile',blockNames:{},rooms:{},courseBlocks:{}});
 export function openDatabase(file){
  if(file!==':memory:')mkdirSync(path.dirname(file),{recursive:true,mode:0o700});
  const db=new DatabaseSync(file);db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
@@ -64,14 +64,6 @@ export function openDatabase(file){
  CREATE TABLE IF NOT EXISTS audit(id TEXT PRIMARY KEY,actor TEXT NOT NULL,action TEXT NOT NULL,detail TEXT NOT NULL,created_at INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS bug_reports(id TEXT PRIMARY KEY,fingerprint TEXT UNIQUE NOT NULL,source TEXT NOT NULL CHECK(source IN ('server','browser','apps-script')),severity TEXT NOT NULL CHECK(severity IN ('warning','error','fatal')),message TEXT NOT NULL,stack TEXT NOT NULL,context TEXT NOT NULL,actor_hash TEXT NOT NULL,first_seen INTEGER NOT NULL,last_seen INTEGER NOT NULL,occurrences INTEGER NOT NULL DEFAULT 1,status TEXT NOT NULL CHECK(status IN ('open','resolved')),resolved_at INTEGER,resolved_by TEXT REFERENCES users(id) ON DELETE SET NULL);
  CREATE INDEX IF NOT EXISTS bug_report_queue ON bug_reports(status,last_seen DESC);
- CREATE TABLE IF NOT EXISTS course_chat_approvals(course_id TEXT PRIMARY KEY,source TEXT NOT NULL,name TEXT NOT NULL,enabled INTEGER NOT NULL DEFAULT 1,approved_by TEXT REFERENCES users(id) ON DELETE SET NULL,approved_at INTEGER NOT NULL);
- CREATE TABLE IF NOT EXISTS course_chat_messages(id TEXT PRIMARY KEY,course_id TEXT NOT NULL,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,body TEXT NOT NULL,created_at INTEGER NOT NULL);
- CREATE INDEX IF NOT EXISTS course_chat_message_order ON course_chat_messages(course_id,created_at);
- CREATE TABLE IF NOT EXISTS clubs(id TEXT PRIMARY KEY,slug TEXT UNIQUE NOT NULL,name TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',category TEXT NOT NULL DEFAULT '',meeting_schedule TEXT NOT NULL DEFAULT '',location TEXT NOT NULL DEFAULT '',website_url TEXT NOT NULL DEFAULT '',tags TEXT NOT NULL DEFAULT '[]',visibility TEXT NOT NULL CHECK(visibility IN ('draft','published','archived')),membership_mode TEXT NOT NULL CHECK(membership_mode IN ('open','approval')),created_by TEXT REFERENCES users(id) ON DELETE SET NULL,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL);
- CREATE TABLE IF NOT EXISTS club_memberships(club_id TEXT NOT NULL REFERENCES clubs(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,role TEXT NOT NULL CHECK(role IN ('member','leader')),status TEXT NOT NULL CHECK(status IN ('pending','active','declined')),joined_at INTEGER NOT NULL,updated_at INTEGER NOT NULL,PRIMARY KEY(club_id,user_id));
- CREATE INDEX IF NOT EXISTS club_membership_users ON club_memberships(user_id,status);
- CREATE INDEX IF NOT EXISTS club_directory ON clubs(visibility,name);
- CREATE INDEX IF NOT EXISTS club_membership_roster ON club_memberships(club_id,status,role);
  PRAGMA user_version=1;
  `);
  for(const table of ['api_tokens','oauth_clients']){
@@ -117,6 +109,8 @@ export function openDatabase(file){
  if(!canvasColumns.has('failure_count'))db.exec('ALTER TABLE canvas_connections ADD COLUMN failure_count INTEGER NOT NULL DEFAULT 0');
  db.exec("UPDATE canvas_connections SET next_attempt_at=COALESCE(next_attempt_at,last_sync+1800000,connected_at) WHERE credentials IS NOT NULL AND revoked_at IS NULL AND sync_state!='blocked'");
  if(!db.prepare("SELECT key FROM settings WHERE key='school'").get())db.prepare('INSERT INTO settings VALUES(?,?)').run('school',JSON.stringify(defaultConfig(new Date().getUTCMonth()<7?new Date().getUTCFullYear()-1:new Date().getUTCFullYear())));
+ db.exec(`UPDATE users SET settings=json_remove(settings,'$.discoverable','$.hiddenCourses')
+          WHERE json_valid(settings) AND (json_type(settings,'$.discoverable') IS NOT NULL OR json_type(settings,'$.hiddenCourses') IS NOT NULL)`);
  initAutomation(db);
  return db;
 }
@@ -148,12 +142,4 @@ export function publicUser(u,env){
  const bridgeConnected=env.demo||bridgeState!=='disconnected'&&bridgeState!=='revoked',lastSync=joined?u.bridge_last_success||null:u.last_sync||null,syncStale=!!bridgeConnected&&!env.demo&&(bridgeState==='silent'||bridgeState==='stale'||!joined&&!lastSync);
  const stateError=bridgeState==='silent'?'Google Classroom connected, but its first verified sync never arrived. Reopen Apps Script from Settings to finish authorization.':bridgeState==='stale'?'Google Classroom sync has stopped. Reconnect Apps Script to renew permission and repair the background trigger.':null;
  return {id:u.id,name:u.name,photoUrl:u.photo_url||'',email:u.email,domain:u.domain,studentVerified:!!verified,accountStatus:u.account_status||'active',admin:isAdmin(u,env),lastSync,syncError:stateError||u.sync_error||null,syncStale,bridgeConnected,bridgeState};
-}
-export function classmates(db,user,courseId,env){
- const settings=JSON.parse(user.settings);if(!settings.discoverable)return [];
- const fresh=Date.now()-86400000;
- const member=db.prepare('SELECT id FROM courses WHERE user_id=? AND id=? AND verified_at>?').get(user.id,courseId,fresh);
- if(!member||settings.hiddenCourses?.includes(courseId))return [];
- return db.prepare('SELECT u.id,u.name,u.settings FROM users u JOIN courses c ON c.user_id=u.id WHERE c.id=? AND c.verified_at>? AND u.domain=? AND u.id<>? AND u.verified_at>? ORDER BY u.name').all(courseId,fresh,user.domain,user.id,fresh)
- .filter(u=>{const s=JSON.parse(u.settings);return s.discoverable&&!s.hiddenCourses?.includes(courseId);}).map(u=>({id:u.id,name:u.name}));
 }

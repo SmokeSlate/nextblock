@@ -22,14 +22,12 @@ Parity target: the public `codebytaaron/wickcentral-north-school-app` repository
 
 ## Additions
 
-Google school sign-in, active-student verification, own-course/assignment/submission sync, pagination and revocation handling; opt-in exact-course matching; per-course privacy; personal reminders; custom bell schedules and per-lunch variants; early dismissal/delay clipping; explicit rotation pauses/resets; an administrator calendar/review/notice console; export/disconnect/delete controls; encrypted Google credentials; Docker/HTTPS deployment files; tests and operational documentation.
+Google school sign-in, active-student verification, own-course/assignment/submission sync, pagination and revocation handling; personal reminders; custom bell schedules and per-lunch variants; early dismissal/delay clipping; explicit rotation pauses/resets; an administrator calendar/review/notice console; export/disconnect/delete controls; encrypted Google credentials; Docker/HTTPS deployment files; tests and operational documentation.
 
 ## Intentional differences
 
 The original onboarding grade labels conflicted with its actual timetable. They are not repeated as factual grade assignments. The redesigned app requires school verification rather than silently assigning all high-school students to the wrong lunch group.
 
 The original fallback calendar was for 2025–26 and its scraper could classify ambiguous events as days off. This app starts unverified and requires review before imported school events alter the rotation. Current published reference dates are bundled for review, not silently approved.
-
-Classmate detection is not a full roster extractor. It can show participating, opted-in students in the same actual Classroom course. It does not invent classmates for non-Classroom classes, use similar course names as proof, or reveal nonparticipants.
 
 Cross-platform delivery is through the PWA. There are no signed native binaries or background push notifications. Calendar export is a snapshot; Classroom changes occur in Google Classroom itself. “Feature parity” applies to the inspected source functions above, not to all hypothetical features a school app might provide.

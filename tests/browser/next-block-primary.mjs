@@ -84,7 +84,7 @@ try {
   await admin.click('.admin-toolbar [data-admin-tab="diagnostics"]');
   assert.deepEqual(await adminTabs.boundingBox(),pinned,'Pinned admin tabs jumped on a short page');
   await admin.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
-  for (const section of ['students','clubs','chats']) {
+  for (const section of ['students']) {
     await admin.click('[data-admin-tab="'+section+'"]');
     await admin.fill('#admin-search','alex');
     await admin.waitForTimeout(300);

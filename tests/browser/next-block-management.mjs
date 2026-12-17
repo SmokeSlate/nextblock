@@ -66,7 +66,7 @@ try {
   for(const width of [1280,390]){
     await p.setViewportSize({width,height:840});
     await p.goto(origin+'/manage#admin');
-    for(const id of ['calendar','year','imports','students','clubs','chats','notices','diagnostics','analytics','overview']){
+    for(const id of ['calendar','year','imports','students','notices','diagnostics','analytics','overview']){
       await p.click('.admin-toolbar [data-admin-tab="'+id+'"]');
       if(id==='students')await p.waitForSelector('#admin-search');
       if(id==='analytics')await p.waitForFunction(()=>!document.querySelector('#admin-analytics')?.textContent.includes('Loading'));
@@ -74,7 +74,7 @@ try {
       const overflow=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
       assert(overflow<=1, id+' overflow '+overflow);
     }
-    for(const [section,selector] of Object.entries({connections:'#classroom-sync',devices:'#pwa-form',privacy:'#discovery',profile:'#profile-form',developer:'[data-action="new-api-token"]',blocks:'#blocks-form'})){
+    for(const [section,selector] of Object.entries({connections:'#classroom-sync',devices:'#pwa-form',privacy:'#offline-schedule',profile:'#profile-form',developer:'[data-action="new-api-token"]',blocks:'#blocks-form'})){
       await p.goto(origin+'/manage?section='+section+'#settings');
       await p.waitForSelector(selector);
       if(section==='connections')await shot('connections'+width);

@@ -26,7 +26,6 @@ export function cleanSettings(db,userId){
  const settings=JSON.parse(row.settings),ids=new Set(db.prepare('SELECT id FROM courses WHERE user_id=?').all(userId).map(x=>x.id));
  settings.courseBlocks=Object.fromEntries(Object.entries(settings.courseBlocks||{}).filter(([id])=>ids.has(id)));
  if(settings.courseNames)settings.courseNames=Object.fromEntries(Object.entries(settings.courseNames).filter(([id])=>ids.has(id)));
- settings.hiddenCourses=(settings.hiddenCourses||[]).filter(id=>ids.has(id));
  db.prepare('UPDATE users SET settings=? WHERE id=?').run(JSON.stringify(settings),userId);
 }
 function autoMapCourses(db,userId){

@@ -20,13 +20,12 @@ Add `start=YYYY-MM-DD` to choose the first day. The schedule accepts 1 to 90 day
 
 ## Permissions and resources
 
-A write permission includes reading that resource. Course names, block mappings, privacy exclusions and manual classes in settings also require the corresponding course permission. Course access does not automatically include classmates, chat or stream posts. Permissions never override membership checks or grant administrator access.
+A write permission includes reading that resource. Course names, block mappings and manual classes in settings also require the corresponding course permission. Course access does not automatically include stream posts. Permissions never override membership checks or grant administrator access.
 
 - **Profile and settings** `GET /me` uses `profile:read`. Use `settings:read` or `settings:write` for `/settings`.
 - **Classes** `GET /courses` lists courses with names, blocks and visibility. Use `PATCH /courses/{id}` to change a mapping or visibility.
 - **School day** Read `/schedule`, `/lunch` and `/announcements` with their respective read permissions. `/calendar.ics` returns a schedule snapshot.
 - **Work** Read imported work at `/assignments`. Create and edit personal work with `/tasks`. Use `/notifications` for notification preferences.
-- **Community** Classmates, chat, clubs and club rosters have separate permissions. School and club rules still apply.
 
 See the [OpenAPI reference](https://nextblock.fyi/api/v1/openapi.json) for routes and required scopes, and [authorization metadata](https://nextblock.fyi/.well-known/oauth-authorization-server) for the supported scope list.
 

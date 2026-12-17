@@ -243,12 +243,11 @@ tap_after_scrolling("Check for updates")
 wait_for_label("Check again")
 capture("app-updates", ("App updates", "Check again", "Close"), modal=True)
 tap_label("Close")
-for label, name in (("Clubs", "clubs"), ("Class chat", "chat"), ("Alerts inbox", "alerts")):
-    tap_after_scrolling(label)
-    title = {"Clubs": "Find your people", "Class chat": "Class chat", "Alerts inbox": "Alerts"}[label]
-    wait_for_label("Close")
-    capture(name, (title, "Close"), modal=True)
-    tap_label("Close")
+
+tap_after_scrolling("Alerts inbox")
+wait_for_label("Close")
+capture("alerts", ("Alerts", "Close"), modal=True)
+tap_label("Close")
 
 if failures:
     raise SystemExit("Visual checks failed:\n" + "\n".join(failures))
