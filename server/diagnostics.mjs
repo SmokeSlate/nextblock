@@ -15,11 +15,9 @@ export function diagnosticRoute(value){
  route=route.replace(/^\/api\/assignments\/[^/]+\/[^/]+/,'/api/assignments/[course]/[assignment]')
   .replace(/^\/api\/courses\/[^/]+/,'/api/courses/[course]')
   .replace(/^\/api\/tasks\/[^/]+/,'/api/tasks/[task]')
-  .replace(/^\/api\/clubs\/[^/]+/,'/api/clubs/[club]')
   .replace(/^\/api\/developer\/tokens\/[^/]+/,'/api/developer/tokens/[token]')
   .replace(/^\/api\/admin\/students\/[^/]+/,'/api/admin/students/[student]')
   .replace(/^\/api\/admin\/bug-reports\/[^/]+/,'/api/admin/bug-reports/[report]')
-  .replace(/^\/api\/admin\/course-chat-messages\/[^/]+/,'/api/admin/course-chat-messages/[message]')
   .replace(/^\/api\/v1\/(tasks|courses)\/[^/]+/,(_match,type)=>`/api/v1/${type}/[id]`);
  return route.slice(0,300);
 }

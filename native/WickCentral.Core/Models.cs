@@ -34,8 +34,7 @@ public sealed record Course(
     [property: JsonPropertyName("block")] string? Block,
     [property: JsonPropertyName("url")] string? Url,
     [property: JsonPropertyName("source")] string? Source,
-    [property: JsonPropertyName("visibility")] string? Visibility,
-    [property: JsonPropertyName("chatEnabled")] bool ChatEnabled = false);
+    [property: JsonPropertyName("visibility")] string? Visibility);
 
 public sealed record ManualClass(
     [property: JsonPropertyName("id")] string Id,
@@ -83,10 +82,6 @@ public sealed record Assignment(
     [JsonIgnore] public bool Visible => CourseVisibility is not ("hidden" or "removed");
 }
 
-public sealed record ClubLeader(
-    [property: JsonPropertyName("id")] string Id,
-    [property: JsonPropertyName("name")] string Name);
-
 public sealed record RemovedCourse(
     [property: JsonPropertyName("id")] string Id,
     [property: JsonPropertyName("name")] string Name,
@@ -95,41 +90,6 @@ public sealed record RemovedCourse(
 public sealed record CourseList(
     [property: JsonPropertyName("data")] List<Course> Data,
     [property: JsonPropertyName("removed")] List<RemovedCourse> Removed);
-
-public sealed record ClubMembership(
-    [property: JsonPropertyName("role")] string Role,
-    [property: JsonPropertyName("status")] string Status);
-
-public sealed record Club(
-    [property: JsonPropertyName("id")] string Id,
-    [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("description")] string? Description,
-    [property: JsonPropertyName("category")] string? Category,
-    [property: JsonPropertyName("meeting_schedule")] string? MeetingSchedule,
-    [property: JsonPropertyName("location")] string? Location,
-    [property: JsonPropertyName("website_url")] string? WebsiteUrl,
-    [property: JsonPropertyName("membership_mode")] string MembershipMode,
-    [property: JsonPropertyName("activeCount")] int ActiveCount,
-    [property: JsonPropertyName("membership")] ClubMembership? Membership,
-    [property: JsonPropertyName("leaders")] List<ClubLeader> Leaders,
-    [property: JsonPropertyName("tags")] List<string> Tags);
-
-public sealed record ClubMember(
-    [property: JsonPropertyName("id")] string Id,
-    [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("role")] string Role,
-    [property: JsonPropertyName("status")] string Status);
-
-public sealed record ChatMessage(
-    [property: JsonPropertyName("id")] string Id,
-    [property: JsonPropertyName("body")] string Body,
-    [property: JsonPropertyName("author")] string Author,
-    [property: JsonPropertyName("mine")] bool Mine,
-    [property: JsonPropertyName("created_at")] long CreatedAt);
-
-public sealed record ChatThread(
-    [property: JsonPropertyName("course")] Course Course,
-    [property: JsonPropertyName("messages")] List<ChatMessage> Messages);
 
 public sealed record PersonalTask(
     [property: JsonPropertyName("id")] string Id,

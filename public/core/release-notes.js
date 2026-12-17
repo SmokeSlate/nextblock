@@ -18,7 +18,6 @@ export const RELEASES=[
    'Google and Canvas support OAuth sign-in when configured. Existing users can link Canvas in Settings.',
    'North lunch menus have clearer sections and day navigation.',
    'The preview includes updated planner dates and notification handling.',
-   'Clubs and Class chat are deprecated. Open them from Deprecated features in Help & updates.',
    'Schedule keeps the date picker and Day, Week, and Month controls visible as you scroll. Select a date in Week to open its day.'
   ]
  },
@@ -35,7 +34,7 @@ export const RELEASES=[
   changes:[
    'Admin now opens to a configuration overview with required setup, service readiness, pending reviews, and recent changes.',
    'Server-managed integration status is visible without exposing tokens, keys, shared secrets, or private feed URLs.',
-   'Student, club, and class-chat administration now includes search and clearer record counts.',
+   'Student administration now includes search and clearer record counts.',
    'Canvas access tokens can be connected separately by every user while the Canvas site remains administrator-controlled.',
    'Classroom connections now track verified setup, missing first cycles, stopped heartbeats, and recovery as separate states.'
   ]
@@ -62,9 +61,8 @@ export const RELEASES=[
   ]
  },
  {
-  version:'1.4.0',date:'September 23, 2026',title:'A real chat space and personal lunch-order days',
+  version:'1.4.0',date:'September 23, 2026',title:'Personal lunch-order days',
   changes:[
-   'Class chat now has its own responsive workspace with class switching, message grouping, automatic refresh, and a compact composer.',
    'Students can set Eat then meet or Meet then eat for any date directly from the schedule.',
    'Personal lunch-order days update schedule views and calendar output for that student only.'
   ]
@@ -76,7 +74,6 @@ export const RELEASES=[
    'A Study Hall or Free immediately before lunch appears as one full Free period.',
    'Classroom and Canvas can map strong, unambiguous block labels automatically.',
    'Display names default to a first name and custom names now survive later Google syncs.',
-   'Administrators can approve a private group chat for individual classes.',
    'Canvas work with no online turn-in can be marked done inside Next Block.',
    'Email and bus automation have been removed. Calendar sync now has its own smaller setup page.',
    'Assignment status chips now share one baseline and height.'

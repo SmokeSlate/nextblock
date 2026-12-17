@@ -16,7 +16,6 @@ import {daySchedule,addDays,schoolDate,guessBlock} from '../public/core/schedule
 import {schedulePresentation} from '../public/core/schedule-presentation.js';
 import {createCanvasService} from './canvas.mjs';
 import {cleanSettings,assignmentViews,courseViews,mergeCourseNames,setAssignmentCompletion,setCourseDisposition} from './academic-store.mjs';
-import {adminChatCourses,courseChatFlags,deleteCourseChatMessage,listCourseChat,postCourseChat,setCourseChatApproval} from './course-chat.mjs';
 import {defaultDisplayName} from './profile.mjs';
 import {createNotificationService} from './notifications.mjs';
 import {createNativePush} from './native-push.mjs';
@@ -26,7 +25,6 @@ import {apiV1Route,authenticateApiToken,issueApiToken,listApiTokens,openApiSpec,
 import {authenticateOAuthAccess,authorizationRequest,beginNativeAuthorization,consentPage,exchangeOAuthToken,exchangeWebviewSession,finishAuthorization,finishNativeAuthorization,listOAuthClients,listOAuthGrants,nativeAuthorization,nativeConsentPage,oauthMetadata,pollNativeAuthorization,readOAuthForm,registerOAuthClient,revokeOAuthClient,revokeOAuthGrant,revokeOAuthToken} from './oauth.mjs';
 import {beginProviderLogin,completeProviderLogin,loginProviders,PROVIDER_LOGIN_TTL,takeProviderAttempt} from './provider-auth.mjs';
 import {appsScriptRuntime} from './apps-script-runtime.mjs';
-import {clubDirectory,clubDetail,createClub,updateClub,joinClub,leaveClub,clubRoster,manageClubMember} from './clubs.mjs';
 import {studentDirectory,studentDirectoryPage,updateStudentPolicy} from './student-admin.mjs';
 import {createDiagnostics,diagnosticRoute} from './diagnostics.mjs';
 import {adminConfigurationView} from './admin-configuration.mjs';
@@ -252,7 +250,7 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,nat
    if(pathname==='/api/pwa'&&method==='PUT')return json(res,{ok:true,pwa:savePwaCustomization(db,user,await readJson(req,3_000_000))});
    if(pathname==='/api/pwa/icon'&&method==='DELETE')return json(res,{ok:true,pwa:removePwaIcon(db,user)});
    if(pathname==='/api/bootstrap'&&method==='GET'){
-    const learning=courseViews(db,user.id),chat=courseChatFlags(db,user.id),courses=learning.courses.map(c=>({...c,suggestedBlock:guessBlock(c),chatEnabled:chat.get(c.id)||false}));
+    const learning=courseViews(db,user.id),courses=learning.courses.map(c=>({...c,suggestedBlock:guessBlock(c)}));
     const canvasView=canvasOps.view(user.id);if(!profile.admin)delete canvasView.origin;
     canvasView.oauth=loginProviders(env).canvas;
     if(canvasView.oauth){
@@ -261,7 +259,7 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,nat
     return json(res,{user:profile,googleLinkAvailable:loginProviders(env).google&&!hasSchoolEmailIdentity(user),csrf:session.csrf,settings:JSON.parse(user.settings),pwa:pwaState(db,user),config:getConfig(db),exceptions:getExceptions(db),courses,apiScopes:permissions,apiTokens:listApiTokens(db,user.id),oauthClients:listOAuthClients(db,user.id),oauthGrants:listOAuthGrants(db,user.id),
      assignments:assignmentViews(db,user.id),removedCourses:learning.removed,canvas:canvasView,
      tasks:listTasks(db,user.id),
-     clubs:clubDirectory(db,user.id),lunch:lunchView(db),announcements:db.prepare('SELECT * FROM announcements ORDER BY start_date DESC').all(),feedStatus:db.prepare('SELECT kind,last_attempt,last_success,error FROM feed_status').all(),demo:env.demo,beta:!!env.beta,serverNow:env.demo?'2026-09-08T13:47:00.000Z':new Date().toISOString()});
+     lunch:lunchView(db),announcements:db.prepare('SELECT * FROM announcements ORDER BY start_date DESC').all(),feedStatus:db.prepare('SELECT kind,last_attempt,last_success,error FROM feed_status').all(),demo:env.demo,beta:!!env.beta,serverNow:env.demo?'2026-09-08T13:47:00.000Z':new Date().toISOString()});
    }
    if(pathname==='/api/settings'&&method==='PATCH'){
     const body=validateSettings(await readJson(req));const before=JSON.parse(db.prepare('SELECT settings FROM users WHERE id=?').get(user.id).settings);
@@ -291,21 +289,8 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,nat
    if(['/api/canvas','/api/admin/canvas'].includes(pathname)&&method==='DELETE')return json(res,canvasOps.disconnect(user.id));
    const dispositionMatch=pathname.match(/^\/api\/courses\/([^/]+)\/disposition$/);
    if(dispositionMatch&&method==='PATCH'){const id=decodeURIComponent(dispositionMatch[1]),body=object(await readJson(req)),result=setCourseDisposition(db,user.id,id,body.disposition);try{reconcileLocal(db,env,user.id);}catch{}return json(res,result);}
-   const chatMatch=pathname.match(/^\/api\/courses\/([^/]+)\/chat$/);
-   if(chatMatch&&method==='GET')return json(res,listCourseChat(db,env,user,decodeURIComponent(chatMatch[1])));
-   if(chatMatch&&method==='POST'){const body=object(await readJson(req));return json(res,{message:postCourseChat(db,env,user,decodeURIComponent(chatMatch[1]),body.body)},201);}
    const completionMatch=pathname.match(/^\/api\/assignments\/([^/]+)\/([^/]+)\/completion$/);
    if(completionMatch&&method==='PATCH'){const body=object(await readJson(req));return json(res,setAssignmentCompletion(db,user.id,decodeURIComponent(completionMatch[1]),decodeURIComponent(completionMatch[2]),body.done));}
-   const clubMatch=pathname.match(/^\/api\/clubs\/([^/]+)$/);
-   if(pathname==='/api/clubs'&&method==='GET')return json(res,{clubs:clubDirectory(db,user.id)});
-   if(clubMatch&&method==='GET')return json(res,{club:clubDetail(db,user.id,decodeURIComponent(clubMatch[1]))});
-   const clubMembershipMatch=pathname.match(/^\/api\/clubs\/([^/]+)\/membership$/);
-   if(clubMembershipMatch&&method==='POST')return json(res,joinClub(db,user.id,decodeURIComponent(clubMembershipMatch[1])),201);
-   if(clubMembershipMatch&&method==='DELETE')return json(res,leaveClub(db,user.id,decodeURIComponent(clubMembershipMatch[1])));
-   const clubRosterMatch=pathname.match(/^\/api\/clubs\/([^/]+)\/members$/);
-   if(clubRosterMatch&&method==='GET')return json(res,{members:clubRoster(db,user.id,decodeURIComponent(clubRosterMatch[1]),{admin:profile.admin})});
-   const clubMemberMatch=pathname.match(/^\/api\/clubs\/([^/]+)\/members\/([^/]+)$/);
-   if(clubMemberMatch&&method==='PATCH'){const body=object(await readJson(req)),result=manageClubMember(db,user.id,decodeURIComponent(clubMemberMatch[1]),decodeURIComponent(clubMemberMatch[2]),body,{admin:profile.admin});audit(db,user.id,'club.member',`${clubMemberMatch[1]}: ${clubMemberMatch[2]}`);return json(res,result);}
    if(pathname==='/api/tasks'&&method==='POST'){
     const task=saveTask(db,user.id,await readJson(req));return json(res,{id:task.id,task},201);
    }
@@ -329,7 +314,7 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,nat
    if(pathname==='/api/account/export'&&method==='GET'){
     const info={user:{name:user.name,email:user.email},settings:JSON.parse(user.settings),courses:db.prepare('SELECT id,name,section,room,url,source FROM courses WHERE user_id=?').all(user.id),assignments:db.prepare(`SELECT a.course_id,a.id,a.title,a.description,a.due_at,a.url,a.state,a.late,e.estimate_minutes
      FROM assignments a LEFT JOIN assignment_estimates e ON e.user_id=a.user_id AND e.course_id=a.course_id AND e.assignment_id=a.id
-     WHERE a.user_id=?`).all(user.id),removedCourses:courseViews(db,user.id).removed,tasks:listTasks(db,user.id),clubMemberships:db.prepare('SELECT c.name,m.role,m.status,m.joined_at FROM club_memberships m JOIN clubs c ON c.id=m.club_id WHERE m.user_id=?').all(user.id)};
+     WHERE a.user_id=?`).all(user.id),removedCourses:courseViews(db,user.id).removed,tasks:listTasks(db,user.id)};
     res.setHeader('Content-Disposition','attachment; filename="nextblock-personal-data.json"');return json(res,info);
    }
    if(pathname==='/api/logout'&&method==='POST'){
@@ -347,12 +332,9 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,nat
     return json(res,{ok:true,revoked:true});
    }
    if(pathname==='/api/admin/analytics'&&method==='GET')return json(res,analytics.view());
-   if(pathname==='/api/admin/state'&&method==='GET')return json(res,{config:getConfig(db),exceptions:getExceptions(db),configuration:adminConfigurationView(env),bridgeHealth:appsScriptHealthSummary(db),chatCourses:adminChatCourses(db),clubs:clubDirectory(db,user.id,{admin:true}),students:studentDirectory(db,env),bugReports:diagnosticOps.list(),lunchAi:db.prepare('SELECT school,month,updated_at,error,failure_count,next_attempt_at,formatted IS NOT NULL formatted FROM lunch_ai_months ORDER BY school,month').all(),candidates:db.prepare("SELECT * FROM feed_candidates WHERE status='pending' ORDER BY start_date").all(),announcements:db.prepare('SELECT * FROM announcements ORDER BY start_date DESC').all(),audit:db.prepare('SELECT action,detail,created_at FROM audit ORDER BY created_at DESC LIMIT 50').all(),feedStatus:db.prepare('SELECT * FROM feed_status').all()});
+   if(pathname==='/api/admin/state'&&method==='GET')return json(res,{config:getConfig(db),exceptions:getExceptions(db),configuration:adminConfigurationView(env),bridgeHealth:appsScriptHealthSummary(db),students:studentDirectory(db,env),bugReports:diagnosticOps.list(),lunchAi:db.prepare('SELECT school,month,updated_at,error,failure_count,next_attempt_at,formatted IS NOT NULL formatted FROM lunch_ai_months ORDER BY school,month').all(),candidates:db.prepare("SELECT * FROM feed_candidates WHERE status='pending' ORDER BY start_date").all(),announcements:db.prepare('SELECT * FROM announcements ORDER BY start_date DESC').all(),audit:db.prepare('SELECT action,detail,created_at FROM audit ORDER BY created_at DESC LIMIT 50').all(),feedStatus:db.prepare('SELECT * FROM feed_status').all()});
    const bugReportMatch=pathname.match(/^\/api\/admin\/bug-reports\/([^/]+)$/);
    if(bugReportMatch&&method==='PATCH'){const body=object(await readJson(req));if(body.status!=='resolved')throw new HttpError(400,'Bug report status must be resolved');const result=diagnosticOps.resolve(decodeURIComponent(bugReportMatch[1]),user.id);if(!result.resolved)throw new HttpError(404,'Open bug report not found');audit(db,user.id,'bug-report.resolve',bugReportMatch[1]);return json(res,result);}
-   if(pathname==='/api/admin/clubs'&&method==='POST'){const club=createClub(db,user.id,await readJson(req));audit(db,user.id,'club.create',club.name);return json(res,{club},201);}
-   const adminClubMatch=pathname.match(/^\/api\/admin\/clubs\/([^/]+)$/);
-   if(adminClubMatch&&method==='PATCH'){const club=updateClub(db,user.id,decodeURIComponent(adminClubMatch[1]),await readJson(req),{admin:true});audit(db,user.id,'club.update',club.name);return json(res,{club});}
    if(pathname==='/api/admin/students'&&method==='GET'){
     const {searchParams}=url;
     return json(res,studentDirectoryPage(db,env,{search:searchParams.get('search'),limit:Number(searchParams.get('limit')??100),offset:Number(searchParams.get('offset')??0)}));
@@ -361,10 +343,6 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,nat
    if(studentPolicyMatch&&method==='PATCH'){const student=updateStudentPolicy(db,env,user.id,decodeURIComponent(studentPolicyMatch[1]),await readJson(req));audit(db,user.id,'student.policy',`${student.email}: ${student.status}, ${student.verificationOverride}`);return json(res,{student});}
    const studentDiagnosticMatch=pathname.match(/^\/api\/admin\/students\/([^/]+)\/diagnostics$/);
    if(studentDiagnosticMatch&&method==='POST'){await readJson(req);const targetId=decodeURIComponent(studentDiagnosticMatch[1]),result=runAccountDiagnostic(db,env,targetId,{bridgeReports:diagnosticOps.forActor(targetId,{source:'apps-script'})});audit(db,user.id,'student.diagnostics',targetId);return json(res,result);}
-   const chatApprovalMatch=pathname.match(/^\/api\/admin\/course-chats\/([^/]+)$/);
-   if(chatApprovalMatch&&method==='PATCH'){const body=object(await readJson(req)),result=setCourseChatApproval(db,user.id,decodeURIComponent(chatApprovalMatch[1]),body.enabled);audit(db,user.id,'course-chat.approval',`${chatApprovalMatch[1]}: ${body.enabled?'enabled':'disabled'}`);return json(res,result);}
-   const chatMessageMatch=pathname.match(/^\/api\/admin\/course-chat-messages\/([^/]+)$/);
-   if(chatMessageMatch&&method==='DELETE'){const result=deleteCourseChatMessage(db,decodeURIComponent(chatMessageMatch[1]));audit(db,user.id,'course-chat.moderation',chatMessageMatch[1]);return json(res,result);}
    if(pathname==='/api/admin/config'&&method==='PUT'){
     const c=validateConfig(await readJson(req));db.prepare("UPDATE settings SET value=? WHERE key='school'").run(JSON.stringify(c));audit(db,user.id,'calendar.config',c.startDate+' to '+c.endDate);return json(res,{ok:true});
    }

@@ -7,8 +7,6 @@ export const permissions = {
  'schedule:read':'Read your schedule and calendar',
  'courses:read':'View courses and block mappings',
  'courses:write':'View and change course visibility and blocks',
- 'chat:read':'Read class conversations',
- 'chat:write':'Read and post in class conversations',
  'assignments:read':'View assignments',
  'assignments:write':'View assignments and update completion and estimates',
  'tasks:read':'Read personal tasks',
@@ -19,11 +17,7 @@ export const permissions = {
  'stream:write':'Read Google Classroom posts and dismiss alerts',
  'notifications:read':'View notification preferences',
  'notifications:write':'View and change notification preferences',
- 'clubs:read':'View clubs',
- 'clubs:write':'View, join and leave clubs',
- 'rosters:read':'View club rosters',
- 'rosters:write':'View and manage club members',
- api:'Full access to the personal API, including messages, tasks, clubs and settings'
+ api:'Full access to the personal API, including tasks and settings'
 };
 
 export function normalizeScopes(values){
@@ -39,12 +33,9 @@ export function permits(scope,key){
  return scope==='api'||allowed.includes(key)||allowed.includes(key.replace(/:read$/,':write'));
 }
 
-// Keep nested endpoints separate from their parent, especially chat and rosters.
 const resources=[
  [/^me$/,'profile'],[/^(schedule|calendar\.ics)$/,'schedule'],[/^stream$/,'stream'],
- [/^courses\/[^/]+\/chat$/,'chat'],
- [/^courses(?:\/[^/]+)?$/,'courses'],[/^clubs\/[^/]+\/members(?:\/[^/]+)?$/,'rosters'],
- [/^clubs(?:\/[^/]+(?:\/membership)?)?$/,'clubs'],
+ [/^courses(?:\/[^/]+)?$/,'courses'],
  [/^assignments(?:\/[^/]+\/[^/]+\/(completion|estimate))?$/,'assignments'],
  [/^tasks(?:\/[^/]+)?$/,'tasks'],...['settings','notifications','announcements','lunch'].map(key=>[new RegExp('^'+key+'$'),key])
 ];

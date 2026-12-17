@@ -6,7 +6,7 @@ const sessionName = local ? 'wickcentral_session' : '__Host-wickcentral_session'
 const cookie = local ? 'nbManage' : '__Host-nbManage';
 const attributes = '; Path=/; HttpOnly; SameSite=Lax' + (local ? '' : '; Secure');
 const login = /^\/oauth\/native\/(start|poll|session)$/;
-const resources = /^\/api\/(?:bootstrap|admin|settings|account|automation|canvas|clubs|courses|notifications|developer|diagnostics|pwa|sync|logout|export\.ics|public\/config|v1\/openapi\.json)(?:\/|$)/;
+const resources = /^\/api\/(?:bootstrap|admin|settings|account|automation|canvas|courses|notifications|developer|diagnostics|pwa|sync|logout|export\.ics|public\/config|v1\/openapi\.json)(?:\/|$)/;
 const branding = /^\/(?:manifest\.webmanifest|pwa\/icon-(?:192|512)\.png)$/;
 
 export function isAccountRoute(route) {

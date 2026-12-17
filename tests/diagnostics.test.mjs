@@ -13,7 +13,7 @@ test('diagnostics scrub personal data, secrets and URL query strings',()=>{
 test('diagnostic routes hide feed secrets and learning-system identifiers',()=>{
  assert.equal(diagnosticRoute('/calendar/super-secret-token/all.ics'),'/calendar/[secret]/[category].ics');
  assert.equal(diagnosticRoute('/api/assignments/course-123/work-456/completion'),'/api/assignments/[course]/[assignment]/completion');
- assert.equal(diagnosticRoute('/api/courses/classroom-123/chat'),'/api/courses/[course]/chat');
+ assert.equal(diagnosticRoute('/api/courses/classroom-123/disposition'),'/api/courses/[course]/disposition');
 });
 
 test('repeated failures deduplicate without storing a raw user id',()=>{

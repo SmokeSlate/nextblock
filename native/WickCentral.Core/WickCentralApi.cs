@@ -565,22 +565,6 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
             InvalidateSchedule();
         }
     }
-    public async Task<ChatThread> Chat(string id, CancellationToken ct = default) =>
-        (await Send<Envelope<ChatThread>>(HttpMethod.Get, $"api/v1/courses/{Uri.EscapeDataString(id)}/chat", cancellationToken: ct)).Data;
-    public async Task<ChatMessage> SendChat(string id, string body, CancellationToken ct = default) =>
-        (await Send<Envelope<ChatMessage>>(HttpMethod.Post, $"api/v1/courses/{Uri.EscapeDataString(id)}/chat", new { body }, ct)).Data;
-    public async Task<List<Club>> Clubs(CancellationToken ct = default) =>
-        (await Send<Envelope<List<Club>>>(HttpMethod.Get, "api/v1/clubs?limit=500", cancellationToken: ct)).Data;
-    public async Task<Club> Club(string id, CancellationToken ct = default) =>
-        (await Send<Envelope<Club>>(HttpMethod.Get, $"api/v1/clubs/{Uri.EscapeDataString(id)}", cancellationToken: ct)).Data;
-    public async Task JoinClub(string id, CancellationToken ct = default) =>
-        await Send<Envelope<JsonElement>>(HttpMethod.Post, $"api/v1/clubs/{Uri.EscapeDataString(id)}/membership", new { }, ct);
-    public async Task LeaveClub(string id, CancellationToken ct = default) =>
-        await Send<Envelope<JsonElement>>(HttpMethod.Delete, $"api/v1/clubs/{Uri.EscapeDataString(id)}/membership", cancellationToken: ct);
-    public async Task<List<ClubMember>> ClubRoster(string id, CancellationToken ct = default) =>
-        (await Send<Envelope<List<ClubMember>>>(HttpMethod.Get, $"api/v1/clubs/{Uri.EscapeDataString(id)}/members", cancellationToken: ct)).Data;
-    public async Task ManageClubMember(string id, string userId, string status, string role, CancellationToken ct = default) =>
-        await Send<Envelope<JsonElement>>(HttpMethod.Patch, $"api/v1/clubs/{Uri.EscapeDataString(id)}/members/{Uri.EscapeDataString(userId)}", new { status, role }, ct);
     private sealed record PageMeta(int Count);
     private sealed record WorkPage<T>(List<T> Data, PageMeta? Meta);
 

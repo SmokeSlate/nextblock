@@ -18,7 +18,7 @@ The live container retains its existing operational name, database volume and ba
 
 Use the school connection on the main site. The [privacy policy](https://nextblock.fyi/privacy) and [terms of use](https://nextblock.fyi/terms) are available before sign-in. The browser's HTTP-only school session also opens [account tools](https://nextblock.fyi/#settings) and [Administration](https://nextblock.fyi/manage#admin). The server checks the user's school identity and configured administrator list. Browser writes require the session CSRF token and matching origin. Personal API tokens retain their original scopes. A token by itself cannot authorize an administrative request.
 
-Open Settings for profile, connections, classes and rooms, appearance, calendar sync, notifications, app access, privacy and export. Add a class even without a Classroom or Canvas course. Classroom announcements, materials and assignments appear in the stream under the bell. Dismiss an alert to remove it from the unread list while keeping the post available. Open Administration from the profile menu for school calendars, student policies, diagnostics, clubs, notices and bug reports.
+Open Settings for profile, connections, classes and rooms, appearance, calendar sync, notifications, app access, privacy and export. Add a class even without a Classroom or Canvas course. Classroom announcements, materials and assignments appear in the stream under the bell. Dismiss an alert to remove it from the unread list while keeping the post available. Open Administration from the profile menu for school calendars, student policies, diagnostics, notices and bug reports.
 
 ## Google bridge
 

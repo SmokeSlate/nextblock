@@ -64,14 +64,6 @@ export function openDatabase(file){
  CREATE TABLE IF NOT EXISTS audit(id TEXT PRIMARY KEY,actor TEXT NOT NULL,action TEXT NOT NULL,detail TEXT NOT NULL,created_at INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS bug_reports(id TEXT PRIMARY KEY,fingerprint TEXT UNIQUE NOT NULL,source TEXT NOT NULL CHECK(source IN ('server','browser','apps-script')),severity TEXT NOT NULL CHECK(severity IN ('warning','error','fatal')),message TEXT NOT NULL,stack TEXT NOT NULL,context TEXT NOT NULL,actor_hash TEXT NOT NULL,first_seen INTEGER NOT NULL,last_seen INTEGER NOT NULL,occurrences INTEGER NOT NULL DEFAULT 1,status TEXT NOT NULL CHECK(status IN ('open','resolved')),resolved_at INTEGER,resolved_by TEXT REFERENCES users(id) ON DELETE SET NULL);
  CREATE INDEX IF NOT EXISTS bug_report_queue ON bug_reports(status,last_seen DESC);
- CREATE TABLE IF NOT EXISTS course_chat_approvals(course_id TEXT PRIMARY KEY,source TEXT NOT NULL,name TEXT NOT NULL,enabled INTEGER NOT NULL DEFAULT 1,approved_by TEXT REFERENCES users(id) ON DELETE SET NULL,approved_at INTEGER NOT NULL);
- CREATE TABLE IF NOT EXISTS course_chat_messages(id TEXT PRIMARY KEY,course_id TEXT NOT NULL,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,body TEXT NOT NULL,created_at INTEGER NOT NULL);
- CREATE INDEX IF NOT EXISTS course_chat_message_order ON course_chat_messages(course_id,created_at);
- CREATE TABLE IF NOT EXISTS clubs(id TEXT PRIMARY KEY,slug TEXT UNIQUE NOT NULL,name TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',category TEXT NOT NULL DEFAULT '',meeting_schedule TEXT NOT NULL DEFAULT '',location TEXT NOT NULL DEFAULT '',website_url TEXT NOT NULL DEFAULT '',tags TEXT NOT NULL DEFAULT '[]',visibility TEXT NOT NULL CHECK(visibility IN ('draft','published','archived')),membership_mode TEXT NOT NULL CHECK(membership_mode IN ('open','approval')),created_by TEXT REFERENCES users(id) ON DELETE SET NULL,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL);
- CREATE TABLE IF NOT EXISTS club_memberships(club_id TEXT NOT NULL REFERENCES clubs(id) ON DELETE CASCADE,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,role TEXT NOT NULL CHECK(role IN ('member','leader')),status TEXT NOT NULL CHECK(status IN ('pending','active','declined')),joined_at INTEGER NOT NULL,updated_at INTEGER NOT NULL,PRIMARY KEY(club_id,user_id));
- CREATE INDEX IF NOT EXISTS club_membership_users ON club_memberships(user_id,status);
- CREATE INDEX IF NOT EXISTS club_directory ON clubs(visibility,name);
- CREATE INDEX IF NOT EXISTS club_membership_roster ON club_memberships(club_id,status,role);
  PRAGMA user_version=1;
  `);
  for(const table of ['api_tokens','oauth_clients']){

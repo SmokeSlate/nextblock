@@ -31,7 +31,7 @@ export function restoreOfflineSnapshot(snapshot,{now=Date.now()}={}){
  return {
   config:snapshot.config,exceptions:snapshot.exceptions,settings:snapshot.settings,
   user:{id:'offline',name:text(snapshot.firstName)||'Student',studentVerified:false,admin:false},
-  courses:[],assignments:snapshot.assignments,tasks:[],lunch:snapshot.lunch,announcements:[],feedStatus:[],removedCourses:[],clubs:[],
+  courses:[],assignments:snapshot.assignments,tasks:[],lunch:snapshot.lunch,announcements:[],feedStatus:[],removedCourses:[],
   demo:!!snapshot.demo,beta:!!snapshot.beta,serverNow:text(snapshot.serverNow),savedAt:snapshot.savedAt
  };
 }

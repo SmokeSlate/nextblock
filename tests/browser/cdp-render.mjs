@@ -56,7 +56,7 @@ await call('Runtime.evaluate',{expression:'document.querySelector("dialog[open]"
 await call('Page.navigate',{url:origin+'/#admin'});await pause(300);
 for(let attempt=0;attempt<40;attempt++){const result=await call('Runtime.evaluate',{expression:'Boolean(document.querySelector(".admin-overview-hero"))',returnByValue:true});if(result.result.value)break;if(attempt===39)throw new Error('Admin overview did not render');await pause(100);}
 const adminSummary=await call('Runtime.evaluate',{expression:'JSON.stringify({services:document.querySelectorAll(".admin-config-row").length,actions:document.querySelectorAll(".admin-action-row").length})',returnByValue:true});const adminCounts=JSON.parse(adminSummary.result.value);if(adminCounts.services!==7||adminCounts.actions<1)throw new Error('Admin overview is missing configuration or action rows');
-const adminTabs=['overview','calendar','year','imports','students','clubs','chats','notices','diagnostics'];
+const adminTabs=['overview','calendar','year','imports','students','notices','diagnostics'];
 for(const [size,width,height] of [['desktop',1440,1050],['mobile',393,852],['narrow',320,852]]){
  await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<600});
  for(const adminTab of adminTabs){
