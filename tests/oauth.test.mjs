@@ -143,7 +143,8 @@ test('scoped personal tokens isolate settings, course chat and write access',asy
  assert.equal(saved.status,200);
  assert.equal((await saved.json()).data.displayName,'Alex');
  assert.equal((await (await call('/api/v1/settings',{bearer})).json()).data.grade,'10');
- for(const path of ['tasks','me','courses/1/chat','courses/1/classmates','clubs/1/members','calendar.ics']){
+ assert.equal((await call('/api/v1/courses/1/classmates',{bearer})).status,404);
+ for(const path of ['tasks','me','courses/1/chat','clubs/1/members','calendar.ics']){
   assert.equal((await call('/api/v1/'+path,{bearer})).status,403,path);
  }
  assert.equal((await call('/api/v1/tasks',{method:'POST',bearer,body:{title:'No'}})).status,403);

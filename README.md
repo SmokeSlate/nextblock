@@ -113,7 +113,7 @@ Each Workspace domain needs an Apps Script deployment that its students can open
 
 ## Personal API
 
-Create a bearer token in **Settings → App access** to use the versioned `/api/v1` interface. It covers schedules, courses, Classroom posts, assignments, tasks, lunch menus, notices, notification preferences, settings, classmates, and calendar exports. See [the API guide](docs/API.md) or the live OpenAPI document at `/api/v1/openapi.json`.
+Create a bearer token in **Settings → App access** to use the versioned `/api/v1` interface. It covers schedules, courses, Classroom posts, assignments, tasks, lunch menus, notices, notification preferences, settings, and calendar exports. See [the API guide](docs/API.md) or the live OpenAPI document at `/api/v1/openapi.json`.
 
 ## Tests
 

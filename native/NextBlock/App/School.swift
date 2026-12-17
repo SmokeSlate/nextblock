@@ -61,7 +61,6 @@ struct Person: Codable {
 struct Preferences: Codable {
   var grade, lunchVariant: String?
   var lunchOrderDays: [String: String]?
-  var discoverable: Bool?
   var blockNames: [String: String]?
   var rooms: [String: String]?
   var courseBlocks: [String: String]?

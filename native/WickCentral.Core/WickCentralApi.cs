@@ -565,8 +565,6 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
             InvalidateSchedule();
         }
     }
-    public async Task<List<Classmate>> Classmates(string id, CancellationToken ct = default) =>
-        (await Send<Envelope<List<Classmate>>>(HttpMethod.Get, $"api/v1/courses/{Uri.EscapeDataString(id)}/classmates", cancellationToken: ct)).Data;
     public async Task<ChatThread> Chat(string id, CancellationToken ct = default) =>
         (await Send<Envelope<ChatThread>>(HttpMethod.Get, $"api/v1/courses/{Uri.EscapeDataString(id)}/chat", cancellationToken: ct)).Data;
     public async Task<ChatMessage> SendChat(string id, string body, CancellationToken ct = default) =>

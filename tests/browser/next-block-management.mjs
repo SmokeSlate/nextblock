@@ -74,7 +74,7 @@ try {
       const overflow=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
       assert(overflow<=1, id+' overflow '+overflow);
     }
-    for(const [section,selector] of Object.entries({connections:'#classroom-sync',devices:'#pwa-form',privacy:'#discovery',profile:'#profile-form',developer:'[data-action="new-api-token"]',blocks:'#blocks-form'})){
+    for(const [section,selector] of Object.entries({connections:'#classroom-sync',devices:'#pwa-form',privacy:'#offline-schedule',profile:'#profile-form',developer:'[data-action="new-api-token"]',blocks:'#blocks-form'})){
       await p.goto(origin+'/manage?section='+section+'#settings');
       await p.waitForSelector(selector);
       if(section==='connections')await shot('connections'+width);

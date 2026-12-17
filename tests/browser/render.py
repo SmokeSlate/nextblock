@@ -48,7 +48,6 @@ window.fetch=async(input,options={})=>{
  }
  else if(path==='/api/tasks'&&options.method==='POST'){const b=JSON.parse(options.body);FIXTURE.bootstrap.tasks.push({id:'browser-test',...b,done:0});payload={task:FIXTURE.bootstrap.tasks.at(-1)};}
  else if(path.startsWith('/api/tasks/')){const id=path.split('/').pop();if(options.method==='DELETE')FIXTURE.bootstrap.tasks=FIXTURE.bootstrap.tasks.filter(t=>t.id!==id);else Object.assign(FIXTURE.bootstrap.tasks.find(t=>t.id===id),JSON.parse(options.body));payload={ok:true};}
- else if(path.endsWith('/classmates'))payload={members:FIXTURE.bootstrap.settings.discoverable?[{id:'fictional-jamie',name:'Jamie Rivera'},{id:'fictional-morgan',name:'Morgan Lee'}]:[],scope:'Fictional participating classmates for interface testing.'};
  else if(path.endsWith('/chat')&&(!options.method||options.method==='GET'))payload={course:FIXTURE.bootstrap.courses[0],messages:CHAT_MESSAGES};
  else if(path.endsWith('/chat')&&options.method==='POST'){const b=JSON.parse(options.body),message={id:'chat-'+(CHAT_MESSAGES.length+1),body:b.body,created_at:Date.now(),author:FIXTURE.bootstrap.user.name,mine:true};CHAT_MESSAGES.push(message);payload={message};}
  else if(path==='/api/admin/exceptions'){const b=JSON.parse(options.body);FIXTURE.bootstrap.exceptions[b.date]=b;payload={ok:true};}
@@ -110,14 +109,6 @@ def run():
         page.wait_for_selector('.course-menu[open] .course-menu-popover')
         assert page.locator('.course-card .course-open').first.get_attribute('target')=='_blank'
         report['checks'].append('Course overflow actions and visible new-tab source button render')
-        page.locator('[data-action="classmates"]:visible').first.click()
-        page.locator('[data-action="enable-discovery"]').click()
-        page.wait_for_timeout(150)
-        page.locator('[data-action="classmates"]:visible').first.click()
-        page.wait_for_selector('.member')
-        assert 'Jamie Rivera' in page.locator('#modal').inner_text()
-        page.locator('[data-action="close-modal"]').click()
-        report['checks'].append('Discovery consent flow and classmate modal render')
         page.locator('[data-action="profile-menu"]').click()
         page.locator('[data-tab="help"]:visible').click()
         page.get_by_role('heading', name='Deprecated features').wait_for()

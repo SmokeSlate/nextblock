@@ -7,7 +7,6 @@ export const permissions = {
  'schedule:read':'Read your schedule and calendar',
  'courses:read':'View courses and block mappings',
  'courses:write':'View and change course visibility and blocks',
- 'classmates:read':'See opted-in classmates',
  'chat:read':'Read class conversations',
  'chat:write':'Read and post in class conversations',
  'assignments:read':'View assignments',
@@ -43,7 +42,7 @@ export function permits(scope,key){
 // Keep nested endpoints separate from their parent, especially chat and rosters.
 const resources=[
  [/^me$/,'profile'],[/^(schedule|calendar\.ics)$/,'schedule'],[/^stream$/,'stream'],
- [/^courses\/[^/]+\/chat$/,'chat'],[/^courses\/[^/]+\/classmates$/,'classmates'],
+ [/^courses\/[^/]+\/chat$/,'chat'],
  [/^courses(?:\/[^/]+)?$/,'courses'],[/^clubs\/[^/]+\/members(?:\/[^/]+)?$/,'rosters'],
  [/^clubs(?:\/[^/]+(?:\/membership)?)?$/,'clubs'],
  [/^assignments(?:\/[^/]+\/[^/]+\/(completion|estimate))?$/,'assignments'],

@@ -56,7 +56,7 @@ Choose a theme in [Appearance](https://nextblock.fyi/#settings/appearance). Turn
 
 Use [App access](https://nextblock.fyi/#settings/access) to review connected apps, revoke a token or register an integration. The [API guide](API_QUICKSTART.md) explains how to limit permissions.
 
-Use [Privacy & data](https://nextblock.fyi/#settings/privacy) to review classmate discovery, offline storage and bug reports, export your data or delete your account. See the [privacy policy](https://nextblock.fyi/privacy) and [terms of use](https://nextblock.fyi/terms).
+Use [Privacy & data](https://nextblock.fyi/#settings/privacy) to review offline storage and bug reports, export your data or delete your account. See the [privacy policy](https://nextblock.fyi/privacy) and [terms of use](https://nextblock.fyi/terms).
 
 ## Get help
 

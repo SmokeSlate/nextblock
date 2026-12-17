@@ -4,7 +4,7 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {initAutomation} from './automation/store.mjs';
 import {defaultConfig} from '../public/core/schedule.js';
-export const defaultSettings=()=>({grade:'',lunchVariant:'',lunchOrderDays:{},theme:'system',density:'comfortable',appName:'Next Block',discoverable:false,offlineSchedule:false,automaticBugReports:true,setupVersion:0,setupStage:'profile',blockNames:{},rooms:{},courseBlocks:{},hiddenCourses:[]});
+export const defaultSettings=()=>({grade:'',lunchVariant:'',lunchOrderDays:{},theme:'system',density:'comfortable',appName:'Next Block',offlineSchedule:false,automaticBugReports:true,setupVersion:0,setupStage:'profile',blockNames:{},rooms:{},courseBlocks:{}});
 export function openDatabase(file){
  if(file!==':memory:')mkdirSync(path.dirname(file),{recursive:true,mode:0o700});
  const db=new DatabaseSync(file);db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
@@ -117,6 +117,8 @@ export function openDatabase(file){
  if(!canvasColumns.has('failure_count'))db.exec('ALTER TABLE canvas_connections ADD COLUMN failure_count INTEGER NOT NULL DEFAULT 0');
  db.exec("UPDATE canvas_connections SET next_attempt_at=COALESCE(next_attempt_at,last_sync+1800000,connected_at) WHERE credentials IS NOT NULL AND revoked_at IS NULL AND sync_state!='blocked'");
  if(!db.prepare("SELECT key FROM settings WHERE key='school'").get())db.prepare('INSERT INTO settings VALUES(?,?)').run('school',JSON.stringify(defaultConfig(new Date().getUTCMonth()<7?new Date().getUTCFullYear()-1:new Date().getUTCFullYear())));
+ db.exec(`UPDATE users SET settings=json_remove(settings,'$.discoverable','$.hiddenCourses')
+          WHERE json_valid(settings) AND (json_type(settings,'$.discoverable') IS NOT NULL OR json_type(settings,'$.hiddenCourses') IS NOT NULL)`);
  initAutomation(db);
  return db;
 }
@@ -148,12 +150,4 @@ export function publicUser(u,env){
  const bridgeConnected=env.demo||bridgeState!=='disconnected'&&bridgeState!=='revoked',lastSync=joined?u.bridge_last_success||null:u.last_sync||null,syncStale=!!bridgeConnected&&!env.demo&&(bridgeState==='silent'||bridgeState==='stale'||!joined&&!lastSync);
  const stateError=bridgeState==='silent'?'Google Classroom connected, but its first verified sync never arrived. Reopen Apps Script from Settings to finish authorization.':bridgeState==='stale'?'Google Classroom sync has stopped. Reconnect Apps Script to renew permission and repair the background trigger.':null;
  return {id:u.id,name:u.name,photoUrl:u.photo_url||'',email:u.email,domain:u.domain,studentVerified:!!verified,accountStatus:u.account_status||'active',admin:isAdmin(u,env),lastSync,syncError:stateError||u.sync_error||null,syncStale,bridgeConnected,bridgeState};
-}
-export function classmates(db,user,courseId,env){
- const settings=JSON.parse(user.settings);if(!settings.discoverable)return [];
- const fresh=Date.now()-86400000;
- const member=db.prepare('SELECT id FROM courses WHERE user_id=? AND id=? AND verified_at>?').get(user.id,courseId,fresh);
- if(!member||settings.hiddenCourses?.includes(courseId))return [];
- return db.prepare('SELECT u.id,u.name,u.settings FROM users u JOIN courses c ON c.user_id=u.id WHERE c.id=? AND c.verified_at>? AND u.domain=? AND u.id<>? AND u.verified_at>? ORDER BY u.name').all(courseId,fresh,user.domain,user.id,fresh)
- .filter(u=>{const s=JSON.parse(u.settings);return s.discoverable&&!s.hiddenCourses?.includes(courseId);}).map(u=>({id:u.id,name:u.name}));
 }

@@ -408,7 +408,6 @@ function accountFields() {
     <label>Display name<input class="field" name="displayName" maxlength="80" required autocomplete="name" value="${esc(data.person.name)}"></label>
     <label>Grade<select class="field" name="grade">${options('grade', [['','Unspecified'], ...['9','10','11','12'].map(g=>[g,'Grade '+g])])}</select></label>
     <label>Lunch period<select class="field" name="lunchVariant">${options('lunchVariant', [['','Use school schedule'],['variant1','Later lunch · Grades 9–10'],['variant2','Earlier lunch · Grades 11–12']])}</select></label>
-    ${(!firstParty || !client.csrf) && (data.person.studentVerified || s.discoverable) ? `<label class="flex"><input type="checkbox" name="discoverable" ${s.discoverable?'checked':''}> Visible to verified classmates</label>` : ''}
     <div class="error" role="alert"></div>
     <button class="btn primary" type="submit">Save account settings</button>
     ${small('Changes sync across your devices. Appearance stays on this device.')}
@@ -2953,8 +2952,6 @@ app.addEventListener('submit', (e) => {
       const initial = [...form.elements[key].options].find(option => option.defaultSelected)?.value ?? '';
       if (fields.get(key) !== initial) patch[key] = fields.get(key);
     }
-    const discoverable = form.elements.discoverable;
-    if (discoverable && discoverable.checked !== discoverable.defaultChecked) patch.discoverable = discoverable.checked;
     if (!Object.keys(patch).length) return notify('No changes to save.');
     return mutate(() => client.request('settings', 'PATCH', patch), form.querySelector('button'), null, 'Account settings saved');
   }

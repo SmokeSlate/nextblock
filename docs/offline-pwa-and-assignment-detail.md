@@ -4,7 +4,7 @@
 
 ## Problem
 
-Next Block already precaches its public shell and offers an opt-in, 24-hour schedule snapshot in `localStorage`, but that snapshot deliberately omits assignments and lunch. The new shape must make the schedule, visible assignments, and lunch menus readable offline without caching authenticated API responses, tokens, email addresses, classmates, or personal tasks. Separately, beta users need a richer assignment view without changing the production assignment interaction yet.
+Next Block already precaches its public shell and offers an opt-in, 24-hour schedule snapshot in `localStorage`, but that snapshot deliberately omits assignments and lunch. The new shape must make the schedule, visible assignments, and lunch menus readable offline without caching authenticated API responses, tokens, email addresses, or personal tasks. Separately, beta users need a richer assignment view without changing the production assignment interaction yet.
 
 ## Usage (caller's view)
 

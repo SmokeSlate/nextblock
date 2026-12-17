@@ -46,8 +46,6 @@ public sealed record ManualClass(
 public sealed record ScheduleSettings(
     [property: JsonPropertyName("blockNames")] Dictionary<string, string>? BlockNames,
     [property: JsonPropertyName("rooms")] Dictionary<string, string>? Rooms,
-    [property: JsonPropertyName("discoverable")] bool Discoverable = false,
-    [property: JsonPropertyName("hiddenCourses")] List<string>? HiddenCourses = null,
     [property: JsonPropertyName("lunchOrderDays")] Dictionary<string, string>? LunchOrderDays = null,
     [property: JsonPropertyName("manualClasses")] List<ManualClass>? ManualClasses = null);
 
@@ -85,7 +83,7 @@ public sealed record Assignment(
     [JsonIgnore] public bool Visible => CourseVisibility is not ("hidden" or "removed");
 }
 
-public sealed record Classmate(
+public sealed record ClubLeader(
     [property: JsonPropertyName("id")] string Id,
     [property: JsonPropertyName("name")] string Name);
 
@@ -113,7 +111,7 @@ public sealed record Club(
     [property: JsonPropertyName("membership_mode")] string MembershipMode,
     [property: JsonPropertyName("activeCount")] int ActiveCount,
     [property: JsonPropertyName("membership")] ClubMembership? Membership,
-    [property: JsonPropertyName("leaders")] List<Classmate> Leaders,
+    [property: JsonPropertyName("leaders")] List<ClubLeader> Leaders,
     [property: JsonPropertyName("tags")] List<string> Tags);
 
 public sealed record ClubMember(

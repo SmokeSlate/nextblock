@@ -10,7 +10,7 @@ const sections = {
   blocks: ['Block names & rooms', '#blocks-form'],
   developer: ['Developer API', '[data-action="new-api-token"]'],
   devices: ['App & notifications', '[data-action="install"]', '#pwa-form', '.notification-card', '#full-assignment-page'],
-  privacy: ['Privacy & data', '#discovery', '[data-action="delete-account"]'],
+  privacy: ['Privacy & data', '#offline-schedule', '[data-action="delete-account"]'],
   profile: ['Profile', '#profile-form'],
 };
 const channel = 'BroadcastChannel' in window ? new BroadcastChannel('nextblock-account') : null;
