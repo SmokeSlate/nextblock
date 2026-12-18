@@ -88,3 +88,28 @@ test('a closure overrides conflicting meals in either order and clears an existi
   }
  }
 });
+
+test('moved recurrences use their own dates even across import boundaries',()=>{
+ const raw=wrap([
+  event('UID:r\r\nDTSTART;VALUE=DATE:20260908\r\nRRULE:FREQ=WEEKLY;COUNT=3'),
+  event('UID:r\r\nRECURRENCE-ID;VALUE=DATE:20260915\r\nDTSTART;VALUE=DATE:20260916\r\nDTEND;VALUE=DATE:20260919'),
+  event('UID:r\r\nRECURRENCE-ID;VALUE=DATE:20260922\r\nDTSTART:20260917T170000Z\r\nDTEND:20260917T180000Z'),
+ ].join('\r\n'));
+ for(const range of [window,{startDate:'2026-09-17',endDate:'2026-09-17'}]){
+  const {events,warnings}=parseIcal(raw,range);
+  assert.deepEqual(warnings,[]);
+  assert.deepEqual(events.map(e=>[e.start,e.end,e.allDay]),[
+   ...(range===window?[['2026-09-08','2026-09-09',true]]:[]),
+   ['2026-09-16','2026-09-19',true],
+   ['2026-09-17','2026-09-18',false],
+  ]);
+ }
+ assert.deepEqual(parseIcal(raw,{startDate:'2026-09-15',endDate:'2026-09-15'}).events,[]);
+});
+
+test('yearly BYMONTHDAY expands across months unless BYMONTH limits it',()=>{
+ const dates=rule=>parse(wrap(event('DTSTART;VALUE=DATE:20260908\r\nRRULE:FREQ=YEARLY;COUNT=3'+rule))).events.map(e=>e.start);
+ assert.deepEqual(dates(';BYMONTHDAY=8'),['2026-09-08','2026-10-08','2026-11-08']);
+ assert.deepEqual(dates(';BYMONTHDAY=8;BYMONTH=9,11'),['2026-09-08','2026-11-08']);
+ assert.deepEqual(dates(''),['2026-09-08']);
+});

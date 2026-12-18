@@ -39,7 +39,7 @@ function expandRule(start,rule,windowStart,windowEnd){
   if(r.FREQ==='DAILY')match=diff(d,start)%interval===0;
   if(r.FREQ==='WEEKLY'){const weekStart=addDays(start,-((weekday(start)-wkst+7)%7));match=Math.floor(diff(d,weekStart)/7)%interval===0&&(byday?true:weekday(d)===weekday(start));}
   if(r.FREQ==='MONTHLY')match=((y-sy)*12+m-sm)%interval===0&&(byday||monthdays?true:day===sd);
-  if(r.FREQ==='YEARLY')match=(y-sy)%interval===0&&(months?true:m===sm)&&(byday||monthdays?true:day===sd);
+  if(r.FREQ==='YEARLY')match=(y-sy)%interval===0&&(months||monthdays||m===sm)&&(byday||monthdays?true:day===sd);
   if(months&&!months.includes(m))match=false;
   const daysInMonth=new Date(Date.UTC(y,m,0)).getUTCDate();
   if(monthdays&&!monthdays.some(n=>day===(n>0?n:daysInMonth+n+1)))match=false;
@@ -56,30 +56,37 @@ export function parseIcal(raw,{startDate,endDate}) {
  const lines=raw.replace(/\r\n[ \t]|\n[ \t]/g,'').split(/\r?\n/);const components=[];let current=null,depth=0;
  for(const line of lines){if(line==='BEGIN:VEVENT'){current=[];depth=0;}else if(line==='END:VEVENT'&&current){components.push(properties(current));current=null;}else if(current){if(line.startsWith('BEGIN:'))depth++;else if(line.startsWith('END:'))depth--;else if(depth===0)current.push(line);}}
  if(components.length>10000)throw new HttpError(413,'Calendar contains too many events');
- const events=[],warnings=[];const overrides=new Map();
- for(const p of components)if(p['RECURRENCE-ID']){try{overrides.set(`${p.UID?.[0]?.value}|${stamp(p['RECURRENCE-ID'][0]).date}`,p);}catch(e){warnings.push(e.message);}}
- for(const p of components){if(p['RECURRENCE-ID'])continue;
+ const events=[],warnings=[],masters=[];const overrides=new Map();
+ for(const p of components)if(p['RECURRENCE-ID']){
+  try{
+   const id=p.UID?.[0]?.value;
+   if(!id)throw new Error('Missing UID for recurrence override');
+   const original=stamp(p['RECURRENCE-ID'][0]).date;
+   overrides.set(`${id}|${original}`,p);
+  }catch(e){warnings.push(e.message);}
+ }else masters.push(p);
+ for(const p of [...masters,...overrides.values()]){
  try{
+  const id=p.UID?.[0]?.value;
+  if(p.STATUS?.[0]?.value==='CANCELLED')continue;
   const start=stamp(p.DTSTART?.[0]);const end=p.DTEND?stamp(p.DTEND[0]):null;
   if(p.DURATION)throw new Error('DURATION is not supported by this importer; use DTEND');
-  const uid=unescape(p.UID?.[0]?.value||`event-${events.length}`);
-  let span=end?Math.max(1,diff(end.date,start.date)+(end.allDay||end.localTime==='00:00'?0:1)):1;
+  const uid=unescape(id||`event-${events.length}`);
+  const span=end?Math.max(1,diff(end.date,start.date)+(end.allDay||end.localTime==='00:00'?0:1)):1;
   if(span>400)throw new Error('Event lasts more than 400 days');
   // Start far enough back to include a multi-day event overlapping the window.
   const from=addDays(startDate,-span+1);
-  let dates=p.RRULE?expandRule(start.date,p.RRULE[0].value,from,endDate):[start.date];
   if(p.RRULE&&!start.allDay)throw new Error('Timed recurrence needs expansion before importing; this avoids DST ambiguity');
+  const dates=p.RRULE?expandRule(start.date,p.RRULE[0].value,from,endDate):[start.date];
   for(const item of p.RDATE||[])for(const val of item.value.split(','))dates.push(stamp({...item,value:val}).date);
   const excluded=new Set();for(const item of p.EXDATE||[])for(const val of item.value.split(','))excluded.add(stamp({...item,value:val}).date);
+  // Overrides are separate events. Only suppress the original date on the master.
+  const title=plainText(unescape(p.SUMMARY?.[0]?.value||'Calendar event')).slice(0,200);
+  const description=plainText(unescape(p.DESCRIPTION?.[0]?.value||'')).slice(0,12000);
   for(const d of new Set(dates)){
-   if(excluded.has(d))continue;const replacement=overrides.get(`${p.UID?.[0]?.value}|${d}`);const event=replacement||p;
-   if(event.STATUS?.[0]?.value==='CANCELLED')continue;
-   const actual=replacement?stamp(event.DTSTART?.[0]).date:d;
-   const last=addDays(actual,span-1);if(last<startDate||actual>endDate)continue;
-   const title=plainText(unescape(event.SUMMARY?.[0]?.value||'Calendar event')).slice(0,200);
-   const description=plainText(unescape(event.DESCRIPTION?.[0]?.value||'')).slice(0,12000);
+   if(excluded.has(d)||(id&&!p['RECURRENCE-ID']&&overrides.has(`${id}|${d}`))||d<from||d>endDate)continue;
    if(events.length>=20000)throw new HttpError(413,'Expanded calendar exceeds 20,000 events');
-   events.push({uid,start:actual,end:addDays(actual,span),title,description,allDay:start.allDay});
+   events.push({uid,start:d,end:addDays(d,span),title,description,allDay:start.allDay});
   }
  }catch(e){if(e instanceof HttpError)throw e;warnings.push(`${plainText(p.SUMMARY?.[0]?.value||'Event').slice(0,80)}: ${e.message}`);}}
  return {events,warnings};
