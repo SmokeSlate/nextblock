@@ -2452,7 +2452,7 @@ public sealed class TodayPage : DataPage
             await Reload();
             return;
         }
-        var day = days.First(day => day.Date == date.ToString("yyyy-MM-dd"));
+        var day = days.First(day => day.Date == date.ToString("O"));
         if (view == "day")
         {
             if (PhoneDaybook.Enabled && date == SchoolClock.Today()) dayScenes.Remove(date);
@@ -2851,7 +2851,7 @@ public sealed class TodayPage : DataPage
         campusPreview.Children.Clear();
         foreach (var (school, label) in new[] { ("north", "North"), ("south", "South Campus") })
         {
-            var menu = savedLunch.FirstOrDefault(item => item.Date == selectedDate.ToString("yyyy-MM-dd") && item.School == school);
+            var menu = savedLunch.FirstOrDefault(item => item.Date == selectedDate.ToString("O") && item.School == school);
             campusPreview.Children.Add(Ui.Eyebrow(label));
             campusPreview.Children.Add(Ui.Detail(menu?.Summary ?? "No menu published"));
         }
@@ -2887,7 +2887,7 @@ public sealed class TodayPage : DataPage
 
     private View LunchOrderPicker(ScheduleSettings settings)
     {
-        var selected = settings.LunchOrderDays?.GetValueOrDefault(date.ToString("yyyy-MM-dd")) ?? "";
+        var selected = settings.LunchOrderDays?.GetValueOrDefault(date.ToString("O")) ?? "";
         var buttons = new FlexLayout { Wrap = FlexWrap.Wrap, Direction = FlexDirection.Row, AlignItems = FlexAlignItems.Center };
         var saving = false;
         foreach (var (value, label) in new[] { ("", "Regular order"), ("meet_then_eat", "Meet then eat"), ("eat_then_meet", "Eat then meet") })
@@ -2903,7 +2903,7 @@ public sealed class TodayPage : DataPage
                 try
                 {
                     var days = new Dictionary<string, string>(settings.LunchOrderDays ?? []);
-                    var key = date.ToString("yyyy-MM-dd");
+                    var key = date.ToString("O");
                     if (value.Length == 0) days.Remove(key);
                     else days[key] = value;
                     await Api.UpdateScheduleSettings(new { lunchOrderDays = days });
@@ -2943,12 +2943,12 @@ public sealed class TodayPage : DataPage
                 view = "day";
                 await ShowSelection(0);
             }));
-            Body.Children.Add(MonthDetail(days.FirstOrDefault(d => d.Date == date.ToString("yyyy-MM-dd")), courses, settings, assignments));
+            Body.Children.Add(MonthDetail(days.FirstOrDefault(d => d.Date == date.ToString("O")), courses, settings, assignments));
             return;
         }
         foreach (var day in days)
         {
-            if (!DateOnly.TryParse(day.Date, out var on)) continue;
+            if (!SchoolClock.TryParseDate(day.Date, out var on)) continue;
             var dueCount = assignments.Count(item => DateTimeOffset.TryParse(item.DueAt, out var due) &&
                 DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(due, TimeZoneInfo.FindSystemTimeZoneById("America/New_York")).DateTime) == on);
             Border card;
@@ -3034,7 +3034,7 @@ public sealed class TodayPage : DataPage
         }
         else
         {
-            var selectedDay = days.FirstOrDefault(day => day.Date == date.ToString("yyyy-MM-dd"));
+            var selectedDay = days.FirstOrDefault(day => day.Date == date.ToString("O"));
             Body.Children.Add(Ui.CalendarWithDetail(Ui.MonthBoard(cards), MonthDetail(selectedDay, courses, settings, assignments)));
         }
     }
@@ -3619,7 +3619,7 @@ public sealed class WorkPage : DataPage
         taskHeading.Children.Add(addPill);
         tasksColumn.Children.Add(taskHeading);
 
-        var shownTasks = tasks.Where(task => filter == "all" || filter == "done" ? filter == "all" || task.Done : !task.Done && (filter != "week" || !DateOnly.TryParse(task.DueDate, out var due) || due <= SchoolClock.Today().AddDays(7))).ToList();
+        var shownTasks = tasks.Where(task => filter == "all" || filter == "done" ? filter == "all" || task.Done : !task.Done && (filter != "week" || !SchoolClock.TryParseDate(task.DueDate, out var due) || due <= SchoolClock.Today().AddDays(7))).ToList();
         foreach (var task in shownTasks)
         {
             var isDone = task.Done;
@@ -3710,7 +3710,7 @@ public sealed class WorkPage : DataPage
         title.Text = task?.Title;
         title.MaxLength = 300;
         var hasDue = new Switch { IsToggled = task?.DueDate is not null };
-        var due = new DatePicker { Date = DateTime.TryParse(task?.DueDate, out var parsed) ? parsed : DateTime.Today, IsVisible = hasDue.IsToggled };
+        var due = new DatePicker { Date = SchoolClock.TryParseDate(task?.DueDate, out var parsed) ? parsed.ToDateTime(TimeOnly.MinValue) : DateTime.Today, IsVisible = hasDue.IsToggled };
         var notes = new Editor { Placeholder = "Notes", Text = task?.Notes, MaxLength = 2000, MinimumHeightRequest = 76, AutoSize = EditorAutoSizeOption.TextChanges };
         notes.SetDynamicResource(Editor.TextColorProperty, "Text");
         var estimate = AssignmentUi.EstimateField(task?.EstimateMinutes);
@@ -4148,7 +4148,7 @@ public sealed class LunchPage : DataPage
         if (Api.TryCachedLunch(start, days, out var cached, out expired)) menus = cached;
         else if (menuDays > 0 && start >= menuStart && start.AddDays(days - 1) < menuStart.AddDays(menuDays))
         {
-            menus = menuSnapshot.Where(menu => DateOnly.TryParse(menu.Date, out var on) && on >= start && on < start.AddDays(days)).ToList();
+            menus = menuSnapshot.Where(menu => SchoolClock.TryParseDate(menu.Date, out var on) && on >= start && on < start.AddDays(days)).ToList();
             expired = menuExpiresAt <= DateTimeOffset.UtcNow;
         }
         else { await Reload(showLoading: false); return; }
@@ -4340,8 +4340,8 @@ public sealed class LunchPage : DataPage
             var cards = new List<View>();
             foreach (var on in visibleDates)
             {
-                var north = lunch.FirstOrDefault(item => item.Date == on.ToString("yyyy-MM-dd") && item.School == "north");
-                var south = lunch.FirstOrDefault(item => item.Date == on.ToString("yyyy-MM-dd") && item.School == "south");
+                var north = lunch.FirstOrDefault(item => item.Date == on.ToString("O") && item.School == "north");
+                var south = lunch.FirstOrDefault(item => item.Date == on.ToString("O") && item.School == "south");
                 Border card;
                 if (view == "week")
                 {
@@ -4390,8 +4390,8 @@ public sealed class LunchPage : DataPage
         {
             var dailyCards = new List<View>
             {
-                DiningHallCard("North", lunch.FirstOrDefault(item => item.Date == date.ToString("yyyy-MM-dd") && item.School == "north")),
-                DiningHallCard("South Campus", lunch.FirstOrDefault(item => item.Date == date.ToString("yyyy-MM-dd") && item.School == "south"))
+                DiningHallCard("North", lunch.FirstOrDefault(item => item.Date == date.ToString("O") && item.School == "north")),
+                DiningHallCard("South Campus", lunch.FirstOrDefault(item => item.Date == date.ToString("O") && item.School == "south"))
             };
             container.Children.Add(Ui.CardGrid(dailyCards));
         }
@@ -4442,7 +4442,7 @@ public sealed class LunchPage : DataPage
         foreach (var (school, name) in new[] { ("north", "North"), ("south", "South Campus") })
         {
             content.Children.Add(Ui.Eyebrow(name));
-            var menu = lunch.FirstOrDefault(item => item.Date == date.ToString("yyyy-MM-dd") && item.School == school);
+            var menu = lunch.FirstOrDefault(item => item.Date == date.ToString("O") && item.School == school);
             if (menu is null) content.Children.Add(Ui.Detail("No menu published"));
             else if (menu.Items is { Count: > 0 })
             {
