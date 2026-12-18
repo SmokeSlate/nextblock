@@ -849,9 +849,8 @@ function renderAdmin(){
  frame(heading('Administration','Manage your school and monitor services.')+'<div class="adminWorkspace">'+controls+body+'</div>');
  decorateAdmin();
 }
-function adminSearchBox(placeholder,shown,total){return `<div class="admin-directory-toolbar"><div class="field"><label class="visually-hidden" for="admin-search">${h(placeholder)}</label><input id="admin-search" type="search" value="${h(adminSearch)}" placeholder="${h(placeholder)}"></div><span class="small-note">${shown} of ${total}</span></div>`;}
 function decorateAdmin(){
- if(tab!=='admin'||!adminState)return;const main=ui.querySelector('.adminWorkspace'),query=adminSearch.trim().toLowerCase();
+ if(tab!=='admin'||!adminState)return;const main=ui.querySelector('.adminWorkspace');
  if(adminTab==='calendar'){
   const select=ui.querySelector('#exception-kind');
   if(select&&!select.querySelector('[value=eat_then_meet]'))select.querySelector('[value=closed]').insertAdjacentHTML('afterend','<option value="eat_then_meet">Eat then meet</option><option value="meet_then_eat">Meet then eat</option>');
