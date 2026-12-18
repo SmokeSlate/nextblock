@@ -1,16 +1,21 @@
-import {addDays,schoolDate} from './schedule.js?v=38';
+import {addDays,schoolDate,validDate} from './schedule.js?v=71';
 
 export const COMPLETE_ASSIGNMENT_STATES=new Set(['TURNED_IN','RETURNED','EXCUSED','MANUALLY_COMPLETED']);
+
+export function assignmentDeadline({due_at}){
+ if(!due_at)return null;
+ if(/^\d{4}-\d{2}-\d{2}$/.test(due_at))return validDate(due_at)?{date:due_at,due:null}:null;
+ const due=new Date(due_at);
+ return Number.isFinite(+due)?{date:schoolDate(due),due}:null;
+}
 
 export function assignmentBucket(assignment,today,now=new Date()){
  if(COMPLETE_ASSIGNMENT_STATES.has(assignment.state))return 'completed';
  if(assignment.late)return 'missing';
- if(!assignment.due_at)return 'later';
- const dueTime=new Date(assignment.due_at);
- if(Number.isNaN(dueTime.getTime()))return 'later';
- const dateOnly=/^\d{4}-\d{2}-\d{2}$/.test(assignment.due_at);
- const due=dateOnly?assignment.due_at:schoolDate(dueTime);
- if(!dateOnly&&dueTime.getTime()<new Date(now).getTime())return 'missing';
+ const deadline=assignmentDeadline(assignment);
+ if(!deadline)return 'later';
+ const {date:due,due:dueTime}=deadline;
+ if(dueTime&&dueTime.getTime()<new Date(now).getTime())return 'missing';
  if(due<today)return 'missing';
  if(due===today)return 'today';
  if(due===addDays(today,1))return 'tomorrow';

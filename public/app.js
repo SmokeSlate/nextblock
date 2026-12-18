@@ -1,16 +1,16 @@
-import {siteLogout} from './core/device.js?v=70';
-import {icon} from './icons.js?v=70';
-import {BLOCKS,ROTATION,isInstructional,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,validDate,weekday,ZONE} from './core/schedule.js?v=70';
-import {schedulePresentation} from './core/schedule-presentation.js?v=70';
-import {assignmentGroups,assignmentCounts,COMPLETE_ASSIGNMENT_STATES} from './core/assignments.js?v=70';
-import {createOfflineSnapshot,restoreOfflineSnapshot} from './core/offline-data.js?v=70';
-import {APP_VERSION,RELEASES} from './core/release-notes.js?v=70';
-import {structureNorthMenu,northHighlightItems,adjacentMenuDate,isClosedMenu} from './core/lunch-menu.js?v=70';
+import {siteLogout} from './core/device.js?v=71';
+import {icon} from './icons.js?v=71';
+import {BLOCKS,ROTATION,isInstructional,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,validDate,weekday,ZONE} from './core/schedule.js?v=71';
+import {schedulePresentation} from './core/schedule-presentation.js?v=71';
+import {assignmentDeadline,assignmentGroups,assignmentCounts,COMPLETE_ASSIGNMENT_STATES} from './core/assignments.js?v=71';
+import {createOfflineSnapshot,restoreOfflineSnapshot} from './core/offline-data.js?v=71';
+import {APP_VERSION,RELEASES} from './core/release-notes.js?v=71';
+import {structureNorthMenu,northHighlightItems,adjacentMenuDate,isClosedMenu} from './core/lunch-menu.js?v=71';
 const accountSite=document.documentElement.dataset.accountSite;
 const insideSettings = document.documentElement.hasAttribute('data-first-party') && !accountSite;
 // The settings pane uses the host's navigation and badge. It doesn't need the admin or setup pages.
 const [tools, admin, setup] = insideSettings ? [{}, {}, {}] : await Promise.all([
-  import('./core/student-tools.js?v=70'), import('./core/admin-overview.js?v=70'), import('./core/onboarding.js?v=70'),
+  import('./core/student-tools.js?v=71'), import('./core/admin-overview.js?v=71'), import('./core/onboarding.js?v=71'),
 ]);
 const {outstandingWorkCount,pastLunchHistory}=tools;
 const {adminOverview}=admin;
@@ -93,7 +93,7 @@ async function api(url,{method='GET',body,raw=false}={}){
  return raw?response:response.json();
 }
 async function nativeSignIn(provider){
- const login=await import('./core/native-login.js?v=70');
+ const login=await import('./core/native-login.js?v=71');
  return login.nativeSignIn(provider,{modal,openModal,h,accountSite});
 }
 async function reportBrowserBug(error){
@@ -191,7 +191,7 @@ async function updateAppBadge(){
 }
 async function start(){
 
- if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('controllerchange',()=>{if(data&&!offline)void persistSnapshot();});workerReady=navigator.serviceWorker.register('/sw.js?v=70').then(r=>serviceWorkerRegistration=r).catch(()=>null);}
+ if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('controllerchange',()=>{if(data&&!offline)void persistSnapshot();});workerReady=navigator.serviceWorker.register('/sw.js?v=71').then(r=>serviceWorkerRegistration=r).catch(()=>null);}
  const configReady=api('/api/public/config').then(config=>publicConfig=config).catch(()=>null);
  const signInUrl=new URL(location.href),authError=signInUrl.searchParams.get('auth_error');
  if(authError&&signInUrl.searchParams.has('oauth_return')){await configReady;renderLogin();return;}
@@ -320,13 +320,23 @@ function comfortableScheduleHeading(){
 }
 
 function empty(title,message,i='calendar',action=''){return `<div class="empty"><div class="empty-icon">${icon(i)}</div><h2>${h(title)}</h2><p>${h(message)}</p>${action}</div>`;}
-function upcomingAssignments(){return visibleAssignments().filter(a=>!COMPLETE_ASSIGNMENT_STATES.has(a.state)).sort((a,b)=>(a.due_at||'z').localeCompare(b.due_at||'z'));}
-function dueText(a){if(!a.due_at)return 'No due date';const date=schoolDate(new Date(a.due_at));const day=date===today()?'Today':date===addDays(today(),1)?'Tomorrow':fmt(date,{month:'short',day:'numeric'});return `${day}, ${new Date(a.due_at).toLocaleTimeString('en-US',{timeZone:ZONE,hour:'numeric',minute:'2-digit'})}`;}
+function dueText(a){
+ const deadline=assignmentDeadline(a);
+ if(!deadline)return 'No due date';
+ const {date,due}=deadline;
+ const day=date===today()?'Today':date===addDays(today(),1)?'Tomorrow':fmt(date,{month:'short',day:'numeric'});
+ return due?`${day}, ${due.toLocaleTimeString('en-US',{timeZone:ZONE,hour:'numeric',minute:'2-digit'})}`:day;
+}
 function activeNotices(date=selected){return data.announcements.filter(n=>n.start_date<=date&&n.end_date>=date);}
 function shiftMonth(date,amount){const value=new Date(date+'T12:00:00Z');return new Date(Date.UTC(value.getUTCFullYear(),value.getUTCMonth()+amount,1)).toISOString().slice(0,10);}
 function renderMonthCalendar(){
  const first=selected.slice(0,7)+'-01',start=weekStart(first),compact=data.settings.density==='compact';
- const cells=Array.from({length:42},(_,index)=>{const date=addDays(start,index),day=displayDay(date),assignments=visibleAssignments().filter(a=>a.due_at&&schoolDate(new Date(a.due_at))===date),inMonth=date.slice(0,7)===first.slice(0,7);return `<button class="calendar-day ${inMonth?'':'outside'} ${date===selected?'selected':''} ${date===today()?'is-today':''} ${!day.open?'closed':''}" data-date="${date}" aria-pressed="${date===selected}" aria-label="${h(dateLong(date))}${assignments.length?`, ${assignments.length} due`:''}"><span class="calendar-day-number">${Number(date.slice(-2))}</span>${day.exception?`<span class="calendar-note">${h(day.reason)}</span>`:day.open?`<span class="calendar-rotation">Day ${day.rotationIndex+1} · ${h(day.blocks.join(' '))}</span>`:''}${day.slots.filter(slot=>slot.block).slice(0,3).map(slot=>`<span class="calendar-event">${h(slot.block)} · ${h(slotName(slot))}</span>`).join('')}${assignments.length?`<span class="calendar-assignment">${assignments.length} due</span>`:''}</button>`;}).join('');
+ const counts=new Map();
+ for(const item of visibleAssignments()){
+  const date=assignmentDeadline(item)?.date;
+  if(date)counts.set(date,(counts.get(date)||0)+1);
+ }
+ const cells=Array.from({length:42},(_,index)=>{const date=addDays(start,index),day=displayDay(date),count=counts.get(date)||0,inMonth=date.slice(0,7)===first.slice(0,7);return `<button class="calendar-day ${inMonth?'':'outside'} ${date===selected?'selected':''} ${date===today()?'is-today':''} ${!day.open?'closed':''}" data-date="${date}" aria-pressed="${date===selected}" aria-label="${h(dateLong(date))}${count?`, ${count} due`:''}"><span class="calendar-day-number">${Number(date.slice(-2))}</span>${day.exception?`<span class="calendar-note">${h(day.reason)}</span>`:day.open?`<span class="calendar-rotation">Day ${day.rotationIndex+1} · ${h(day.blocks.join(' '))}</span>`:''}${day.slots.filter(slot=>slot.block).slice(0,3).map(slot=>`<span class="calendar-event">${h(slot.block)} · ${h(slotName(slot))}</span>`).join('')}${count?`<span class="calendar-assignment">${count} due</span>`:''}</button>`;}).join('');
  const header=compact?'':heading(fmt(first,{month:'long',year:'numeric'}),'Your complete rotating schedule and due work.',scheduleDateActions())+
   `<div class="month-toolbar">${monthNavigation()}${scheduleViewSwitch()}</div>`;
  frame(header+`<div class="calendar-scroll"><div class="calendar-weekdays">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(day=>`<span>${day}</span>`).join('')}</div><div class="calendar-grid">${cells}</div></div>`,compact?scheduleHeader():'');
@@ -353,23 +363,23 @@ function workPreview(week=false){
  let overdue=0;
  const showOverdue=!week&&!phoneLayout.matches&&selected===today();
  for(const item of visibleAssignments()){
-  if(!item.due_at||COMPLETE_ASSIGNMENT_STATES.has(item.state))continue;
-  const due=new Date(item.due_at);
-  if(!Number.isFinite(+due))continue;
-  const date=schoolDate(due);
+  if(COMPLETE_ASSIGNMENT_STATES.has(item.state))continue;
+  const deadline=assignmentDeadline(item);
+  if(!deadline)continue;
+  const {date,due}=deadline;
   if(showOverdue&&(date<start||item.late))overdue++;
-  if(date>=start&&date<=end)work.push({item,date,due});
+  if(date>=start&&date<=end)work.push({item,date,due,assignment:true});
  }
  for(const item of data.tasks||[]){
   const date=item.due_date;
   if(!item.done&&date>=start&&date<=end)work.push({item,date});
  }
  work.sort((a,b)=>a.date.localeCompare(b.date)||(a.due?.getTime()??Infinity)-(b.due?.getTime()??Infinity));
- const row=({item,due})=>{
-  const attrs=`data-id="${h(item.id)}" ${due?`data-course="${h(item.course_id)}"`:''}`;
-  const check=(!due||canToggleLocalCompletion(item))?`<button class="task-check" data-action="${due?'toggle-assignment':'toggle-task'}" ${attrs} aria-label="Complete ${h(item.title)}" ${disabled()}></button>`:icon('book');
-  const detail=due?`${item.course_name} · ${due.toLocaleTimeString('en-US',{timeZone:ZONE,hour:'numeric',minute:'2-digit'})}`:'Reminder';
-  return `<div class="mini-task">${check}<button data-action="${due?'assignment':'edit-task'}" ${attrs} ${due?'':disabled()}><strong>${h(item.title)}</strong><small>${h(detail)}</small></button></div>`;
+ const row=({item,due,assignment})=>{
+  const attrs=`data-id="${h(item.id)}" ${assignment?`data-course="${h(item.course_id)}"`:''}`;
+  const check=(!assignment||canToggleLocalCompletion(item))?`<button class="task-check" data-action="${assignment?'toggle-assignment':'toggle-task'}" ${attrs} aria-label="Complete ${h(item.title)}" ${disabled()}></button>`:icon('book');
+  const detail=due?`${item.course_name} · ${due.toLocaleTimeString('en-US',{timeZone:ZONE,hour:'numeric',minute:'2-digit'})}`:assignment?item.course_name:'Reminder';
+  return `<div class="mini-task">${check}<button data-action="${assignment?'assignment':'edit-task'}" ${attrs} ${assignment?'':disabled()}><strong>${h(item.title)}</strong><small>${h(detail)}</small></button></div>`;
  };
  const grouped=items=>items.map((entry,i)=>{
   const {date}=entry;
@@ -839,9 +849,8 @@ function renderAdmin(){
  frame(heading('Administration','Manage your school and monitor services.')+'<div class="adminWorkspace">'+controls+body+'</div>');
  decorateAdmin();
 }
-function adminSearchBox(placeholder,shown,total){return `<div class="admin-directory-toolbar"><div class="field"><label class="visually-hidden" for="admin-search">${h(placeholder)}</label><input id="admin-search" type="search" value="${h(adminSearch)}" placeholder="${h(placeholder)}"></div><span class="small-note">${shown} of ${total}</span></div>`;}
 function decorateAdmin(){
- if(tab!=='admin'||!adminState)return;const main=ui.querySelector('.adminWorkspace'),query=adminSearch.trim().toLowerCase();
+ if(tab!=='admin'||!adminState)return;const main=ui.querySelector('.adminWorkspace');
  if(adminTab==='calendar'){
   const select=ui.querySelector('#exception-kind');
   if(select&&!select.querySelector('[value=eat_then_meet]'))select.querySelector('[value=closed]').insertAdjacentHTML('afterend','<option value="eat_then_meet">Eat then meet</option><option value="meet_then_eat">Meet then eat</option>');
@@ -1162,7 +1171,7 @@ if(embedded){
  tab=management.section==='classes'?'classes':'settings';
  installPrompt=management.installPrompt;
  if('serviceWorker'in navigator && (['devices','privacy'].includes(management.section)||deviceOfflineConsent())){
-  workerReady=navigator.serviceWorker.register('/sw.js?v=70').then(()=>navigator.serviceWorker.ready).then(r=>serviceWorkerRegistration=r).catch(()=>null);
+  workerReady=navigator.serviceWorker.register('/sw.js?v=71').then(()=>navigator.serviceWorker.ready).then(r=>serviceWorkerRegistration=r).catch(()=>null);
  }
  const storage=event=>{if(event.key==='wickcentral-apps-script-result'&&event.newValue)try{void handleAppsScriptResult(JSON.parse(event.newValue));}catch{}};
  window.addEventListener('storage',storage,{signal:management.signal});
