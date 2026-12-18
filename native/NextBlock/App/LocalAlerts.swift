@@ -30,7 +30,7 @@ struct LocalReminder {
   static func plan(_ data: SchoolData, now: Date, timing: ReminderTiming = ReminderTiming()) -> [LocalReminder] {
     var reminders: [LocalReminder] = []
     for work in data.work where !work.finished {
-      guard let due = work.deadline else { continue }
+      guard work.personal || work.hasDueTime, let due = work.deadline else { continue }
       let fire = due.addingTimeInterval(-60 * Double(timing.leadMinutes))
       guard fire > now else { continue }
       reminders.append(Self(id: "local.work." + work.key, date: fire,
