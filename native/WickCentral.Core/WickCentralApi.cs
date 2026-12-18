@@ -77,11 +77,11 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
         try
         {
             var sched = ReadDisk<DiskScheduleSnapshot>("schedule");
-            if (sched is not null && DateOnly.TryParse(sched.Start, out var sStart) && sched.Days.Count > 0)
+            if (sched is not null && SchoolClock.TryParseDate(sched.Start, out var sStart) && sched.Days.Count > 0)
             {
                 var map = new Dictionary<DateOnly, SchoolDay>();
                 foreach (var d in sched.Days)
-                    if (DateOnly.TryParse(d.Date, out var on)) map[on] = d;
+                    if (SchoolClock.TryParseDate(d.Date, out var on)) map[on] = d;
                 if (map.Count > 0 && scheduleCache.Count == 0)
                 {
                     scheduleCacheStart = sStart;
@@ -91,7 +91,7 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
                 }
             }
             var lunch = ReadDisk<DiskLunchSnapshot>("lunch");
-            if (lunch is not null && DateOnly.TryParse(lunch.Start, out var lStart) && lunchCache.Count == 0)
+            if (lunch is not null && SchoolClock.TryParseDate(lunch.Start, out var lStart) && lunchCache.Count == 0)
             {
                 lunchCacheStart = lStart;
                 lunchCacheExpiresAt = DateTimeOffset.MinValue;
@@ -238,7 +238,7 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
     public bool TryCachedTasks(out List<PersonalTask> result, out bool expired) => TryReadCache("tasks", out result, out expired);
     public bool TryCachedProfile(out Profile result, out bool expired) => TryReadCache("profile", out result, out expired);
     public bool TryCachedNotifications(out NotificationPreferences result, out bool expired) => TryReadCache("notifications", out result, out expired);
-    public bool TryCachedAnnouncements(DateOnly date, out List<Announcement> result, out bool expired) => TryReadCache($"announcements_{date:yyyy-MM-dd}", out result, out expired);
+    public bool TryCachedAnnouncements(DateOnly date, out List<Announcement> result, out bool expired) => TryReadCache($"announcements_{date:O}", out result, out expired);
 
     public void InvalidateAll()
     {
@@ -504,7 +504,7 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
 
                 var fetched = await FetchDays(windowStart, 21, ct);
                 if (version != Volatile.Read(ref scheduleVersion)) continue;
-                if (fetched.Count != 21 || fetched.Where((day, index) => day.Date != windowStart.AddDays(index).ToString("yyyy-MM-dd")).Any())
+                if (fetched.Count != 21 || fetched.Where((day, index) => day.Date != windowStart.AddDays(index).ToString("O")).Any())
                     throw new InvalidDataException("Next Block returned an incomplete schedule.");
                 var snapshot = new Dictionary<DateOnly, SchoolDay>();
                 for (var index = 0; index < fetched.Count; index++) snapshot[windowStart.AddDays(index)] = fetched[index];
@@ -515,7 +515,7 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
                     scheduleCacheExpiresAt = DateTimeOffset.UtcNow.AddMinutes(5);
                     Volatile.Write(ref scheduleCache, snapshot);
                     cachedScheduleVersion = version;
-                    WriteDisk("schedule", new DiskScheduleSnapshot(windowStart.ToString("yyyy-MM-dd"), fetched));
+                    WriteDisk("schedule", new DiskScheduleSnapshot(windowStart.ToString("O"), fetched));
                 }
             }
         }
@@ -523,7 +523,7 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
     }
 
     private async Task<List<SchoolDay>> FetchDays(DateOnly date, int days, CancellationToken ct) =>
-        (await Send<Envelope<List<SchoolDay>>>(HttpMethod.Get, $"api/v1/schedule?start={date:yyyy-MM-dd}&days={days}", cancellationToken: ct)).Data;
+        (await Send<Envelope<List<SchoolDay>>>(HttpMethod.Get, $"api/v1/schedule?start={date:O}&days={days}", cancellationToken: ct)).Data;
     public async Task<SchoolDay> Day(DateOnly date, CancellationToken ct = default) => (await Days(date, 1, ct)).Single();
     public async Task<CourseList> CourseCollection(CancellationToken ct = default)
     {
@@ -599,21 +599,9 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
         StoreCache(owner, "tasks", data, TimeSpan.FromMinutes(3), revision: revision);
         return data;
     }
-    public async Task<PersonalTask> AddTask(string title, DateOnly? dueDate = null, CancellationToken ct = default)
-    {
-        var data = (await Send<Envelope<PersonalTask>>(HttpMethod.Post, "api/v1/tasks", new { title, due_date = dueDate?.ToString("yyyy-MM-dd") }, ct)).Data;
-        RemoveCache("tasks");
-        return data;
-    }
     public async Task<PersonalTask> SetTaskDone(string id, bool done, CancellationToken ct = default)
     {
         var data = (await Send<Envelope<PersonalTask>>(HttpMethod.Patch, $"api/v1/tasks/{Uri.EscapeDataString(id)}", new { done }, ct)).Data;
-        RemoveCache("tasks");
-        return data;
-    }
-    public async Task<PersonalTask> EditTask(string id, string title, DateOnly? dueDate, CancellationToken ct = default)
-    {
-        var data = (await Send<Envelope<PersonalTask>>(HttpMethod.Patch, $"api/v1/tasks/{Uri.EscapeDataString(id)}", new { title, due_date = dueDate?.ToString("yyyy-MM-dd") }, ct)).Data;
         RemoveCache("tasks");
         return data;
     }
@@ -621,7 +609,7 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
     {
         var fields = new Dictionary<string, object?>();
         if (original?.Title != title) fields["title"] = title;
-        var day = date?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var day = date?.ToString("O");
         var clock = date is null ? null : time?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
         if (day != original?.DueDate) fields["due_date"] = day;
         if (clock != original?.DueTime) fields["due_time"] = clock;
@@ -668,7 +656,7 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
         result = [];
         if (days < 1 || cachedLunchVersion != Volatile.Read(ref lunchVersion) ||
             date < lunchCacheStart || date.AddDays(days - 1) > lunchCacheStart.AddDays(20)) return false;
-        result = snapshot.Where(menu => DateOnly.TryParse(menu.Date, out var on) && on >= date && on < date.AddDays(days)).ToList();
+        result = snapshot.Where(menu => SchoolClock.TryParseDate(menu.Date, out var on) && on >= date && on < date.AddDays(days)).ToList();
         return true;
     }
 
@@ -690,7 +678,7 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
                 owner.ThrowIfCancellationRequested();
                 var version = Volatile.Read(ref lunchVersion);
                 if (cachedLunchVersion == version && lunchCacheStart == windowStart && lunchCacheExpiresAt > DateTimeOffset.UtcNow)
-                    return lunchCache.Where(menu => DateOnly.TryParse(menu.Date, out var on) && on >= date && on < date.AddDays(days)).ToList();
+                    return lunchCache.Where(menu => SchoolClock.TryParseDate(menu.Date, out var on) && on >= date && on < date.AddDays(days)).ToList();
 
                 var fetched = await FetchLunch(windowStart, 21, ct);
                 if (version != Volatile.Read(ref lunchVersion)) continue;
@@ -701,7 +689,7 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
                     lunchCacheExpiresAt = DateTimeOffset.UtcNow.AddMinutes(5);
                     Volatile.Write(ref lunchCache, fetched);
                     cachedLunchVersion = version;
-                    WriteDisk("lunch", new DiskLunchSnapshot(windowStart.ToString("yyyy-MM-dd"), fetched));
+                    WriteDisk("lunch", new DiskLunchSnapshot(windowStart.ToString("O"), fetched));
                 }
             }
         }
@@ -709,7 +697,7 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
     }
 
     private async Task<List<LunchMenu>> FetchLunch(DateOnly date, int days, CancellationToken ct) =>
-        (await Send<Envelope<List<LunchMenu>>>(HttpMethod.Get, $"api/v1/lunch?start={date:yyyy-MM-dd}&days={Math.Clamp(days, 1, 90)}&limit=100", cancellationToken: ct)).Data;
+        (await Send<Envelope<List<LunchMenu>>>(HttpMethod.Get, $"api/v1/lunch?start={date:O}&days={Math.Clamp(days, 1, 90)}&limit=100", cancellationToken: ct)).Data;
     public Task<System.Text.Json.JsonElement> RegisterNativePush(string installationId, string provider, string token, CancellationToken ct = default) =>
         Send<System.Text.Json.JsonElement>(HttpMethod.Post, "api/v1/notifications/native/register", new { installationId, provider, token }, ct);
     public Task<System.Text.Json.JsonElement> UnregisterNativePush(string installationId, CancellationToken ct = default) =>
@@ -717,8 +705,8 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
     public async Task<List<Announcement>> Announcements(DateOnly date, CancellationToken ct = default)
     {
         var owner = SessionEnded;
-        var data = (await Send<Envelope<List<Announcement>>>(HttpMethod.Get, $"api/v1/announcements?date={date:yyyy-MM-dd}", cancellationToken: ct)).Data;
-        StoreCache(owner, $"announcements_{date:yyyy-MM-dd}", data, TimeSpan.FromMinutes(5), persist: false);
+        var data = (await Send<Envelope<List<Announcement>>>(HttpMethod.Get, $"api/v1/announcements?date={date:O}", cancellationToken: ct)).Data;
+        StoreCache(owner, $"announcements_{date:O}", data, TimeSpan.FromMinutes(5), persist: false);
         return data;
     }
     public async Task<NotificationPreferences> Notifications(CancellationToken ct = default)

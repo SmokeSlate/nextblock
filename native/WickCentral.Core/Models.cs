@@ -119,6 +119,10 @@ public sealed record NotificationPreferences(
 
 public static class SchoolClock
 {
+    public static bool TryParseDate(string? value, out DateOnly date) =>
+        DateOnly.TryParseExact(value, "O", System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None, out date);
+
     public static DateOnly Today()
     {
         var zone = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");

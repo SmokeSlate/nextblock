@@ -31,6 +31,7 @@ var api = new WickCentralApi(new HttpClient(new StubHandler(request =>
     var path = request.RequestUri!.PathAndQuery;
     var json = path switch
     {
+        "/api/v1/announcements?date=2026-11-09" => """{"data":[]}""",
         "/api/v1/me" => """{"data":{"name":"Student","email":"student@example.com","bridgeState":"healthy","syncError":null}}""",
         "/api/v1/schedule?start=2026-11-09&days=1" => """{"data":[{"date":"2026-11-09","open":true,"reason":"","rotationIndex":2,"slots":[{"label":"Math","start":"08:10","end":"09:10","type":"class","block":"A","containsLunch":true}]}]}""",
         "/api/v1/courses?limit=500" => """{"data":[{"id":"course-1","name":"Math","section":"1","room":"B12","block":"A","url":"https://classroom.google.com/c/1","source":"classroom","visibility":"visible"}]}""",
@@ -131,33 +132,51 @@ var today = SchoolClock.Today();
 var weekStart = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
 var scheduleFetches = 0;
 var lunchFetches = 0;
-var cacheApi = new WickCentralApi(new HttpClient(new StubHandler(request =>
+var cacheApiHttp = new HttpClient(new StubHandler(request =>
 {
     var path = request.RequestUri!.PathAndQuery;
-    if (path == $"/api/v1/schedule?start={weekStart:yyyy-MM-dd}&days=21")
+    if (path == $"/api/v1/schedule?start={weekStart:O}&days=21")
     {
         scheduleFetches++;
-        var days = Enumerable.Range(0, 21).Select(offset => new { date = weekStart.AddDays(offset).ToString("yyyy-MM-dd"), open = true, reason = "", rotationIndex = (int?)null, slots = Array.Empty<object>() });
+        var days = Enumerable.Range(0, 21).Select(offset => new { date = weekStart.AddDays(offset).ToString("O"), open = true, reason = "", rotationIndex = (int?)null, slots = Array.Empty<object>() });
         return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(new { data = days }), Encoding.UTF8, "application/json") };
     }
-    if (path == $"/api/v1/lunch?start={weekStart:yyyy-MM-dd}&days=21&limit=100")
+    if (path == $"/api/v1/lunch?start={weekStart:O}&days=21&limit=100")
     {
         lunchFetches++;
-        var menus = new[] { new { date = today.ToString("yyyy-MM-dd"), school = "north", summary = "Soup", items = new[] { "Soup" } } };
+        var menus = new[] { new { date = today.ToString("O"), school = "north", summary = "Soup", items = new[] { "Soup" } } };
         return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(new { data = menus }), Encoding.UTF8, "application/json") };
     }
     if (path == "/api/v1/settings" && request.Method == HttpMethod.Patch)
         return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"data":{"blockNames":{},"rooms":{}}}""", Encoding.UTF8, "application/json") };
     throw new Exception($"Unexpected cached request: {request.Method} {path}");
-}))) { Token = "wc_pat_test" };
+}));
+// Thai devices default to the Buddhist calendar. API dates must stay Gregorian.
+var savedCulture = System.Globalization.CultureInfo.CurrentCulture;
+try
+{
+    System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("th-TH");
+    await api.Announcements(new DateOnly(2026, 11, 9));
+    var calendarApi = new WickCentralApi(cacheApiHttp) { Token = "wc_pat_test" };
+    if ((await calendarApi.Day(today)).Date != today.ToString("O") ||
+        (await calendarApi.Lunch(today, 1)).Count != 1 ||
+        !calendarApi.TryCachedLunch(today, 1, out var cachedMenus, out _) || cachedMenus.Count != 1)
+        throw new Exception("The current culture changed a school date.");
+}
+finally
+{
+    System.Globalization.CultureInfo.CurrentCulture = savedCulture;
+}
+scheduleFetches = lunchFetches = 0;
+var cacheApi = new WickCentralApi(cacheApiHttp) { Token = "wc_pat_test" };
 var firstDay = cacheApi.Day(today);
 var secondDay = cacheApi.Day(today.AddDays(1));
 var currentWeek = cacheApi.Days(weekStart, 5);
 await Task.WhenAll(firstDay, secondDay, currentWeek);
-if (scheduleFetches != 1 || firstDay.Result.Date != today.ToString("yyyy-MM-dd") || currentWeek.Result.Count != 5)
+if (scheduleFetches != 1 || firstDay.Result.Date != today.ToString("O") || currentWeek.Result.Count != 5)
     throw new Exception("The two-week schedule cache did not reuse one fetch");
 if (!cacheApi.TryCachedDays(today.AddDays(1), 1, out var instantDay, out var expired) ||
-    expired || instantDay.Single().Date != today.AddDays(1).ToString("yyyy-MM-dd") || scheduleFetches != 1)
+    expired || instantDay.Single().Date != today.AddDays(1).ToString("O") || scheduleFetches != 1)
     throw new Exception("Day switching did not read the cache synchronously");
 await cacheApi.UpdateScheduleSettings(new { blockNames = new Dictionary<string, string>() });
 if (cacheApi.TryCachedDays(today, 1, out _, out _)) throw new Exception("A schedule edit left stale days available");
