@@ -333,3 +333,25 @@ test('manual class edits from different devices preserve other classes and unrel
  assert.equal((await patch([{id:a,name:'Late write'}])).status,409);
  assert.deepEqual((await(await call('/api/v1/settings',{bearer})).json()).data.manualClasses.map(c=>c.id),[b]);
 });
+
+test('assignment ranges keep date-only deadlines on the school day and convert timed ones',async t=>{
+ const {call,db}=await fixture(t);
+ const {token:bearer}=await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Work'}})).json();
+ db.prepare("DELETE FROM assignments WHERE user_id='demo-user'").run();
+ const add=db.prepare("INSERT INTO assignments(user_id,course_id,id,title,description,due_at,url,state,late) VALUES('demo-user','demo-B',?,'Read','',?,'','ASSIGNED',0)");
+ add.run('date','2026-09-22');
+ add.run('timed','2026-09-22T03:59:59Z');
+ add.run('midnight','2026-09-22T04:00:00Z');
+ async function range(from,through){
+  const response=await call('/api/v1/assignments?status=all&dueFrom='+from+'&dueThrough='+through,{bearer});
+  assert.equal(response.status,200);
+  const {data,meta}=await response.json();
+  assert.equal(meta.count,data.length);
+  return data.map(item=>item.id).sort();
+ }
+ assert.deepEqual([
+  await range('2026-09-21','2026-09-21'),
+  await range('2026-09-22','2026-09-22'),
+  await range('2026-09-22','9999-12-31'),
+ ],[['timed'],['date','midnight'],['date','midnight']]);
+});
