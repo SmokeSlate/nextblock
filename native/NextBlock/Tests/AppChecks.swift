@@ -279,6 +279,15 @@ extension AppChecks {
     let changed = await first.saveChanges(item.endpoint, "PATCH", ["title": "Edited", "estimate_minutes": NSNull()])
     await first.toggle(item)
     let old = server.work.first { $0.personal }!
+    var refreshed = server
+    let index = refreshed.work.firstIndex { $0.id == old.id }!
+    let patch = try TaskEdit(path: old.endpoint, method: "PATCH",
+      fields: ["done": true, "estimate_minutes": NSNull()], in: server)
+    refreshed.work[index].title = "Updated on another device"
+    refreshed.work[index].estimate_minutes = 42
+    patch.apply(to: &refreshed)
+    precondition(refreshed.work[index].title == "Updated on another device")
+    precondition(refreshed.work[index].finished && refreshed.work[index].estimate_minutes == nil)
     let deleted = await first.saveChanges(old.endpoint, "DELETE")
     precondition(changed && deleted && first.pendingCount == 4 && creates.isEmpty)
     let bytes = try Data(contentsOf: journal.file)
