@@ -7,16 +7,26 @@ const PRIVATE_SNAPSHOT='/__wickcentral_private_snapshot__';
 const ASSETS=self.accountShell||['/','/index.html','/core/device.js?v=71','/core/native-login.js?v=71','/app.js?v=71','/style.css?v=71','/pairing.js?v=12','/icons.js?v=71','/core/schedule.js?v=71','/core/schedule-presentation.js?v=71','/core/student-tools.js?v=71','/core/assignments.js?v=71','/core/offline-data.js?v=71','/core/release-notes.js?v=71','/core/onboarding.js?v=71','/core/admin-overview.js?v=71','/core/lunch-menu.js?v=71','/icons/icon.svg?v=3','/icons/brand-mark.svg','/icons/icon-192.png','/icons/icon-512.png','/icons/maskable-512.png','/icons/next-block-wordmark.svg','/icons/google-sign-in.png','/icons/canvas-sign-in.svg','/fonts/Inter-Variable.woff2','/fonts/NextBlockDisplay-Regular.woff2','/icons/campus.svg'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys())if((key.startsWith('wickcentral-shell-')||key.startsWith('nextblock-shell-'))&&key!==CACHE)await caches.delete(key);await self.clients.claim();})()));
+// One offline navigation should not cause a network timeout for every import.
+const offlineDocuments=new Map();
+function cachedShell(event,key){
+ const id=event.resultingClientId;
+ if(self.accountShell&&id){
+  if(offlineDocuments.size>=32)offlineDocuments.delete(offlineDocuments.keys().next().value);
+  offlineDocuments.set(id,Date.now()+60000);
+ }
+ return caches.match(key);
+}
 self.addEventListener('fetch',event=>{
  const url=new URL(event.request.url);
  if(event.request.method!=='GET'||url.origin!==self.location.origin||url.pathname.startsWith('/api/')||url.pathname.startsWith('/auth/')||url.pathname.startsWith('/oauth/'))return;
  if(event.request.mode==='navigate'&&['/','/index.html'].includes(url.pathname)){
-  event.respondWith(fetch(event.request).catch(()=>caches.match(self.accountShell?'/manage':'/index.html')));return;
+  event.respondWith(fetch(event.request).catch(()=>cachedShell(event,self.accountShell?'/manage':'/index.html')));return;
  }
  if(self.accountShell && (url.pathname==='/manage'||ASSETS.includes(url.pathname+url.search))){
   const key=url.pathname==='/manage'?'/manage':event.request;
   // Skip a failed request per installed module when the WebView is offline.
-  if(self.navigator?.onLine===false){
+  if(self.navigator?.onLine===false||offlineDocuments.get(event.clientId)>Date.now()){
    event.respondWith(caches.match(key).then(hit=>hit||fetch(event.request)));
    return;
   }
@@ -24,7 +34,7 @@ self.addEventListener('fetch',event=>{
   const response=fetch(event.request).then(result=>{
     const copy=result.ok?result.clone():null;
     return {result,copy};
-  },async()=>({result:await caches.match(key)}));
+  },async()=>({result:await cachedShell(event,key)}));
   event.respondWith(response.then(({result})=>result));
   event.waitUntil(response.then(({copy})=>copy&&caches.open(CACHE).then(cache=>cache.put(key,copy))).catch(()=>{}));
   return;
