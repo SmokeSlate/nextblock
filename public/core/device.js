@@ -18,6 +18,6 @@ export async function siteLogout(csrf, pendingEndpoint = null) {
   } catch { /* A disabled push service must not prevent logout. */ }
   const response = await fetch('/api/logout', {method:'POST',headers,body:'{}',redirect:'error'});
   if (!response.ok && response.status !== 401) throw Error('Could not sign out. Please retry.');
-  try { localStorage.removeItem('wickcentral-offline-consent'); } catch {}
+  try { localStorage.removeItem('wickcentral-offline-consent'); localStorage.removeItem('wickcentral-task-changes'); localStorage.removeItem('wickcentral-task-owner'); } catch {}
   await globalThis.caches?.delete('wickcentral-private-v1').catch(()=>{});
 }

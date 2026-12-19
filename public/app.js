@@ -1,16 +1,16 @@
-import {siteLogout} from './core/device.js?v=71';
-import {icon} from './icons.js?v=71';
-import {BLOCKS,ROTATION,isInstructional,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,validDate,weekday,ZONE} from './core/schedule.js?v=71';
-import {schedulePresentation} from './core/schedule-presentation.js?v=71';
-import {assignmentDeadline,assignmentGroups,assignmentCounts,COMPLETE_ASSIGNMENT_STATES} from './core/assignments.js?v=71';
-import {createOfflineSnapshot,restoreOfflineSnapshot} from './core/offline-data.js?v=71';
-import {APP_VERSION,RELEASES} from './core/release-notes.js?v=71';
-import {structureNorthMenu,northHighlightItems,adjacentMenuDate,isClosedMenu} from './core/lunch-menu.js?v=71';
+import {siteLogout} from './core/device.js?v=72';
+import {icon} from './icons.js?v=72';
+import {BLOCKS,ROTATION,isInstructional,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,validDate,weekday,ZONE} from './core/schedule.js?v=72';
+import {schedulePresentation} from './core/schedule-presentation.js?v=72';
+import {assignmentDeadline,assignmentGroups,assignmentCounts,COMPLETE_ASSIGNMENT_STATES} from './core/assignments.js?v=72';
+import {createOfflineSnapshot,restoreOfflineSnapshot,taskConsent,setTaskConsent,pendingTasks,queueTask,syncTasks} from './core/offline-data.js?v=72';
+import {APP_VERSION,RELEASES} from './core/release-notes.js?v=72';
+import {structureNorthMenu,northHighlightItems,adjacentMenuDate,isClosedMenu} from './core/lunch-menu.js?v=72';
 const accountSite=document.documentElement.dataset.accountSite;
 const insideSettings = document.documentElement.hasAttribute('data-first-party') && !accountSite;
 // The settings pane uses the host's navigation and badge. It doesn't need the admin or setup pages.
 const [tools, admin, setup] = insideSettings ? [{}, {}, {}] : await Promise.all([
-  import('./core/student-tools.js?v=71'), import('./core/admin-overview.js?v=71'), import('./core/onboarding.js?v=71'),
+  import('./core/student-tools.js?v=72'), import('./core/admin-overview.js?v=72'), import('./core/onboarding.js?v=72'),
 ]);
 const {outstandingWorkCount,pastLunchHistory}=tools;
 const {adminOverview}=admin;
@@ -88,11 +88,12 @@ async function handleAppsScriptResult(result){
 }
 const appsScriptChannel='BroadcastChannel'in window?new BroadcastChannel('wickcentral-apps-script'):null;
 appsScriptChannel?.addEventListener('message',event=>void handleAppsScriptResult(event.data));
-async function api(url,{method='GET',body,raw=false}={}){
+async function api(url,{method='GET',body,raw=false,csrf}={}){
  const options={method,credentials:'same-origin',headers:{}};
  if(embedded&&method==='GET')options.signal=AbortSignal.any([management.signal,AbortSignal.timeout(12000)]);
  if(body!==undefined){options.body=JSON.stringify(body);options.headers['Content-Type']='application/json';}
- if(!['GET','HEAD'].includes(method)&&data?.csrf)options.headers['X-CSRF-Token']=data.csrf;
+ if(!['GET','HEAD'].includes(method)&&(csrf||data?.csrf))options.headers['X-CSRF-Token']=csrf||data.csrf;
+ if(url.startsWith('/api/tasks'))options.signal=AbortSignal.timeout(12000);
  const bootstrap=url==='/api/bootstrap'||url==='/api/public/config';
  if(bootstrap&&!options.signal)options.signal=AbortSignal.timeout(12000);
  let response;
@@ -106,7 +107,7 @@ async function api(url,{method='GET',body,raw=false}={}){
  return raw?response:response.json();
 }
 async function nativeSignIn(provider){
- const login=await import('./core/native-login.js?v=71');
+ const login=await import('./core/native-login.js?v=72');
  return login.nativeSignIn(provider,{modal,openModal,h,accountSite});
 }
 async function reportBrowserBug(error){
@@ -142,16 +143,25 @@ async function serviceWorkerSnapshot(type,snapshot){
  const worker=serviceWorkerRegistration?.active||navigator.serviceWorker?.controller||(await navigator.serviceWorker?.ready)?.active;if(!worker)throw new Error('The service worker is unavailable.');
  return new Promise((resolve,reject)=>{const channel=new MessageChannel(),timer=setTimeout(()=>reject(new Error('The service worker did not respond.')),1500);channel.port1.onmessage=event=>{clearTimeout(timer);event.data?.ok?resolve(event.data.muted??event.data.snapshot):reject(new Error(event.data?.error||'Offline storage failed.'));};worker.postMessage({type,snapshot},[channel.port2]);});
 }
-async function clearOffline(){try{localStorage.removeItem('wickcentral-offline');localStorage.removeItem('wickcentral-offline-consent');}catch{}try{await serviceWorkerSnapshot('CLEAR_OFFLINE_SNAPSHOT');}catch{}}
+async function clearOffline({snapshotOnly=false}={}){
+ // Session and snapshot expiry must leave unsynced edits available after sign-in.
+ if(!snapshotOnly){
+  try{setTaskConsent(null);localStorage.removeItem('wickcentral-offline');localStorage.removeItem('wickcentral-offline-consent');}catch{}
+ }
+ try{await serviceWorkerSnapshot('CLEAR_OFFLINE_SNAPSHOT');}catch{}
+}
 async function persistSnapshot(){
  try{
   if(!data?.settings.offlineSchedule||!deviceOfflineConsent()){try{localStorage.removeItem('wickcentral-offline');}catch{}await serviceWorkerSnapshot('CLEAR_OFFLINE_SNAPSHOT').catch(()=>{});return;}
-  const snapshot=createOfflineSnapshot({data,blockNames:Object.fromEntries(BLOCKS.map(b=>[b,blockName(b)])),rooms:Object.fromEntries(BLOCKS.map(b=>[b,roomFor(b)]))});
+  const snapshot=createOfflineSnapshot({data,includeTasks:taskConsent(data.user.id),blockNames:Object.fromEntries(BLOCKS.map(b=>[b,blockName(b)])),rooms:Object.fromEntries(BLOCKS.map(b=>[b,roomFor(b)]))});
   await serviceWorkerSnapshot('SAVE_OFFLINE_SNAPSHOT',snapshot);try{localStorage.removeItem('wickcentral-offline');}catch{}
   }catch{toast('Offline saving is unavailable on this device. Your server data is unchanged.');}
  }
 async function readSnapshot(){
- try{if(!deviceOfflineConsent())return false;const snapshot=await serviceWorkerSnapshot('READ_OFFLINE_SNAPSHOT'),restored=restoreOfflineSnapshot(snapshot);if(!restored){await serviceWorkerSnapshot('CLEAR_OFFLINE_SNAPSHOT');return false;}data=restored;offline=true;timeOffset=data.demo&&data.serverNow?Date.parse(data.serverNow)-Date.now():0;selected=today();return true;}catch{return false;}
+ try{if(!deviceOfflineConsent())return false;const snapshot=await serviceWorkerSnapshot('READ_OFFLINE_SNAPSHOT'),restored=restoreOfflineSnapshot(snapshot);if(!restored){await serviceWorkerSnapshot('CLEAR_OFFLINE_SNAPSHOT');return false;}data=restored;offline=true;
+ if(!taskConsent(data.taskOwner))data.tasks=[];
+ else Object.assign(data,await syncTasks(data.taskOwner,data.tasks));
+ timeOffset=data.demo&&data.serverNow?Date.parse(data.serverNow)-Date.now():0;selected=today();return true;}catch{return false;}
 }
 async function devicePushSubscription(){
  const registration=serviceWorkerRegistration??await navigator.serviceWorker?.getRegistration();
@@ -185,6 +195,7 @@ async function refresh({quiet=false}={}){
  const next=await api('/api/bootstrap');
  if(embedded && management.signal.aborted)return;
  if(embedded && next.csrf!==management.csrf)throw new Error('The signed-in account changed. Reload Next Block to continue.');
+ if(taskConsent(next.user.id)&&!embedded)Object.assign(next,await syncTasks(next.user.id,next.tasks,taskSender(next)));
  data=next;offline=false;
  const oauthReturn=new URL(location.href).searchParams.get('oauth_return');
  if(!new URL(location.href).searchParams.has('auth_error')&&(oauthReturn?.startsWith('/oauth/authorize?')||oauthReturn?.startsWith('/oauth/native/connect?'))){location.replace(oauthReturn);return;}
@@ -204,7 +215,7 @@ async function updateAppBadge(){
 }
 async function start(){
 
- if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('controllerchange',()=>{if(data&&!offline)void persistSnapshot();});workerReady=navigator.serviceWorker.register('/sw.js?v=71').then(r=>serviceWorkerRegistration=r).catch(()=>null);}
+ if('serviceWorker'in navigator){navigator.serviceWorker.addEventListener('controllerchange',()=>{if(data&&!offline)void persistSnapshot();});workerReady=navigator.serviceWorker.register('/sw.js?v=72').then(r=>serviceWorkerRegistration=r).catch(()=>null);}
  const configReady=api('/api/public/config').then(config=>publicConfig=config).catch(()=>null);
  const signInUrl=new URL(location.href),authError=signInUrl.searchParams.get('auth_error');
  if(authError&&signInUrl.searchParams.has('oauth_return')){await configReady;renderLogin();return;}
@@ -213,7 +224,7 @@ async function start(){
  try{await Promise.all([refresh({quiet:true}),configReady]);selected=today();render();if(authError){signInUrl.searchParams.delete('auth_error');history.replaceState({},'',signInUrl);toast(authError);}}
  catch(error){
   if(error.networkFailure&&await readSnapshot()){applyTheme();applyPwaBranding();render();return;}
-  if(error.status===401||error.status===403)await clearOffline();
+  if(error.status===401||error.status===403)await clearOffline({snapshotOnly:true});
   await configReady;renderLogin(error.message);
  }
 }
@@ -260,6 +271,7 @@ function renderLogin(message){
 }
 function accountMenu(){const dark=document.documentElement.dataset.theme==='dark';return `<div class="account-menu" role="menu" aria-label="Account menu"><div class="account-menu-profile">${avatar('large')}<div><strong>${h(data.user.name)}</strong><span>${h(data.user.email||'Offline profile')}</span></div></div><div class="account-menu-status"><span class="status-dot"></span>${offline?'Offline schedule':data.user.studentVerified?'Verified student':'Verification pending'}</div><div class="account-menu-items"><button role="menuitem" data-tab="settings">${icon('settings')}<span><strong>Settings</strong><small>Profile, blocks, connections</small></span>${icon('chevron')}</button><button role="menuitem" data-tab="help">${icon('info')}<span><strong>Help & updates</strong><small>Setup guide, instructions, version history</small></span>${icon('chevron')}</button><button role="menuitem" data-action="sync" aria-label="Refresh saved Next Block data" ${disabled()} ${busy?'disabled':''}>${icon('sync',busy?'rotate':'')}<span><strong>${busy?'Refreshing':'Refresh data'}</strong><small>Load the latest saved information</small></span></button><button role="menuitem" data-action="toggle-theme" ${disabled()}>${icon(dark?'sun':'moon')}<span><strong>Use ${dark?'light':'dark'} appearance</strong><small>Change it for this account</small></span></button>${data.user.admin?`<button role="menuitem" data-tab="admin">${icon('shield')}<span><strong>Administration</strong><small>School calendar controls</small></span>${icon('chevron')}</button>`:''}<button role="menuitem" data-action="logout">${icon('logout')}<span><strong>Sign out</strong><small>End this browser session</small></span></button></div></div>`;}
 function frame(body,scheduleControls=''){
+ if(data.pending)body='<div class="banner" role="status">'+data.pending+(data.pending===1?' task change':' task changes')+' saved on this device, waiting to sync. '+h(data.failure||'')+'</div>'+body;
  if(management)return management.frame(body,data,tab,offline);
  const period=tab==='today'?schedulePeriod():null;
  const previous=period&&!matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -276,7 +288,7 @@ function frame(body,scheduleControls=''){
  ${tab==='today'&&mode==='day'&&phoneLayout.matches&&data.settings.density!=='compact'?`<button class="icon-btn" data-action="new-task" aria-label="Add task" ${disabled()}>${icon('plus')}</button>`:''}
  <button class="icon-btn search-trigger" data-action="open-search" aria-label="Search Next Block" aria-keyshortcuts="Control+k Meta+k">${icon('search')}</button>
  <button class="icon-btn reminder-shortcut" data-tab="reminders" aria-label="Personal reminders" ${tab==='reminders'?'aria-current="page"':''}>${icon('bell')}</button>
- <div class="account-menu-wrap"><button class="profile-trigger" data-action="profile-menu" aria-label="Open account menu" aria-haspopup="menu" aria-expanded="${profileMenuOpen}">${avatar()}</button>${profileMenuOpen?accountMenu():''}</div></div></header>${scheduleControls}</div><div class="main-wrap"><main class="content" id="main"${period?` data-schedule-view="${mode}" data-schedule-period="${period}"`:''}>${scheduleControls?`<h1 class="schedule-print-title">${h(dateLong(selected))}</h1>`:''}${offline?`<div class="banner">${icon('wifi')}<p><strong>You’re offline</strong>Saved schedule from ${h(new Date(data.savedAt).toLocaleString())}. Changes and learning-system sync require a connection.</p></div>`:''}${!offline&&data.user.syncStale?`<div class="banner urgent">${icon('info')}<p><strong>Google Classroom sync stopped</strong>Your saved assignments are still here, but Google needs you to renew permission once.<a class="btn small" href="/auth/apps-script?mode=sync&amp;newtab=1" target="_blank" rel="noopener noreferrer">Repair Google sync</a></p></div>`:''}${!data.config.verified?`<div class="banner">${icon('info')}<p><strong>This school-year schedule is not verified</strong>Bell times use the source app’s baseline. An administrator must confirm this year’s dates, rotation anchor, holidays, and grade/lunch rules.</p></div>`:''}${!offline&&!data.user.studentVerified&&!data.demo?`<div class="banner info">${icon('shield')}<p><strong>School account confirmed; student enrollment still pending</strong>Sync an active Classroom or Canvas course, or ask the operator to verify your enrollment.</p></div>`:''}${body}</main></div><nav class="mobile-nav" aria-label="Mobile navigation">${nav.filter(item=>item.mobile).map(item=>`<button data-tab="${item.id}" class="${tab===item.id?'active':''}" ${tab===item.id?'aria-current="page"':''}>${icon(item.icon)}<span>${item.mobile}</span></button>`).join('')}</nav>`;
+ <div class="account-menu-wrap"><button class="profile-trigger" data-action="profile-menu" aria-label="Open account menu" aria-haspopup="menu" aria-expanded="${profileMenuOpen}">${avatar()}</button>${profileMenuOpen?accountMenu():''}</div></div></header>${scheduleControls}</div><div class="main-wrap"><main class="content" id="main"${period?` data-schedule-view="${mode}" data-schedule-period="${period}"`:''}>${scheduleControls?`<h1 class="schedule-print-title">${h(dateLong(selected))}</h1>`:''}${offline?`<div class="banner">${icon('wifi')}<p><strong>You’re offline</strong>Saved schedule from ${h(new Date(data.savedAt).toLocaleString())}. Learning-system sync requires a connection.</p></div>`:''}${!offline&&data.user.syncStale?`<div class="banner urgent">${icon('info')}<p><strong>Google Classroom sync stopped</strong>Your saved assignments are still here, but Google needs you to renew permission once.<a class="btn small" href="/auth/apps-script?mode=sync&amp;newtab=1" target="_blank" rel="noopener noreferrer">Repair Google sync</a></p></div>`:''}${!data.config.verified?`<div class="banner">${icon('info')}<p><strong>This school-year schedule is not verified</strong>Bell times use the source app’s baseline. An administrator must confirm this year’s dates, rotation anchor, holidays, and grade/lunch rules.</p></div>`:''}${!offline&&!data.user.studentVerified&&!data.demo?`<div class="banner info">${icon('shield')}<p><strong>School account confirmed; student enrollment still pending</strong>Sync an active Classroom or Canvas course, or ask the operator to verify your enrollment.</p></div>`:''}${body}</main></div><nav class="mobile-nav" aria-label="Mobile navigation">${nav.filter(item=>item.mobile).map(item=>`<button data-tab="${item.id}" class="${tab===item.id?'active':''}" ${tab===item.id?'aria-current="page"':''}>${icon(item.icon)}<span>${item.mobile}</span></button>`).join('')}</nav>`;
  configureAppsScriptLinks();
  hydrateProfilePhoto();tick();
  if(period)lastMinute=today()+':'+Math.floor(schoolMinutes(now()));
@@ -606,10 +618,10 @@ function renderReminders(){
  const sections=[['overdue','Overdue'],['today','Due today'],['upcoming','Upcoming'],['undated','No due date'],['done','Completed']];
  const row=task=>{
   const due=task.due_date===date?'Today':task.due_date===tomorrow?'Tomorrow':task.due_date?fmt(task.due_date,{month:'short',day:'numeric',year:'numeric'}):'No due date';
-  return `<article class="task-row reminder-row ${task.done?'done':''}"><button class="task-check ${task.done?'checked':''}" data-action="toggle-task" data-id="${h(task.id)}" aria-label="${task.done?'Reopen':'Complete'} ${h(task.title)}" ${disabled()}>${task.done?icon('check'):''}</button><div class="task-body"><h3>${h(task.title)}</h3><p>${h(due)}${task.notify&&!task.done?' · Push reminder on':''}</p>${task.notes?`<p class="reminder-notes">${h(task.notes)}</p>`:''}</div><button class="icon-btn" data-action="edit-task" data-id="${h(task.id)}" aria-label="Edit ${h(task.title)}" ${disabled()}>${icon('edit')}</button><button class="icon-btn" data-action="delete-task" data-id="${h(task.id)}" aria-label="Delete ${h(task.title)}" ${disabled()}>${icon('trash')}</button></article>`;
+  return `<article class="task-row reminder-row ${task.done?'done':''}"><button class="task-check ${task.done?'checked':''}" data-action="toggle-task" data-id="${h(task.id)}" aria-label="${task.done?'Reopen':'Complete'} ${h(task.title)}" ${taskDisabled()}>${task.done?icon('check'):''}</button><div class="task-body"><h3>${h(task.title)}</h3><p>${h(due)}${task.notify&&!task.done?' · Push reminder on':''}</p>${task.notes?`<p class="reminder-notes">${h(task.notes)}</p>`:''}</div><button class="icon-btn" data-action="edit-task" data-id="${h(task.id)}" aria-label="Edit ${h(task.title)}" ${taskDisabled()}>${icon('edit')}</button><button class="icon-btn" data-action="delete-task" data-id="${h(task.id)}" aria-label="Delete ${h(task.title)}" ${taskDisabled()}>${icon('trash')}</button></article>`;
  };
  const list=sections.filter(([key])=>groups[key].length).map(([key,label])=>`<section class="assignment-group ${key==='overdue'?'missing':''}"><div class="assignment-group-head"><h2>${label}</h2><span class="assignment-count">${groups[key].length}</span></div><div class="task-list">${groups[key].map(row).join('')}</div></section>`).join('');
- frame(heading('Personal reminders','Keep track of things you need to do outside Classroom and Canvas.',`<button class="btn primary" data-action="new-task" ${disabled()}>${icon('plus')} Add reminder</button>`)+(list||empty(offline?'Reminders are unavailable offline':'No reminders yet',offline?'Reconnect to see your personal reminders.':'Add a reminder with a due date, or save it for later.','bell')));
+ frame(heading('Personal reminders','Keep track of things you need to do outside Classroom and Canvas.',`<button class="btn primary" data-action="new-task" ${taskDisabled()}>${icon('plus')} Add reminder</button>`)+(list||empty(taskDisabled()?'Reminders are unavailable offline':'No reminders yet',taskDisabled()?'Reconnect to see your personal reminders.':'Add a reminder with a due date, or save it for later.','bell')));
 }
 function renderClasses(){
  const matches=c=>(c.name+' '+c.section+' '+(data.settings.courseNames?.[c.id]||'')).toLowerCase().includes(courseSearch.toLowerCase()),courses=data.courses.filter(c=>c.visibility!=='hidden'&&matches(c)),hidden=data.courses.filter(c=>c.visibility==='hidden'&&matches(c)),removed=(data.removedCourses||[]).filter(matches);
@@ -740,7 +752,7 @@ function renderSettings(){
   connections:()=>classroomSettingsCard()+canvasSettingsCard(),
   devices:()=>`<section class="card">${pwaSettingsCard()}</section>`+notificationSettingsCard(),
   schedule:()=>`<section class="card"><div class="section-head"><h2>Assignment view</h2>${icon('book')}</div><div class="toggle-row"><input id="full-assignment-page" type="checkbox" data-setting="fullAssignmentPage" ${fullAssignmentPage()?'checked':''} ${disabled()}><label for="full-assignment-page">Use the full assignment page<p>Open assignment details on a dedicated page.</p></label></div></section>`,
-  privacy:()=>`<section class="card"><div class="section-head"><h2>Privacy</h2>${icon('shield')}</div><div class="toggle-row"><input id="offline-schedule" type="checkbox" data-setting="offlineSchedule" ${s.offlineSchedule?'checked':''} ${disabled()}><label for="offline-schedule">Save schedule, assignments & lunch<p>Keep a 24-hour offline snapshot of your first name, class names, rooms, schedule, visible assignment titles and descriptions, and lunch menus. No personal tasks, email, or tokens. Do not use on a shared device.</p></label></div><div class="toggle-row"><input id="automatic-bug-reports" type="checkbox" data-setting="automaticBugReports" ${s.automaticBugReports!==false?'checked':''} ${disabled()}><label for="automatic-bug-reports">Send automatic bug reports<p>Share scrubbed error details, app version, page path, and browser type. Next Block excludes emails, tokens, URL query strings, classes, assignments, and request contents.</p></label></div><a href="/privacy" class="card-link">Privacy policy</a><a class="card-link" href="/terms">Terms of use ${icon('external')}</a></section><section class="card"><div class="section-head"><h2>Account data</h2>${icon('settings')}</div><div class="settings-actions">${!embedded&&!data.demo&&!offline?'<a class="btn small" href="/auth/apps-script?mode=sync">Open Apps Script</a>':''}<button class="btn small" data-action="export-data" ${disabled()}>Export my data</button>${embedded?'':`<button class="btn small" data-action="disconnect" ${disabled()}>Disconnect Apps Script</button>`}<button class="btn small" data-action="reset" ${disabled()}>Reset preferences</button>${embedded?'':`<button class="btn small" data-action="logout">Sign out ${icon('logout')}</button>`}</div><button class="card-link" data-action="delete-account" style="color:var(--red)" ${disabled()}>Permanently delete my account</button>${data.user.admin?'<button class="btn wide" data-action="open-account-diagnostics">Run account diagnostics</button>':''}${data.user.admin&&!embedded?'<hr><button class="btn wide" data-tab="admin">Calendar administration</button>':''}</section>`,
+  privacy:()=>`<section class="card"><div class="section-head"><h2>Privacy</h2>${icon('shield')}</div><div class="toggle-row"><input id="offline-schedule" type="checkbox" data-setting="offlineSchedule" ${s.offlineSchedule?'checked':''} ${disabled()}><label for="offline-schedule">Save schedule, assignments & lunch<p>Keep a 24-hour offline snapshot of your first name, class names, rooms, schedule, visible assignment titles and descriptions, and lunch menus. No email or tokens. Do not use on a shared device.</p></label></div><div class="toggle-row"><input id="offline-tasks" type="checkbox" data-setting="offlineTasks" ${taskConsent(data.user.id)?'checked':''} ${!s.offlineSchedule||offline?'disabled':''}><label for="offline-tasks">Edit personal tasks offline<p>Enable the offline schedule first. Save task details and notes for 24 hours. Pending edits stay until synced, signed out or disabled.</p></label></div><div class="toggle-row"><input id="automatic-bug-reports"  type="checkbox" data-setting="automaticBugReports" ${s.automaticBugReports!==false?'checked':''} ${disabled()}><label for="automatic-bug-reports">Send automatic bug reports<p>Share scrubbed error details, app version, page path, and browser type. Next Block excludes emails, tokens, URL query strings, classes, assignments, and request contents.</p></label></div><a href="/privacy" class="card-link">Privacy policy</a><a class="card-link" href="/terms">Terms of use ${icon('external')}</a></section><section class="card"><div class="section-head"><h2>Account data</h2>${icon('settings')}</div><div class="settings-actions">${!embedded&&!data.demo&&!offline?'<a class="btn small" href="/auth/apps-script?mode=sync">Open Apps Script</a>':''}<button class="btn small" data-action="export-data" ${disabled()}>Export my data</button>${embedded?'':`<button class="btn small" data-action="disconnect" ${disabled()}>Disconnect Apps Script</button>`}<button class="btn small" data-action="reset" ${disabled()}>Reset preferences</button>${embedded?'':`<button class="btn small" data-action="logout">Sign out ${icon('logout')}</button>`}</div><button class="card-link" data-action="delete-account" style="color:var(--red)" ${disabled()}>Permanently delete my account</button>${data.user.admin?'<button class="btn wide" data-action="open-account-diagnostics">Run account diagnostics</button>':''}${data.user.admin&&!embedded?'<hr><button class="btn wide" data-tab="admin">Calendar administration</button>':''}</section>`,
   access:apiSettingsCard,
  };
  if(embedded){
@@ -896,7 +908,7 @@ async function loadAdminStudents(){
 function render(){if(!data)return renderLogin();
  if(embedded)return tab==='classes'?renderClasses():renderSettings();
  if(management){
-  if(offline){if(!['today','planner','lunch'].includes(tab))tab='today';}
+  if(offline){if(!['today','planner','lunch','reminders'].includes(tab))tab='today';}
   else if(!['settings','admin','classes'].includes(tab)||tab==='admin'&&!data.user.admin)tab='settings';
  }
  if(tab==='campus')tab='lunch';if(!nav.some(item=>item.id===tab)&&!['settings','help','admin'].includes(tab)){tab='today';history.replaceState({},'',location.pathname+'#today');}({today:renderToday,planner:renderPlanner,reminders:renderReminders,classes:renderClasses,lunch:renderLunch,settings:renderSettings,help:renderHelp,admin:renderAdmin}[tab])();if(!management)maybeStartSetup();}
@@ -945,6 +957,27 @@ function searchKeydown(event){
 }
 function taskDialog(task){
  openModal(task?'Edit reminder':'Add reminder',`<form id="task-form" data-id="${h(task?.id||'')}"><div class="field"><label for="task-title">Title</label><input id="task-title" name="title" value="${h(task?.title||'')}" required maxlength="300" autofocus></div><div class="field"><label for="task-notes">Notes</label><textarea id="task-notes" name="notes" maxlength="2000" rows="3">${h(task?.notes||'')}</textarea></div><div class="field"><label for="task-due">Due date</label><input id="task-due" name="due_date" type="date" value="${h(task?.due_date||'')}"></div><div class="toggle-row"><input id="task-notify" name="notify" type="checkbox" ${task?.due_date?'':'disabled'} ${task?.notify?'checked':''}><label for="task-notify">Send a push reminder<p>Starts at 8 a.m. Eastern on the due date. Enable push on your device in Settings.</p></label></div><div class="form-actions"><button class="btn" type="button" data-action="close-modal">Cancel</button><button class="btn primary" type="submit">${task?'Save changes':'Add reminder'}</button></div></form>`);
+}
+function taskSender(session){
+ return async(method,id,body)=>{
+  const path='/api/tasks'+(method==='POST'?'':'/'+encodeURIComponent(id));
+  return (await api(path,{method,body,csrf:session.csrf})).task;
+ };
+}
+function taskOwner(){return data.taskOwner||data.user.id;}
+function taskDisabled(){return offline&&!taskConsent(taskOwner())?'disabled':'';}
+async function writeTask(method,id,fields){
+ const owner=taskOwner(),session=data;
+ if(!taskConsent(owner)){
+  if(offline)throw Error('Reconnect to edit reminders.');
+  return {task:await taskSender(session)(method,id,fields)};
+ }
+ const change=await queueTask(owner,method,id,fields);
+ const result=await syncTasks(owner,session.tasks,offline?null:taskSender(session));
+ if(data!==session)throw Error('Refresh to see your saved changes.');
+ Object.assign(session,result);
+ if(!offline)void persistSnapshot();
+ return {task:result.tasks.find(t=>t.id===change.id)};
 }
 function updateReminders(task,id=task?.id){
  data.tasks=data.tasks.filter(item=>item.id!==id);
@@ -1056,7 +1089,7 @@ ui.addEventListener('click',async event=>{
   if(action==='toggle-task'){
    const task=data.tasks.find(item=>item.id===id);if(!task)return;
    el.disabled=true;
-   try{const result=await api('/api/tasks/'+encodeURIComponent(id),{method:'PATCH',body:{done:!task.done}});updateReminders(result.task);}
+   try{const result=await writeTask('PATCH',id,{done:!task.done});updateReminders(result.task);}
    finally{if(el.isConnected)el.disabled=false;}
    return;
   }
@@ -1066,7 +1099,7 @@ ui.addEventListener('click',async event=>{
   }
   if(action==='confirm-delete-task'){
    el.disabled=true;
-   try{await api('/api/tasks/'+encodeURIComponent(id),{method:'DELETE'});closeModal();updateReminders(null,id);toast('Reminder deleted.');}
+   try{await writeTask('DELETE',id);closeModal();updateReminders(null,id);toast('Reminder deleted.');}
    finally{if(el.isConnected)el.disabled=false;}
    return;
   }
@@ -1099,12 +1132,12 @@ ui.addEventListener('click',async event=>{
   }
   if(action==='export-calendar'){const start=today();await download(`/api/export.ics?start=${start}&end=${addDays(start,90)}`,'nextblock-schedule.ics');toast('The next 90 days were downloaded.');return;}
   if(action==='export-data'){await download('/api/account/export','nextblock-personal-data.json');return;}
-  if(action==='logout'){if(!offline){await siteLogout(data.csrf);}else try{
+  if(action==='logout'){if(pendingTasks(taskOwner()).length&&!confirm('Sign out and discard unsynced task edits?'))return;if(!offline){await siteLogout(data.csrf);}else try{
    const sub=await devicePushSubscription().catch(()=>null);
    await serviceWorkerSnapshot('MUTE_PUSH');
    localStorage.setItem('wickcentral-pending-logout',JSON.stringify({endpoint:sub?.endpoint||null}));
   }catch{toast('Go online to finish signing out of this browser.');return;}await clearOffline();data=null;notificationState=null;notificationDeviceEnabled=false;offline=false;timeOffset=0;void updateAppBadge();applyTheme();closeModal();if(management)return await management.signedOut();renderLogin();return;}
-  if(action==='reset'){confirmDialog('Reset your preferences?','This resets your app name and icon, block labels, mappings, lunch choice, and offline saving. It does not delete imported courses or personal tasks.','confirm-reset');return;}
+  if(action==='reset'){confirmDialog('Reset your preferences?','This resets your app name and icon, block labels, mappings, lunch choice, and offline saving. This discards unsynced edits on this device. Synced tasks and imported courses stay in your account.','confirm-reset');return;}
    if(action==='confirm-reset'){await api('/api/settings/reset',{method:'POST',body:{}});await clearOffline();closeModal();await refresh();toast('Preferences reset');return;}
   if(action==='disconnect'){confirmDialog('Disconnect Apps Script?','This removes imported courses and assignments, disables automation, and stops accepting bridge updates. Remove the trigger in Apps Script to stop outgoing requests too.','confirm-disconnect');return;}
   if(action==='confirm-disconnect'){await api('/api/account/disconnect',{method:'POST',body:{}});closeModal();await refresh();toast('Apps Script disconnected.');return;}
@@ -1137,7 +1170,7 @@ ui.addEventListener('submit',async event=>{
   }
   if(form.id==='blocks-form')await saveSettings({blockNames:Object.fromEntries(BLOCKS.map(b=>[b,v['name-'+b]])),rooms:Object.fromEntries(BLOCKS.map(b=>[b,v['room-'+b]]))},'Block details saved.');
   if(form.id==='date-form'){if(!safeDate(v.date))throw new Error('Choose a date between 1900 and 2099.');selected=v.date;if(tab==='today')mode='day';expandedLunchDate='';closeModal();render();window.scrollTo(0,0);}
-  if(form.id==='task-form'){const id=form.dataset.id;const result=await api('/api/tasks'+(id?'/'+encodeURIComponent(id):''),{method:id?'PATCH':'POST',body:{...v,notify:f.has('notify')}});closeModal();updateReminders(result.task);if(!id&&tab!=='reminders')switchTab('reminders');toast(id?'Reminder updated.':'Reminder added.');}
+  if(form.id==='task-form'){if(!v.title.trim())throw Error('Enter a reminder title.');const id=form.dataset.id;const result=await writeTask(id?'PATCH':'POST',id,{...v,notify:f.has('notify')});closeModal();updateReminders(result.task);if(!id&&tab!=='reminders')switchTab('reminders');toast(id?'Reminder updated.':'Reminder added.');}
   if(form.id==='api-token-form'){const result=await api('/api/developer/tokens',{method:'POST',body:{name:v.name,scopes:new FormData(form).getAll('scope'),expiresInDays:Number(v.expiresInDays)}});await refresh();openModal('Copy your API token',`<p>Next Block will not show this token again.</p><pre id="issued-api-token" class="api-token-value">${h(result.token)}</pre><div class="form-actions"><button class="btn" data-action="copy-api-token" type="button">Copy token</button><button class="btn primary" data-action="close-modal" type="button">Done</button></div>`);}
   if(form.id==='oauth-client-form'){const result=await api('/api/developer/oauth-clients',{method:'POST',body:{name:v.name,scopes:new FormData(form).getAll('scope'),redirectUris:v.redirectUris.split(/\r?\n/).map(uri=>uri.trim()).filter(Boolean)}});await refresh();openModal('App registered',`<p>Use this public client ID with the authorization code and PKCE flow. The client ID remains visible in Settings.</p><pre class="api-token-value">${h(result.id)}</pre><div class="form-actions"><button class="btn primary" data-action="close-modal" type="button">Done</button></div>`);}
    if(form.id==='delete-account-form'){await api('/api/account',{method:'DELETE',body:v});await clearOffline();closeModal();data=null;if(management)return await management.signedOut();renderLogin();toast('Account deleted.');}
@@ -1172,6 +1205,11 @@ ui.addEventListener('change',async event=>{const el=event.target;
    if(el.id==='task-due'){const notify=el.form.elements.notify;notify.disabled=!el.value;if(!el.value)notify.checked=false;}
    else if(el.id==='pwa-icon'){const file=el.files?.[0];if(!file)return;if(file.type!=='image/png'||file.size>5*1024*1024)throw new Error(file.type!=='image/png'?'Choose a PNG image.':'Use a PNG smaller than 5 MB.');if(pwaPreviewUrl)URL.revokeObjectURL(pwaPreviewUrl);pwaPreviewUrl=URL.createObjectURL(file);ui.querySelector('#pwa-icon-preview').src=pwaPreviewUrl;}
    else if(el.dataset.notificationSetting){const preferences={...notificationState.preferences,[el.dataset.notificationSetting]:el.checked};const result=await api('/api/notifications/preferences',{method:'PATCH',body:preferences});notificationState.preferences=result.preferences;render();toast('Notification preferences saved.');}
+  else if(['offlineTasks','offlineSchedule'].includes(el.dataset.setting)&&!el.checked&&pendingTasks(taskOwner()).length&&!confirm('Discard unsynced task edits on this device?')){el.checked=true;}
+  else if(el.dataset.setting==='offlineTasks'){
+   setTaskConsent(el.checked?data.user.id:null);
+   await persistSnapshot();render();
+  }
   else if(el.dataset.setting==='offlineSchedule'){const consent=el.checked;if(consent)localStorage.setItem('wickcentral-offline-consent','1');else await clearOffline();data.settings.offlineSchedule=consent;if(consent)await persistSnapshot();render();toast(consent?'Your schedule, assignments, and lunch can be viewed offline on this device.':'Offline data removed from this device.');}
   else if(el.dataset.setting==='fullAssignmentPage'){await saveSettings({fullAssignmentPage:el.checked},'Assignment view saved.');}
   else if(el.dataset.setting==='automaticBugReports'){await saveSettings({automaticBugReports:el.checked},el.checked?'Automatic bug reports enabled.':'Automatic browser and Apps Script reports disabled.');}
@@ -1194,7 +1232,7 @@ if(embedded){
  tab=management.section==='classes'?'classes':'settings';
  installPrompt=management.installPrompt;
  if('serviceWorker'in navigator && (['devices','privacy'].includes(management.section)||deviceOfflineConsent())){
-  workerReady=navigator.serviceWorker.register('/sw.js?v=71').then(()=>navigator.serviceWorker.ready).then(r=>serviceWorkerRegistration=r).catch(()=>null);
+  workerReady=navigator.serviceWorker.register('/sw.js?v=72').then(()=>navigator.serviceWorker.ready).then(r=>serviceWorkerRegistration=r).catch(()=>null);
  }
  const storage=event=>{if(event.key==='wickcentral-apps-script-result'&&event.newValue)try{void handleAppsScriptResult(JSON.parse(event.newValue));}catch{}};
  window.addEventListener('storage',storage,{signal:management.signal});
@@ -1217,7 +1255,7 @@ async function reconnect(){
   if(!await honorPendingLogout()&&data){await refresh();toast('Back online. Your schedule has refreshed.');}
  }catch(error){
   if(error.status===401||error.status===403){
-   data=null;offline=false;await clearOffline();renderLogin(error.message);
+   data=null;offline=false;await clearOffline({snapshotOnly:true});renderLogin(error.message);
   }
  }finally{reconnecting=false;}
 }
@@ -1229,10 +1267,10 @@ window.addEventListener('online',reconnect);
 window.addEventListener('offline',()=>{
  if(offline)return;
  offline=true;
- if(data){data.savedAt=Date.now();render();toast('Connection lost. Changes and sync are paused.');}
+ if(data){data.savedAt=Date.now();render();toast('Connection lost. Sync is paused.');}
 });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>applyTheme());
-let lastMinute='';setInterval(()=>{if(offline&&data?.savedAt&&Date.now()-data.savedAt>86400000){void clearOffline();data=null;renderLogin();toast('Your offline data expired. Reconnect to sign in.');return;}
+let lastMinute='';setInterval(()=>{if(offline&&data?.savedAt&&Date.now()-data.savedAt>86400000){void clearOffline({snapshotOnly:true});data=null;renderLogin();toast('Your offline data expired. Reconnect to sign in.');return;}
  retryOfflineRead();
  if(!data||tab!=='today'||modal.open||document.hidden)return;
  const key=today()+':'+Math.floor(schoolMinutes(now()));

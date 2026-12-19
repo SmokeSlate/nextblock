@@ -1,3 +1,4 @@
+import { taskConsent, pendingTasks, setTaskConsent } from './core/offline-data.js';
 import { APP_VERSION } from './core/release-notes.js';
 import { icon } from './icons.js';
 import { Account, auth, firstParty, siteSession, siteLogout } from './api.js';
@@ -658,6 +659,7 @@ async function signOut(message = '') {
   disconnect(message, !!message && !binding && !csrf);
   accountChannel?.postMessage('locked');
   try {
+    setTaskConsent(null);
     localStorage.removeItem('wickcentral-offline-consent');
     navigator.serviceWorker?.controller?.postMessage({ type: 'CLEAR_OFFLINE_SNAPSHOT' });
   } catch {}
@@ -766,7 +768,7 @@ async function refreshOffline(account,view) {
     const source=await response.json();
     if(request.signal.aborted || !enabled() || source.csrf!==account.csrf || source.user.id!==view.person.id)return;
     const {blockNames,rooms}=view.presentation.calendarSettings();
-    const snapshot=createOfflineSnapshot({data:source,blockNames,rooms});
+    const snapshot=createOfflineSnapshot({data:source,includeTasks:taskConsent(source.user.id),blockNames,rooms});
     registration.active?.postMessage({type:'SAVE_OFFLINE_SNAPSHOT',snapshot});
   } catch { /* Leave the previous valid snapshot intact on a failed refresh. */ }
 }
@@ -2299,8 +2301,9 @@ function confirmTaskDelete(form, task) {
   prompt.querySelector('[data-action="confirmDelete"]').onclick = (e) =>
     mutate(
       async () => {
-        await client.deleteTask(task.id);
+        const result = await client.deleteTask(task.id);
         reset();
+        return result;
       },
       e.currentTarget,
       null,
@@ -2561,6 +2564,8 @@ function render(keep = false) {
     rail() +
     '<main class="workarea">' +
     error +
+    (data.pending ? panel(row(data.pending + (data.pending === 1 ? ' task change' : ' task changes') + ' saved on this device, waiting to sync. ' +
+      esc(data.failure || ''), btn('Retry', 'refresh')), 'warning') : '') +
     content +
     '</main><dialog class="panel" aria-label="Details"></dialog>';
   if (firstParty && page === 'settings') bindSettings();
@@ -2686,6 +2691,13 @@ async function mutate(action, button, task, message = 'Task added') {
     if (owner?.contains(button)) owner.close();
     writePending = false;
     if (deferTaskRefresh()) return;
+    if (result?.pending && Array.isArray(result.tasks)) {
+      data.work = [...data.work.filter(t => t.source !== 'task'), ...result.tasks];
+      data.pending = result.pending;
+      data.failure = result.failure;
+      render(true);
+      return;
+    }
     if ((await refresh()) && active === client) {
       if (task) {
         const index = data.work.findIndex((entry) => workKey(entry) === workKey(task));
@@ -2777,7 +2789,10 @@ app.addEventListener('click', (e) => {
   if (a === 'appearance')
     return navigate('settings').then(() => $('.appearance')?.scrollIntoView({ block: 'nearest' }));
   if (a === 'connections') return detail('connections');
-  if (a === 'logout') return signOut();
+  if (a === 'logout') {
+    if (pendingTasks(data?.person.id).length && !confirm('Sign out and discard unsynced task edits?')) return;
+    return signOut();
+  }
   if (a === 'rememberLogin') {
     const account = client;
     target.disabled = true;
@@ -3060,5 +3075,9 @@ function scheduleTick() {
 scheduleTick();
 document.addEventListener('visibilitychange', tick);
 theme();
-if(firstParty && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js?v=71').catch(()=>{});
+if(firstParty && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js?v=72').catch(()=>{});
 restoreLogin();
+
+window.addEventListener('online', () => {
+  if (client && !deferTaskRefresh()) void refresh();
+});

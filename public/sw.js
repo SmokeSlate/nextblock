@@ -1,10 +1,10 @@
 /* Public app shell only. Never intercept or cache authentication or API data. */
-const CACHE=self.accountShell?'nextblock-shell-v10':'nextblock-shell-classic-v77';
+const CACHE=self.accountShell?'nextblock-shell-v11':'nextblock-shell-classic-v78';
 const PRIVATE_CACHE='wickcentral-private-v1';
 const PUSH_STATE_CACHE='wickcentral-push-state-v1';
 const PUSH_MUTED='/__wickcentral_push_muted__';
 const PRIVATE_SNAPSHOT='/__wickcentral_private_snapshot__';
-const ASSETS=self.accountShell||['/','/index.html','/core/device.js?v=71','/core/native-login.js?v=71','/app.js?v=71','/style.css?v=71','/pairing.js?v=12','/icons.js?v=71','/core/schedule.js?v=71','/core/schedule-presentation.js?v=71','/core/student-tools.js?v=71','/core/assignments.js?v=71','/core/offline-data.js?v=71','/core/release-notes.js?v=71','/core/onboarding.js?v=71','/core/admin-overview.js?v=71','/core/lunch-menu.js?v=71','/icons/icon.svg?v=3','/icons/brand-mark.svg','/icons/icon-192.png','/icons/icon-512.png','/icons/maskable-512.png','/icons/next-block-wordmark.svg','/icons/google-sign-in.png','/icons/canvas-sign-in.svg','/fonts/Inter-Variable.woff2','/fonts/NextBlockDisplay-Regular.woff2','/icons/campus.svg'];
+const ASSETS=self.accountShell||['/','/index.html','/core/device.js?v=72','/core/native-login.js?v=72','/app.js?v=72','/style.css?v=72','/pairing.js?v=12','/icons.js?v=72','/core/schedule.js?v=72','/core/schedule-presentation.js?v=72','/core/student-tools.js?v=72','/core/assignments.js?v=72','/core/offline-data.js?v=72','/core/release-notes.js?v=72','/core/onboarding.js?v=72','/core/admin-overview.js?v=72','/core/lunch-menu.js?v=72','/icons/icon.svg?v=3','/icons/brand-mark.svg','/icons/icon-192.png','/icons/icon-512.png','/icons/maskable-512.png','/icons/next-block-wordmark.svg','/icons/google-sign-in.png','/icons/canvas-sign-in.svg','/fonts/Inter-Variable.woff2','/fonts/NextBlockDisplay-Regular.woff2','/icons/campus.svg'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys())if((key.startsWith('wickcentral-shell-')||key.startsWith('nextblock-shell-'))&&key!==CACHE)await caches.delete(key);await self.clients.claim();})()));
 self.addEventListener('fetch',event=>{

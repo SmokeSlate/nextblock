@@ -3,7 +3,7 @@ import {gzipSync} from 'node:zlib';
 
 // Only the two policies are public. Repository documentation has no web routes.
 const pages = [
-  ['/privacy','privacy','Privacy policy','Updated December 15, 2026','What Next Block stores, who can see it and how to remove it.'],
+  ['/privacy','privacy','Privacy policy','Updated December 19, 2026','What Next Block stores, who can see it and how to remove it.'],
   ['/terms','terms','Terms of use','Updated December 15, 2026','The rules for using Next Block, connecting an app and sharing school information.'],
 ];
 const routes = new Map();
