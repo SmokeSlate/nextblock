@@ -47,7 +47,7 @@
                   .font(.nextBlock(.caption)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                if let d = work.deadline, !work.personal || work.due_time != nil {
+                if let d = work.deadline, work.hasDueTime {
                   Text(School.format(d, "h:mm a")).font(.nextBlock(.caption)).foregroundStyle(.secondary)
                     .layoutPriority(1)
                 }

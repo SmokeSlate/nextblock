@@ -23,6 +23,16 @@ struct AppChecks {
     precondition(!WorkEditor.isValid(personal: true, title: longTitle, notes: "", estimate: "15"))
     precondition(!WorkEditor.isValid(personal: false, title: longTitle, notes: "", estimate: "0"))
 
+    var assignment = Work(id: "book", title: "Read", course_id: "lit", due_at: "2026-09-22")
+    precondition(assignment.deadline.map(School.key) == "2026-09-22")
+    precondition(!assignment.hasDueTime && assignment.dueText == "Tue, Sep 22")
+    assignment.due_at = "2026-09-23T01:00:00Z"
+    precondition(assignment.hasDueTime && assignment.dueText == "Tue, Sep 22 · 9:00 PM")
+    assignment.due_at = "2026-02-30"
+    precondition(assignment.deadline == nil && assignment.dueText == "No date")
+    let untimed = Work(id: "untimed", title: "Read", due_date: "2026-09-22")
+    precondition(!untimed.hasDueTime && untimed.dueText == "Tue, Sep 22")
+
     let task = Work(id: "a", title: "Study", due_date: "2026-11-10", due_time: "16:30", notes: "", estimate_minutes: 15)
     let estimateOnly = WorkEditor.changes(from: task, title: task.title, notes: "", done: false,
       remind: false, date: task.due_date, time: task.due_time, estimate: 30)
@@ -51,6 +61,7 @@ struct AppChecks {
       Work(id: "one", title: "Read", due_date: "2027-01-16", due_time: "15:00"),
       Work(id: "two", title: "Finished", due_date: "2027-01-16", done: true),
       Work(id: "three", title: "No deadline"),
+      Work(id: "four", title: "Read", course_id: "lit", due_at: "2027-01-16"),
     ]
     let reminderMorning = School.instant("2027-01-15", "09:00")!
     let planned = LocalReminder.plan(reminders, now: reminderMorning)

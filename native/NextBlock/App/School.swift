@@ -137,14 +137,23 @@ struct Work: Codable, Identifiable {
     done == true
       || ["TURNED_IN", "RETURNED", "EXCUSED", "MANUALLY_COMPLETED"].contains(state ?? "")
   }
+  var hasDueTime: Bool {
+    if due_date != nil { return due_time != nil }
+    return (due_at?.count ?? 0) > 10
+  }
   var deadline: Date? {
     if let due_date { return School.instant(due_date, due_time ?? "23:59") }
+    if let due_at, !hasDueTime {
+      // Sort date-only assignments alongside untimed tasks at the end of the school day.
+      guard let end = School.instant(due_at, "23:59"), School.key(end) == due_at else { return nil }
+      return end
+    }
     return School.due(due_at)
   }
   var dueText: String {
     guard let deadline else { return "No date" }
     return School.format(
-      deadline, personal && due_time == nil ? "EEE, MMM d" : "EEE, MMM d · h:mm a")
+      deadline, hasDueTime ? "EEE, MMM d · h:mm a" : "EEE, MMM d")
   }
   var endpoint: String {
     if let course_id { return "assignments/\(course_id.pathComponent)/\(id.pathComponent)" }
