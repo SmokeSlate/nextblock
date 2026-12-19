@@ -52,6 +52,7 @@ enum School {
   }
 }
 struct Person: Codable {
+  var id: String?
   var name: String?
   var email: String
   var studentVerified: Bool?

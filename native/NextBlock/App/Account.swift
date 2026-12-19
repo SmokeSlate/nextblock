@@ -80,18 +80,33 @@ enum Vault {
     q[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
     guard SecItemAdd(q as CFDictionary, nil) == errSecSuccess else { throw Failure.keychain }
   }
-  static let cache = URL.cachesDirectory.appending(path: "school.sealed")
+  static let directory = URL.applicationSupportDirectory.appending(path: "NextBlock")
+  static let cache = directory.appending(path: "school.sealed")
+  static let legacyCache = URL.cachesDirectory.appending(path: "school.sealed")
+
+  static func writePrivate(_ bytes: Data, to url: URL) throws {
+    var folder = url.deletingLastPathComponent()
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    if folder.standardizedFileURL.path == directory.standardizedFileURL.path {
+      var values = URLResourceValues()
+      values.isExcludedFromBackup = true
+      try folder.setResourceValues(values)
+    }
+    try bytes.write(to: url, options: .atomic)
+  }
   static func clear() {
     #if os(iOS)
       try? retireLegacyStorage(signingOut: true)
     #endif
     SecItemDelete(query as CFDictionary)
     try? FileManager.default.removeItem(at: cache)
+    try? FileManager.default.removeItem(at: legacyCache)
   }
   static func store(_ value: SchoolData, key: Data, to cache: URL = Vault.cache) throws {
     let bytes = try JSONEncoder().encode(value)
     let sealed = try AES.GCM.seal(bytes, using: SymmetricKey(data: key))
-    try sealed.combined?.write(to: cache, options: .atomic)
+    guard let bytes = sealed.combined else { throw Failure.unavailable }
+    try writePrivate(bytes, to: cache)
   }
   static func restore(_ key: Data, from cache: URL = Vault.cache) -> SchoolData? {
     guard let bytes = try? Data(contentsOf: cache),

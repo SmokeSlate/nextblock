@@ -30,7 +30,7 @@
               )
               .font(.nextBlock(size: 21)).frame(width: 32, height: 44).contentTransition(
                 .symbolEffect(.replace))
-            }.disabled(!work.canToggle || s.busy || s.saving)
+            }.disabled(!work.canToggle || (s.busy && !work.personal) || s.saving)
               .accessibilityLabel(
                 work.finished ? "Completed" : work.canToggle ? "Mark complete" : "Assignment")
             Button {
