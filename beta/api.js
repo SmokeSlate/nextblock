@@ -13,18 +13,18 @@ function lunchMenu({ school, items }) {
   return { title, items, featured: Math.max(0, featured) };
 }
 
+const deadlineClock = new Intl.DateTimeFormat('en-US', {
+  hour: 'numeric',
+  minute: '2-digit',
+  timeZone: 'America/New_York',
+});
+
 function assignmentTiming(assignment) {
   const { date = null, due } = assignmentDeadline(assignment) ?? {};
   return {
     date,
     dueMinute: due ? schoolMinutes(due) : null,
-    time: due
-      ? due.toLocaleTimeString('en-US', {
-          hour: 'numeric',
-          minute: '2-digit',
-          timeZone: 'America/New_York',
-        })
-      : '',
+    time: due ? deadlineClock.format(due) : '',
   };
 }
 
@@ -179,8 +179,9 @@ export class Account {
     }));
     const days = new Map(schedule.data.map((d) => [d.date, d]));
     const meals = new Map(lunch.map((m) => [m.date + ':' + m.school, lunchMenu(m)]));
+    const visibleIds = new Set(visible.map(c => c.id));
     const work = assignments
-      .filter((a) => visible.some((c) => c.id === a.course_id))
+      .filter((a) => visibleIds.has(a.course_id))
       .map((a) => ({
         title: a.title,
         estimate: a.estimate_minutes ?? null,
