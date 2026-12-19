@@ -43,8 +43,21 @@ function assignmentPayload(row,due,now){
 function eventsFor(db,userId,preferences,now){
  const events=[];
  if(preferences.assignments){
-  const limit=now+24*60*60*1000;
-  const rows=db.prepare("SELECT a.course_id,a.id,a.title,a.due_at,c.name course_name FROM assignments a JOIN courses c ON c.user_id=a.user_id AND c.id=a.course_id LEFT JOIN course_preferences p ON p.user_id=a.user_id AND p.canonical_id=a.course_id LEFT JOIN assignment_overrides o ON o.user_id=a.user_id AND o.course_id=a.course_id AND o.assignment_id=a.id WHERE a.user_id=? AND a.due_at IS NOT NULL AND a.state NOT IN ('TURNED_IN','RETURNED','EXCUSED') AND o.completed_at IS NULL AND COALESCE(p.disposition,'visible')='visible'").all(userId);
+  const day=86400000,limit=now+day;
+  // Bound the due-date index scan, allowing a day on either side for UTC offsets.
+  // The Date comparison below still decides the exact 24-hour window.
+  const start=new Date(now-day).toISOString().slice(0,10);
+  const end=new Date(limit+2*day).toISOString().slice(0,10);
+  const rows=db.prepare(`
+   SELECT a.course_id,a.id,a.title,a.due_at,c.name course_name
+   FROM assignments a
+   JOIN courses c ON c.user_id=a.user_id AND c.id=a.course_id
+   LEFT JOIN course_preferences p ON p.user_id=a.user_id AND p.canonical_id=a.course_id
+   LEFT JOIN assignment_overrides o ON o.user_id=a.user_id AND o.course_id=a.course_id AND o.assignment_id=a.id
+   WHERE a.user_id=? AND (a.due_at IS NULL)=0 AND a.due_at>=? AND a.due_at<?
+    AND a.state NOT IN ('TURNED_IN','RETURNED','EXCUSED')
+    AND o.completed_at IS NULL AND COALESCE(p.disposition,'visible')='visible'
+  `).all(userId,start,end);
   applyAssignmentNames(db,userId,rows);
   for(const row of rows){
    // A calendar date has no deadline time. Parsing it as UTC would send a push the evening before.
@@ -76,6 +89,11 @@ export function createNotificationService(db,env,{send,clock=Date.now,logger=con
  const origin=env.origin||'';
  const active=origin==='https://nextblock.fyi'?'origin=?':'(origin=? OR origin IS NULL)';
  const registered=db.prepare(`SELECT 1 FROM push_subscriptions WHERE user_id=? AND id=? AND ${active}`);
+ // A queued request may outlive a change of account, origin, or device keys.
+ const registration='id=? AND user_id=? AND origin IS ? AND p256dh=? AND auth=? AND created_at=?';
+ const current=db.prepare(`SELECT 1 FROM push_subscriptions WHERE ${registration}`);
+ const revoke=db.prepare(`DELETE FROM push_subscriptions WHERE ${registration}`);
+ const identity=row=>[row.id,row.user_id,row.origin,row.p256dh,row.auth,row.created_at];
  const hasDevice=(userId,endpoint)=>!!registered.get(userId,subscriptionId(endpoint),origin);
  const view=userId=>({available,publicKey:available?env.pushPublicKey:'',deviceCount:db.prepare(`SELECT COUNT(*) n FROM push_subscriptions WHERE user_id=? AND ${active}`).get(userId,origin).n,preferences:preferenceRow(db,userId)});
  async function subscribe(userId,value){
@@ -97,14 +115,18 @@ export function createNotificationService(db,env,{send,clock=Date.now,logger=con
  }
  async function attempt(row,payload){
   try{await deliver({endpoint:row.endpoint,keys:{p256dh:row.p256dh,auth:row.auth}},payload);return 'sent';}
-  catch(error){if([404,410].includes(error?.statusCode)){db.prepare('DELETE FROM push_subscriptions WHERE id=?').run(row.id);return 'removed';}logger.error?.('Push notification failed:',clip(error?.message||error,300));return 'failed';}
+  catch(error){
+   if([404,410].includes(error?.statusCode))return revoke.run(...identity(row)).changes?'removed':'stale';
+   logger.error?.('Push notification failed:',clip(error?.message||error,300));
+   return 'failed';
+  }
  }
  async function sendTest(userId){
   if(!available||!deliver)throw new HttpError(503,'Push notifications are not configured');
   const rows=db.prepare(`SELECT * FROM push_subscriptions WHERE user_id=? AND ${active} ORDER BY created_at LIMIT 20`).all(userId,origin);if(!rows.length)throw new HttpError(400,'Turn on notifications on this device first');
   let sent=0,removed=0;
   for(const row of rows){
-   if(!registered.get(row.user_id,row.id,origin))continue;
+   if(!current.get(...identity(row)))continue;
    const result=await attempt(row,{kind:'test',title:'Next Block notifications are on',body:'Assignment reminders, lunch menus, and school alerts can reach this device.',url:'/#settings',tag:'wickcentral-test'});
    if(result==='sent')sent++;
    if(result==='removed')removed++;
@@ -124,11 +146,11 @@ export function createNotificationService(db,env,{send,clock=Date.now,logger=con
    for(const row of rows){
     for(const event of eventsFor(db,row.user_id,preferenceRow(db,row.user_id),now)){
      // Logout can revoke a device while an earlier delivery is in flight.
-     if(!registered.get(row.user_id,row.id,origin))break;
+     if(!current.get(...identity(row)))break;
      if(sentBefore.get(row.id,event.key))continue;
      const result=await attempt(row,event.payload);
-     if(result==='removed')break;
-     if(result==='sent'&&registered.get(row.user_id,row.id,origin)){
+     if(result==='removed'||result==='stale')break;
+     if(result==='sent'&&current.get(...identity(row))){
       record.run(row.id,event.key,now);
       sent++;
      }
