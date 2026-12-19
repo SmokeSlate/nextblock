@@ -298,6 +298,9 @@ test('the runtime only deletes owned events that start inside its reconciliation
      {id:'overlapping',start:{dateTime:'2026-09-01T03:59:00Z'}},
      {id:'stale',start:{dateTime:window.start}},
      {id:'future',start:{dateTime:window.end}},
+     {id:'priorDay',start:{date:'2026-08-31'}},
+     {id:'firstDay',start:{date:'2026-09-01'}},
+     {id:'outside',start:{date:'2026-09-30'}},
     ]};
    },
    remove:(_,id)=>removed.push(id),
@@ -307,5 +310,5 @@ test('the runtime only deletes owned events that start inside its reconciliation
  assert.equal(context.syncCalendar_({enabled:true,ownerTag:'synthetic-owner',events:[]}).ok,false);
  assert.equal(queried,0);
  assert.equal(context.syncCalendar_({enabled:true,ownerTag:'synthetic-owner',window,events:[]}).ok,true);
- assert.deepEqual(removed,['stale']);
+ assert.deepEqual(removed,['stale','firstDay']);
 });

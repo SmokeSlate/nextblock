@@ -1,4 +1,4 @@
-/* WICKCENTRAL_RUNTIME:2.0.4 */
+/* WICKCENTRAL_RUNTIME:2.0.5 */
 /** Hosted Next Block runtime. Loaded only after the bootstrap verifies its HMAC signature. */
 // The bootstrap verifies this file with the project's shared HMAC key before running it.
 // Existing installations cache both URLs in Script Properties. Move them together
@@ -188,8 +188,12 @@ function syncCalendar_(plan) {
       else if (!old.extendedProperties || !old.extendedProperties.private || old.extendedProperties.private.wick_hash !== event.fingerprint) Calendar.Events.update(body, calendarId, event.id, {sendUpdates: 'none'});
     });
     existing.forEach(function(event) {
-      var begins=Date.parse(event.start && event.start.dateTime);
-      if (begins >= start && begins < end && !desired[event.id]) Calendar.Events.remove(calendarId, event.id, {sendUpdates: 'none'});
+      if (desired[event.id] || !event.start) return;
+      // The server sends New York midnight in UTC, which keeps the same calendar date.
+      var date=event.start.date, begins=Date.parse(event.start.dateTime);
+      var inWindow=date ? date >= window.start.slice(0,10) && date < window.end.slice(0,10)
+                        : begins >= start && begins < end;
+      if (inWindow) Calendar.Events.remove(calendarId, event.id, {sendUpdates: 'none'});
     });
     return {ok: true, calendarId: calendarId};
   } catch (error) {

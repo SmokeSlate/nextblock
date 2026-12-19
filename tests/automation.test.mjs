@@ -80,3 +80,26 @@ test('combined Study Hall and lunch appears in the lunch feed with its menu',t=>
  reconcileLocal(db,env,ID,{now:NOW});
  assert.match(calendarIcs(db,env,ID,'lunch',{now:NOW}),/SUMMARY:Free/);
 });
+
+test('date-only assignments stay all-day in the mirror and subscribed calendar',t=>{
+ const {db,env}=fixture(t);
+ const setDue=db.prepare("UPDATE assignments SET due_at=? WHERE user_id=? AND course_id='demo-B' AND id='1'");
+ setDue.run('2026-09-08',ID);
+ const sync=()=>reconcileLocal(db,env,ID,{now:NOW,days:7});
+ const read=()=>db.prepare("SELECT * FROM auto_events WHERE user_id=? AND uid='assignment:demo-B:1'").get(ID);
+ sync();
+ const row=read(),body=JSON.parse(row.body);
+ assert.equal(row.date,'2026-09-08');
+ assert.deepEqual(body.start,{date:'2026-09-08'});
+ assert.deepEqual(body.end,{date:'2026-09-09'});
+ assert.equal(body.transparency,'transparent');
+ assert.match(calendarIcs(db,env,ID,'assignment',{now:NOW}),/DTSTART;VALUE=DATE:20260908\r\nDTEND;VALUE=DATE:20260909/);
+ assert.equal(sync().changed,0);
+ setDue.run('2026-09-08T01:00:00Z',ID);
+ sync();
+ const updated=read();
+ assert.equal(updated.date,'2026-09-07');
+ assert.equal(updated.google_id,row.google_id);
+ assert.equal(updated.sequence,row.sequence+1);
+ assert.match(calendarIcs(db,env,ID,'assignment',{now:NOW}),/DTSTART:20260908T010000Z\r\nDTEND:20260908T010100Z/);
+});
