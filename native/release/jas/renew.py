@@ -6,6 +6,8 @@ import json
 import os
 import plistlib
 import sqlite3
+import tempfile
+from contextlib import closing
 import time
 import urllib.parse
 import urllib.request
@@ -52,11 +54,35 @@ def validate(ipa, bundle, version):
                 raise ValueError("Stored IPA does not match the installed Next Block app and widget")
 
 
+def read_due(path, device, bundle, now):
+    def query(source):
+        with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as db:
+            return due(db, device, bundle, now)
+
+    try:
+        return query(path)
+    except sqlite3.OperationalError as error:
+        if getattr(error, "sqlite_errorcode", None) != sqlite3.SQLITE_CANTOPEN:
+            raise
+        # After the last writer exits, SQLite may need to recreate WAL sidecars.
+        # Only copy a stable, checkpointed database into our private directory.
+        wal = path.with_name(path.name + "-wal")
+        before = path.stat()
+        if wal.exists():
+            raise
+        with tempfile.TemporaryDirectory() as directory:
+            snapshot = Path(directory) / "jas.db"
+            snapshot.write_bytes(path.read_bytes())
+            after = path.stat()
+            if wal.exists() or before.st_ino != after.st_ino or before.st_ctime_ns != after.st_ctime_ns:
+                return query(path)
+            return query(snapshot)
+
+
 def main():
     device = str(uuid.UUID(os.environ["JAS_DEVICE"]))
     bundle = BASE + "." + os.environ["JAS_TEAM"]
-    db = sqlite3.connect("file:/var/lib/jas/jas.db?mode=ro", uri=True)
-    row = due(db, device, bundle, int(time.time()))
+    row = read_due(Path("/var/lib/jas/jas.db"), device, bundle, int(time.time()))
     if row is None:
         print("No Next Block widget renewal due.")
         return
