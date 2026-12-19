@@ -644,7 +644,7 @@ public sealed partial class WickCentralApi(HttpClient http, Action<Action>? enqu
         lock (dataCacheLock)
         {
             StoreCache(owner, "tasks", data, TimeSpan.FromMinutes(3), revision: revision);
-            if (journal != null) SaveJournal(new(data, []));
+            if (journal != null && !journal.Rows.SequenceEqual(data)) SaveJournal(new(data, []));
         }
         return data;
     }

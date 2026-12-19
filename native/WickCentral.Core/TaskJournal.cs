@@ -162,7 +162,7 @@ public sealed partial class WickCentralApi
                 }
                 PersonalTask? saved;
                 try { saved = await ReplayChange(change, owner).ConfigureAwait(false); }
-                catch (WickCentralApiException error) when (error.StatusCode is 400 or 404 or 409 or 422)
+                catch (WickCentralApiException error) when (error.StatusCode is 400 or 403 or 404 or 409 or 422)
                 {
                     lock (dataCacheLock)
                     {

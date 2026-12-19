@@ -9,6 +9,15 @@ struct SchoolTests {
     let task = data.work.first { $0.title == "Native deadline" }!
     precondition(task.estimate_minutes == 25 && task.personal && !task.finished)
     precondition(School.format(task.deadline!, "yyyy-MM-dd HH:mm") == "2026-09-09 16:05")
+    var personal = task
+    personal.due_date = "2026-02-29"
+    precondition(personal.deadline == nil)
+    personal.due_date = "2028-02-29"
+    precondition(personal.deadline.map(School.key) == "2028-02-29")
+    personal.due_time = "24:30"
+    precondition(personal.deadline == nil)
+    personal.due_time = "09:60"
+    precondition(personal.deadline == nil)
     precondition(task.endpoint.hasPrefix("tasks/"))
     precondition(School.due("2026-09-09T20:05:00.000Z") == task.deadline)
     precondition(School.due("2026-09-09T20:05:00Z") == task.deadline)
@@ -18,6 +27,8 @@ struct SchoolTests {
     let snap = data.snapshot("Pine")
     let record = snap.days.first { !$0.slots.isEmpty }!
     let slot = record.slots.first!
+    precondition(slot.startLabel == School.format(slot.startDate, "h:mm a"))
+    precondition(slot.endLabel == School.format(slot.endDate, "h:mm a"))
     let atStart = WickScheduleResolver.resolve(snapshot: snap, at: slot.startDate)
     precondition(atStart.mode == .current && atStart.activeSlot == slot)
     let atEnd = WickScheduleResolver.resolve(snapshot: snap, at: slot.endDate)

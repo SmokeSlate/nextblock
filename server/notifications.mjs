@@ -66,17 +66,19 @@ function eventsFor(db,userId,preferences,now){
    if(due>now&&due<=limit)events.push({key:`assignment:${row.course_id}:${row.id}:${row.due_at}`,payload:assignmentPayload(row,due,now)});
   }
  }
+ const instant=new Date(now), minutes=schoolMinutes(instant);
+ if(!preferences.announcements&&minutes<480)return events;
+ const date=schoolDate(instant);
  if(preferences.announcements){
-  const date=schoolDate(new Date(now));
   for(const row of db.prepare('SELECT id,title,body,start_date,end_date,severity FROM announcements WHERE start_date<=? AND end_date>=? ORDER BY start_date,id').all(date,date))events.push({key:`announcement:${row.id}:${row.start_date}:${row.end_date}`,payload:{kind:'announcement',title:clip(row.title,110),body:clip(row.body,180),url:'/#today',tag:`announcement-${row.id}`,urgent:row.severity==='urgent'}});
  }
- const minutes=schoolMinutes(new Date(now));
  if(minutes>=480){
-  const date=schoolDate(new Date(now));
-  const reminders=db.prepare('SELECT t.id,t.title FROM tasks t JOIN task_details d ON d.task_id=t.id WHERE t.user_id=? AND t.done=0 AND t.due_date=? AND d.notify=1').all(userId,date);
+  // Match the null-sort expression in tasks_by_user_due so SQLite can seek to today's date.
+  const reminders=db.prepare(`SELECT t.id,t.title FROM tasks t JOIN task_details d ON d.task_id=t.id
+   WHERE t.user_id=? AND t.done=0 AND (t.due_date IS NULL)=0 AND t.due_date=? AND d.notify=1`).all(userId,date);
   for(const task of reminders)events.push({key:`task:${task.id}:${date}`,payload:{kind:'task',title:clip(task.title,110),body:'Personal reminder due today',url:'/#reminders',tag:`task-${task.id}`}});
  }
- if(preferences.lunch&&minutes>=600&&minutes<720){const date=schoolDate(new Date(now)),payload=lunchPayload(db,date);if(payload)events.push({key:`lunch:${date}`,payload});}
+ if(preferences.lunch&&minutes>=600&&minutes<720){const payload=lunchPayload(db,date);if(payload)events.push({key:`lunch:${date}`,payload});}
  return events;
 }
 

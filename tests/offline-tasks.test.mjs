@@ -44,6 +44,32 @@ test('a lost response retries with the same UUID before dependent edits',async t
  assert.equal(synced.tasks[0].done,true);
 });
 
+test('offline reads render queued changes without waiting on another tab’s network lock',async t=>{
+ device(t);
+ setTaskConsent('student');
+ await queueTask('student','POST',null,{title:'Draft'});
+ const original=Object.getOwnPropertyDescriptor(globalThis,'navigator');
+ Object.defineProperty(globalThis,'navigator',{configurable:true,value:{locks:{
+  request(){assert.fail('offline reads must not acquire the sync lock');}
+ }}});
+ t.after(()=>original?Object.defineProperty(globalThis,'navigator',original):delete globalThis.navigator);
+ const state=await syncTasks('student',[],null);
+ assert.equal(state.pending,1);
+ assert.equal(state.tasks[0].title,'Draft');
+});
+
+test('a forbidden edit stays queued without blocking other tasks',async t=>{
+ device(t);
+ setTaskConsent('student');
+ await queueTask('student','PATCH','first',{done:true});
+ await queueTask('student','DELETE','second');
+ const result=await syncTasks('student',[{id:'first'},{id:'second'}],async method=>{
+  if(method==='PATCH')throw Object.assign(Error(),{status:403});
+ });
+ assert.equal(result.pending,1);
+ assert.deepEqual(result.tasks.map(t=>t.id),['first']);
+});
+
 test('a conflict stays pending while unrelated deletes can finish',async t=>{
  device(t);
  setTaskConsent('student');

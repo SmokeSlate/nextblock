@@ -92,6 +92,8 @@ export function applyChanges(tasks, changes) {
 export async function syncTasks(owner, tasks, send) {
  const observed = pendingTasks(owner);
  if (!observed.length) return {tasks, pending:0};
+ // A local preview needs only one snapshot, even when a different tab is syncing.
+ if (!send) return {tasks:applyChanges(tasks, observed), pending:observed.length, failure:''};
  return locked(queueKey + '-sync', async () => {
   if (!taskConsent(owner)) return {tasks, pending:0};
   const changes = pendingTasks(owner);
@@ -103,7 +105,7 @@ export async function syncTasks(owner, tasks, send) {
   let failure = '';
   const accepted = [];
   for (const change of changes) {
-   if (!send || !taskConsent(owner)) break;
+   if (!taskConsent(owner)) break;
    const {id, method, fields, key} = change;
    if (blocked.has(id)) continue;
    let result;
@@ -113,7 +115,7 @@ export async function syncTasks(owner, tasks, send) {
    } catch (error) {
     if (!(method === 'DELETE' && error.status === 404)) {
      failure = error.status ? 'Sync failed (' + error.status + ').' : 'Waiting for a connection.';
-     if (![400,404,409,422].includes(error.status)) break;
+     if (![400,403,404,409,422].includes(error.status)) break;
      blocked.add(id);
      continue;
     }

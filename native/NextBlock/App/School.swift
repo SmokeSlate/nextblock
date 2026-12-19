@@ -34,12 +34,20 @@ enum School {
     return (0..<7).map { add(first, $0) }
   }
   static func instant(_ day: String, _ time: String? = nil) -> Date? {
-    let parts = day.split(separator: "-").compactMap { Int($0) }
-    let hm = (time ?? "12:00").split(separator: ":").compactMap { Int($0) }
-    guard parts.count == 3, hm.count >= 2 else { return nil }
-    return calendar.date(
-      from: DateComponents(
-        year: parts[0], month: parts[1], day: parts[2], hour: hm[0], minute: hm[1]))
+    let parts = day.split(separator: "-", omittingEmptySubsequences: false)
+    let hm = (time ?? "12:00").split(separator: ":", omittingEmptySubsequences: false)
+    guard parts.count == 3, hm.count == 2,
+      let year = Int(parts[0]), (1...9999).contains(year),
+      let month = Int(parts[1]), (1...12).contains(month),
+      let date = Int(parts[2]), (1...31).contains(date),
+      let hour = Int(hm[0]), (0...23).contains(hour),
+      let minute = Int(hm[1]), (0...59).contains(minute)
+    else { return nil }
+    // Calendar silently rolls invalid dates into the following month.
+    let values = DateComponents(year: year, month: month, day: date, hour: hour, minute: minute)
+    guard let result = calendar.date(from: values),
+      date <= 28 || calendar.component(.day, from: result) == date else { return nil }
+    return result
   }
   static func due(_ value: String?) -> Date? {
     guard let value else { return nil }
@@ -273,8 +281,8 @@ struct SchoolData: Codable {
           name: name(p), room: room(p), block: p.block, type: p.type, containsLunch: p.lunch,
           transitionLabel: p.transition.map { School.label($0, suffix: true) },
           startEpoch: start.timeIntervalSince1970, endEpoch: end.timeIntervalSince1970,
-          startLabel: School.label(p.start, suffix: true),
-          endLabel: School.label(p.end, suffix: true))
+          startLabel: School.format(start, "h:mm a"),
+          endLabel: School.format(end, "h:mm a"))
       }
       return WickWidgetDay(
         date: day.date, open: day.open, reason: day.reason, rotationIndex: day.rotationIndex,

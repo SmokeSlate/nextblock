@@ -592,6 +592,47 @@ try
 }
 finally { editsFolder.Delete(true); }
 
+var replayFolder = Directory.CreateTempSubdirectory("nb-task-replay-");
+try
+{
+    var deletes = 0;
+    var denied = true;
+    var taskList = """{"data":[{"id":"a","title":"First","done":false},{"id":"b","title":"Second","done":false}]}""";
+    using var httpReplay = new HttpClient(new StubHandler(request =>
+    {
+        if (request.Method == HttpMethod.Get) return Response(taskList);
+        if (request.Method == HttpMethod.Delete)
+        {
+            Interlocked.Increment(ref deletes);
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
+        }
+        return denied ? new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("{}") }
+            : Response("""{"data":{"id":"a","title":"First","done":true}}""");
+    }));
+    var client = new WickCentralApi(httpReplay) { Token = "device", TaskDirectory = replayFolder.FullName };
+    await client.Tasks();
+    await client.SetTaskDone("a", true);
+    await client.DeleteTask("b");
+    await client.SyncTasks();
+    if (deletes != 1 || client.PendingTaskChanges != 1 || client.TaskSyncError == null)
+        throw new Exception("Forbidden edit blocked an unrelated task deletion");
+    denied = false;
+    await client.SyncTasks();
+    taskList = """{"data":[{"id":"a","title":"First","done":true}]}""";
+    var file = replayFolder.GetFiles("*.json").Single(f => Guid.TryParse(Path.GetFileNameWithoutExtension(f.Name), out _));
+    file.LastWriteTimeUtc = DateTime.UtcNow.AddDays(-1);
+    var before = File.GetLastWriteTimeUtc(file.FullName);
+    await client.Tasks();
+    if (File.GetLastWriteTimeUtc(file.FullName) != before)
+        throw new Exception("Unchanged task list rewrote the offline journal");
+    taskList = """{"data":[{"id":"a","title":"Updated","done":true}]}""";
+    await client.Tasks();
+    var restarted = new WickCentralApi(httpReplay) { Token = "device", TaskDirectory = replayFolder.FullName };
+    if (!restarted.TryCachedTasks(out var rows, out _) || rows.Single().Title != "Updated")
+        throw new Exception("Changed task list did not survive restart");
+}
+finally { replayFolder.Delete(true); }
+
 Console.WriteLine("Native API client protocol checks passed.");
 
 sealed class TestSecrets : ISecretStore
