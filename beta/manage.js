@@ -56,14 +56,14 @@ export function frame(body, data, tab, offline) {
   }
   const nav = (id, label) => `<a href="#${id}" ${tab === id ? 'aria-current="page"' : ''}>${label}</a>`;
   const links = offline
-    ? nav('today', 'Today') + nav('planner', 'Work') + nav('lunch', 'Lunch')
+    ? nav('today', 'Today') + nav('planner', 'Work') + nav('reminders', 'Tasks') + nav('lunch', 'Lunch')
     : (firstParty ? '<a href="/#settings">Settings</a>' : nav('settings', 'Settings') + nav('classes', 'Class links')) +
       (data.user.admin ? nav('admin', 'Administration') : '');
   root.innerHTML = `<header class="manageBar"><div>
     <a class="homeLink" href="/">${icon('left')} Next Block</a>
     <nav aria-label="Account">${links}</nav>
     <span class="owner"></span>
-    ${offline ? '' : '<button class="btn" id="lock">Lock</button>'}
+    ${offline ? '<button class="btn" data-action="logout">Sign out</button>' : '<button class="btn" id="lock">Lock</button>'}
     </div></header>
     <main id="main" tabindex="-1">${body}</main><footer>Next Block ${APP_VERSION} · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></footer>`;
   root.querySelector('.owner').textContent = data.user.email || data.user.name;

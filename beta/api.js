@@ -1,3 +1,4 @@
+import { taskConsent, queueTask, syncTasks } from './core/offline-data.js';
 import { rememberToken, loginChanged } from './remember.js';
 import { BLOCKS, schoolDate, addDays, weekday, schoolMinutes, minutes, timeLabel } from './core/schedule.js';
 import { schedulePresentation } from './core/schedule-presentation.js';
@@ -58,7 +59,41 @@ export async function auth(route, binding, signal) {
   return res.status === 200 ? res.json() : null;
 }
 export const monday = (date) => addDays(date, -((weekday(date) + 6) % 7));
+function taskRow(t, dueTime = t.due_time) {
+  return {
+    title: t.title,
+    estimate: t.estimate_minutes ?? null,
+    description: t.notes,
+    notify: !!t.notify,
+    id: t.id,
+    date: t.due_date,
+    dueTime,
+    dueMinute: dueTime ? minutes(dueTime) : null,
+    time: timeLabel(dueTime),
+    source: 'task',
+    editable: true,
+    done: !!t.done,
+  };
+}
+
 export class Account {
+  #owner;
+  #tasks;
+  async #sync(tasks) {
+    const send = async (method, id, fields) => {
+      const path = method === 'POST' ? 'tasks' : 'tasks/' + encodeURIComponent(id);
+      return (await this.request(path, method, fields, 12000))?.data;
+    };
+    const state = await syncTasks(this.#owner, tasks, navigator.onLine ? send : null);
+    this.#tasks = state.tasks;
+    return state;
+  }
+  async #write(method, id, fields) {
+    await queueTask(this.#owner, method, id, fields);
+    const state = await this.#sync(this.#tasks);
+    if (state.pending) return {...state, tasks:state.tasks.map(t => taskRow(t))};
+  }
+
   #token;
   #timePrefix;
   #renewing;
@@ -196,8 +231,11 @@ export class Account {
         editable: !!a.manual_completion_allowed,
       }));
     this.#timePrefix = 'nextblock.beta.due.' + me.data.id + '.';
+    this.#owner = this.csrf && me.data.id;
+    const state = taskConsent(this.#owner) ? await this.#sync(tasks) : {tasks};
+    this.#tasks = state.tasks;
     let pendingTimes = false;
-    for (const t of tasks) {
+    for (const t of state.tasks) {
       const localTime = this.#localTime(t);
       let dueTime = t.due_time || localTime;
       if (localTime && Object.hasOwn(t, 'due_time')) {
@@ -223,20 +261,7 @@ export class Account {
           } else pendingTimes = true;
         }
       }
-      work.push({
-        title: t.title,
-        estimate: t.estimate_minutes ?? null,
-        description: t.notes,
-        notify: !!t.notify,
-        id: t.id,
-        date: t.due_date,
-        dueTime,
-        dueMinute: dueTime ? minutes(dueTime) : null,
-        time: timeLabel(dueTime),
-        source: 'task',
-        editable: true,
-        done: !!t.done,
-      });
+      work.push(taskRow(t, dueTime));
     }
     work.sort(
       (a, b) =>
@@ -244,6 +269,7 @@ export class Account {
     );
     return {
       person: me.data,
+      pending: state.pending, failure: state.failure,
       notices,
       stream,
       settings: settings.data,
@@ -279,6 +305,7 @@ export class Account {
   }
   async saveTask(fields, original) {
     const id = original?.id;
+    if (taskConsent(this.#owner)) return this.#write(id ? 'PATCH' : 'POST', id, fields);
     const { data: task } = await this.request(
       id ? 'tasks/' + encodeURIComponent(id) : 'tasks',
       id ? 'PATCH' : 'POST',
@@ -304,10 +331,12 @@ export class Account {
     return this.request(path + '/estimate', 'PATCH', { estimate_minutes: minutes });
   }
   async deleteTask(id) {
+    if (taskConsent(this.#owner)) return this.#write('DELETE', id);
     await this.request('tasks/' + encodeURIComponent(id), 'DELETE');
     this.#forgetTime(id);
   }
   async toggle(t) {
+    if (t.source === 'task' && taskConsent(this.#owner)) return this.#write('PATCH', t.id, {done: !t.done});
     const path =
       t.source === 'task'
         ? 'tasks/' + encodeURIComponent(t.id)
