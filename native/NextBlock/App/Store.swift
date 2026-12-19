@@ -82,9 +82,17 @@ final class Store {
   private var session: SessionAccess?
   private var waitingForKeychain = false
   private var retrySync = false
+  private var retryReadAt: Date?
+  private let loadSchool: (String, Date) async throws -> SchoolData
   var canResume: Bool { waitingForKeychain || session != nil }
   private(set) var remember: Bool
-  init(remember: Bool = true) {
+  init(
+    remember: Bool = true,
+    loadSchool: @escaping (String, Date) async throws -> SchoolData = { token, target in
+      try await API(token: token).load(target)
+    }
+  ) {
+    self.loadSchool = loadSchool
     self.remember = remember
   }
   private var pending: Task<Void, Never>?
@@ -127,7 +135,7 @@ final class Store {
     #endif
     await restoreLogin()
   }
-  private func setSession(_ value: Session) {
+  func setSession(_ value: Session) {
     session = SessionAccess(value, save: remember ? Vault.save : nil) { token in
       try await API.exchange(["grant_type": "refresh_token", "refresh_token": token])
     }
@@ -217,6 +225,7 @@ final class Store {
     epoch = UUID()
     waitingForKeychain = false
     retrySync = false
+    retryReadAt = nil
     #if NEXT_BLOCK_PUSH || os(iOS)
       SchoolAlerts.shared.signOut()
     #endif
@@ -249,7 +258,7 @@ final class Store {
     let id = epoch
     busy = true
     let target = date
-    message = nil
+    if retryReadAt == nil { message = nil }
     defer {
       if id == epoch {
         busy = false
@@ -260,20 +269,16 @@ final class Store {
     }
     do {
       let incoming = try await session.perform { token in
-        let api = API(token: token)
-        var incoming = try await api.load(target)
-        let today = Date()
-        if !incoming.coversUpcomingSchedule(at: today) {
-          incoming.addSchedule(try await api.schedule(today))
-        }
-        return incoming
+        try await loadSchool(token, target)
       }
       guard id == epoch else { return }
       data = incoming
       #if os(iOS) && !NEXT_BLOCK_PUSH
         if remember { SchoolAlerts.shared.sync(incoming) }
       #endif
+      message = nil
       retrySync = false
+      retryReadAt = nil
       if remember {
         do {
           try Vault.store(incoming, key: session.value.key)
@@ -291,6 +296,14 @@ final class Store {
         message = error.localizedDescription
       } else {
         retrySync = true
+        // Only retry transport failures automatically. Auth and HTTP errors need separate handling.
+        switch (error as? URLError)?.code {
+        case .notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotConnectToHost,
+          .cannotFindHost, .dnsLookupFailed, .dataNotAllowed:
+          retryReadAt = Date().addingTimeInterval(20)
+        default:
+          retryReadAt = nil
+        }
         message = (data == nil ? "" : "Showing the last sync. ") + error.localizedDescription
       }
     }
@@ -302,13 +315,20 @@ final class Store {
       Task { await reload() }
     }
   }
-  func tick() async {
+  func tick(at instant: Date = Date(), connected: Bool = true) async {
+    let canRefresh = !preview && !saving && !busy
+    if canRefresh, connected, let retryReadAt, instant >= retryReadAt {
+      await reload()
+    }
+    guard data != nil else { return }
     let previous = now
-    now = Date()
+    now = instant
     if School.key(previous) != School.key(now), School.key(date) == School.key(previous) {
       choose(now)
     }
-    if let data, now.timeIntervalSince(data.updated) > 300, message == nil, !saving, !preview {
+    if canRefresh, retryReadAt == nil, let data, now.timeIntervalSince(data.updated) > 300,
+      message == nil
+    {
       await reload()
     }
     await updateLive()
@@ -337,6 +357,10 @@ final class Store {
   {
     guard !saving, !busy else {
       message = "An update is in progress. Try saving again in a moment."
+      return false
+    }
+    if retryReadAt != nil {
+      message = "Could not save while disconnected. Refresh and try saving again."
       return false
     }
     if preview {

@@ -251,7 +251,10 @@ struct SchoolData: Codable {
     }
     let ids = Set(courses.map(\.id))
     work.removeAll { $0.course_id.map { !ids.contains($0) } ?? false }
-    work.sort { ($0.deadline ?? .distantFuture) < ($1.deadline ?? .distantFuture) }
+    // Parse each deadline once, keeping equal deadlines in API order.
+    work = work.map { (item: $0, due: $0.deadline ?? .distantFuture) }
+      .sorted { $0.due < $1.due }
+      .map(\.item)
     for block in School.blocks where !courses.contains(where: { $0.block == block }) {
       courses.append(
         Course(
@@ -276,10 +279,11 @@ struct SchoolData: Codable {
         date: day.date, open: day.open, reason: day.reason, rotationIndex: day.rotationIndex,
         slots: slots)
     }
-    let tasks = work.compactMap { w -> WickWidgetAssignment? in
-      guard !w.finished, let due = w.deadline, due > Date() else { return nil }
+    let now = Date()
+    let tasks = work.lazy.compactMap { w -> WickWidgetAssignment? in
+      guard !w.finished, let due = w.deadline, due > now else { return nil }
       return WickWidgetAssignment(
-        title: w.title, courseName: subject(w), dueLabel: w.dueText,
+        title: w.title, courseName: self.subject(w), dueLabel: w.dueText,
         dueEpoch: due.timeIntervalSince1970)
     }
     return WickWidgetSnapshot(
