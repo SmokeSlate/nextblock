@@ -1,7 +1,7 @@
 import { rememberToken, loginChanged } from './remember.js';
 import { BLOCKS, schoolDate, addDays, weekday, schoolMinutes, minutes, timeLabel } from './core/schedule.js';
 import { schedulePresentation } from './core/schedule-presentation.js';
-import { COMPLETE_ASSIGNMENT_STATES } from './core/assignments.js';
+import { assignmentDeadline, COMPLETE_ASSIGNMENT_STATES } from './core/assignments.js';
 import { northHighlightItems } from './core/lunch-menu.js';
 
 // The highlight can shorten a station's description. Keep the original line for the full menu.
@@ -11,6 +11,21 @@ function lunchMenu({ school, items }) {
   if (featured < 0 && title)
     featured = items.findIndex((item) => northHighlightItems([item])[0] === title);
   return { title, items, featured: Math.max(0, featured) };
+}
+
+function assignmentTiming(assignment) {
+  const { date = null, due } = assignmentDeadline(assignment) ?? {};
+  return {
+    date,
+    dueMinute: due ? schoolMinutes(due) : null,
+    time: due
+      ? due.toLocaleTimeString('en-US', {
+          hour: 'numeric',
+          minute: '2-digit',
+          timeZone: 'America/New_York',
+        })
+      : '',
+  };
 }
 
 const api = document.documentElement.dataset.apiOrigin + '/api/v1/';
@@ -175,15 +190,7 @@ export class Account {
         id: a.id,
         url: a.url,
         late: a.late,
-        date: a.due_at?.length === 10 ? a.due_at : a.due_at ? schoolDate(new Date(a.due_at)) : null,
-        dueMinute: a.due_at && a.due_at.length > 10 ? schoolMinutes(new Date(a.due_at)) : null,
-        time: a.due_at && a.due_at.length > 10
-          ? new Date(a.due_at).toLocaleTimeString('en-US', {
-              hour: 'numeric',
-              minute: '2-digit',
-              timeZone: 'America/New_York',
-            })
-          : '',
+        ...assignmentTiming(a),
         done: COMPLETE_ASSIGNMENT_STATES.has(a.state),
         editable: !!a.manual_completion_allowed,
       }));
