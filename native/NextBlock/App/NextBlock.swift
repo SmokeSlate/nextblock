@@ -117,6 +117,11 @@ struct Root: View {
             store.sheet = .schoolAlerts
           }
         #endif
+        .safeAreaInset(edge: .top) {
+          if store.pendingCount > 0 {
+            TaskSyncStatus().environment(store)
+          }
+        }
         .sheet(item: $s.sheet) { item in
           Detail(item: item, data: data).environment(store).environment(\.timeZone, School.zone)
         }
@@ -396,5 +401,27 @@ struct Rail: View {
     .padding(vertical ? 10 : 6).padding(.vertical, vertical ? 14 : 0)
     .glass(RoundedRectangle(cornerRadius: vertical ? 22 : 21), color: s.look.accent.opacity(0.92))
     .padding(vertical ? 9 : 6)
+  }
+}
+
+private struct TaskSyncStatus: View {
+  @Environment(Store.self) var store
+  @State private var discard: Work?
+  var body: some View {
+    HStack {
+      Text(store.pendingCount == 1 ? "1 pending task change" : "\(store.pendingCount) pending task changes")
+      Button("Sync") { Task { await store.reload() } }
+      if let task = store.rejectedTask {
+        Button("Review") { discard = task }
+      }
+    }.font(.nextBlock(.footnote)).padding(6).disabled(store.busy)
+      .alert("Couldn’t sync \(discard?.title ?? "task")", isPresented: Binding(
+        get: { discard != nil }, set: { if !$0 { discard = nil } }
+      ), presenting: discard) { task in
+        Button("Keep changes", role: .cancel) {}
+        Button("Discard changes", role: .destructive) { Task { await store.discardRejected(task) } }
+      } message: { _ in
+        Text("Discard all pending changes for this task and reload the server copy?")
+      }
   }
 }

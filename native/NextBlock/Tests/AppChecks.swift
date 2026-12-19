@@ -179,13 +179,13 @@ struct AppChecks {
 
     for initial in [cached, nil] {
       var attempts = 0
-      let offline = Store(remember: false) { _, _ in
+      let offline = Store(remember: false, loadSchool: { _, _ in
         attempts += 1
         if attempts == 1 { throw URLError(.notConnectedToInternet) }
         var fresh = cached
         fresh.person.name = "Online"
         return fresh
-      }
+      })
       offline.setSession(Session(token: "fixture", key: deviceKey))
       offline.data = initial
       await offline.reload()
@@ -201,6 +201,7 @@ struct AppChecks {
       precondition(attempts == 2)
     }
 
+    try await checkTaskJournal(cached, directory: cache)
     var sortedWork = cached
     sortedWork.work = [Work(id: "missing", title: "No date")] + (0..<20).map {
       Work(id: String($0), title: "Task", due_date: "2099-01-15")
@@ -230,5 +231,94 @@ struct AppChecks {
     let saved = await store.saveChanges("settings", "PATCH")
     precondition(!saved && !store.saving && store.message?.contains("Try saving again") == true)
     print("Theme, concurrent work edits, upgrade cleanup, widget privacy and busy save checks passed.")
+  }
+}
+
+extension AppChecks {
+  @MainActor
+  static func checkTaskJournal(_ cached: SchoolData, directory: URL) async throws {
+    var server = cached
+    server.person.id = "alice"
+    let key = Vault.newKey()
+    let file = directory.appending(path: "schedule")
+    let journal = TaskJournal(file: directory.appending(path: "alice.tasks"), key: key)
+    let session = Session(token: "fixture", key: Vault.newKey())
+    var online = false
+    var creates: [String] = []
+    var reject = false
+    func makeStore() -> Store {
+      let store = Store(scheduleFile: file, openJournal: { account in
+        TaskJournal(file: directory.appending(path: account + ".tasks"), key: key)
+      }, sendEdit: { edit, token in
+        precondition(token == session.token)
+        if edit.method == "POST" {
+          let fields = try JSONSerialization.jsonObject(with: edit.payload!) as! [String: Any]
+          let id = fields["client_id"] as! String
+          precondition(UUID(uuidString: id) != nil && id == edit.task.id)
+          creates.append(id)
+          if reject { throw Failure.server(409) }
+          if !server.work.contains(where: { $0.id == id }) { edit.apply(to: &server) }
+          if creates.count == 1 { throw URLError(.networkConnectionLost) }
+        } else {
+          edit.apply(to: &server)
+          if edit.method == "DELETE" { throw Failure.server(404) }
+        }
+      }, loadSchool: { _, _ in
+        guard online else { throw URLError(.notConnectedToInternet) }
+        return server
+      })
+      store.setSession(session)
+      return store
+    }
+    let first = makeStore()
+    try first.install(server)
+    await first.reload()
+    let created = await first.saveChanges("tasks", "POST", ["title": "Private draft", "estimate_minutes": 15])
+    precondition(created)
+    let item = first.data!.work.first { $0.title == "Private draft" }!
+    let changed = await first.saveChanges(item.endpoint, "PATCH", ["title": "Edited", "estimate_minutes": NSNull()])
+    await first.toggle(item)
+    let old = server.work.first { $0.personal }!
+    let deleted = await first.saveChanges(old.endpoint, "DELETE")
+    precondition(changed && deleted && first.pendingCount == 4 && creates.isEmpty)
+    let bytes = try Data(contentsOf: journal.file)
+    precondition(bytes.range(of: Data("Private draft".utf8)) == nil)
+    precondition((try? TaskJournal(file: journal.file, key: Vault.newKey()).read()) == nil)
+    var other = server
+    other.person.id = "bob"
+    let second = makeStore()
+    try second.install(other)
+    precondition(second.pendingCount == 0 && !second.data!.work.contains { $0.id == item.id })
+    online = true
+    await first.tick(at: Date().addingTimeInterval(25))
+    precondition(first.pendingCount == 4 && creates == [item.id])
+    let restored = makeStore()
+    try restored.install(Vault.restore(session.key, from: file)!)
+    let local = restored.data!.work.first { $0.id == item.id }!
+    precondition(local.finished && local.title == "Edited" && local.estimate_minutes == nil)
+    precondition(!restored.data!.work.contains { $0.id == old.id })
+    await restored.reload()
+    precondition(creates == [item.id, item.id] && restored.pendingCount == 0)
+    precondition(server.work.filter { $0.id == item.id }.count == 1)
+    precondition(server.work.first { $0.id == item.id }!.finished)
+    precondition(!FileManager.default.fileExists(atPath: journal.file.path))
+    reject = true
+    restored.busy = true
+    await restored.saveChanges("tasks", "POST", ["title": "Conflict"])
+    await restored.toggle(local)
+    restored.busy = false
+    await restored.reload()
+    precondition(restored.pendingCount == 1 && restored.rejectedTask?.title == "Conflict")
+    precondition(!server.work.first { $0.id == item.id }!.finished)
+    await restored.discardRejected(restored.rejectedTask!)
+    precondition(restored.pendingCount == 0 && !restored.data!.work.contains { $0.title == "Conflict" })
+    let broken = makeStore()
+    try broken.install(server)
+    try FileManager.default.createDirectory(at: journal.file, withIntermediateDirectories: false)
+    broken.sheet = .work(nil)
+    let refused = await broken.saveChanges("tasks", "POST", ["title": "Disk failure"])
+    precondition(!refused && broken.pendingCount == 0 && broken.sheet != nil)
+    precondition(!broken.data!.work.contains { $0.title == "Disk failure" })
+    print("Encrypted task edits, restart, isolated accounts, lost response and conflict recovery passed.")
   }
 }
