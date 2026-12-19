@@ -2,14 +2,14 @@ import {randomUUID} from 'node:crypto';
 import {randomToken,hash,readJson} from './security.mjs';
 import {HttpError,text,date,object,settings as validateSettings} from './validation.mjs';
 import {transaction,publicUser,getConfig,getExceptions} from './db.mjs';
-import {daySchedule,addDays,schoolDate,zonedInstant,BLOCKS} from '../public/core/schedule.js';
+import {daySchedule,addDays,schoolDate,BLOCKS} from '../public/core/schedule.js';
 import {schedulePresentation} from '../public/core/schedule-presentation.js';
 import {scheduleIcal} from './ical.mjs';
 import {assignmentPage,assignmentViews,courseViews,mergeCourseNames,setAssignmentCompletion,applyCourseDisposition} from './academic-store.mjs';
 import {lunchView} from './lunch-ai.mjs';
 import {setAssignmentEstimate} from './estimates.mjs';
 import {deleteTask,listTasks,readTask,saveTask} from './tasks.mjs';
-import {COMPLETE_ASSIGNMENT_STATES} from '../public/core/assignments.js';
+import {assignmentDeadline,COMPLETE_ASSIGNMENT_STATES} from '../public/core/assignments.js';
 
 const TOKEN_PREFIX='wc_pat_';
 const listNumber=(value,{fallback,min=0,max})=>{const n=value===null||value===''?fallback:Number(value);if(!Number.isInteger(n)||n<min||n>max)throw new HttpError(400,`Use an integer from ${min} to ${max}`);return n;};
@@ -101,12 +101,12 @@ function assignments(db,userId,url){
   const items=assignmentViews(db,userId).filter(item=>{
    if(courseId&&item.course_id!==courseId)return false;
    if(status!=='all'&&(status==='completed')!==COMPLETE_ASSIGNMENT_STATES.has(item.state))return false;
-   const due=item.due_at?schoolDate(new Date(item.due_at)):'';
+   const due=assignmentDeadline(item)?.date;
    return !!due&&(!from||due>=from)&&(!through||due<=through);
   }).map(item=>({...item,late:!!item.late}));
   return collection(items,pagination);
  }
- return assignmentPage(db,userId,{status,courseId,from:from?zonedInstant(from,'00:00').toISOString():null,until:through?zonedInstant(addDays(through,1),'00:00').toISOString():null,...pagination});
+ return assignmentPage(db,userId,{status,courseId,from,until:through?addDays(through,1):null,...pagination});
 }
 function notificationPreferences(db,userId){return preferences(db.prepare('SELECT assignments,announcements,lunch FROM notification_preferences WHERE user_id=?').get(userId));}
 function updateNotificationPreferences(db,userId,value){object(value);const next={...notificationPreferences(db,userId)};for(const key of ['assignments','announcements','lunch'])if(value[key]!==undefined){if(typeof value[key]!=='boolean')throw new HttpError(400,`${key} must be true or false`);next[key]=value[key];}db.prepare('INSERT INTO notification_preferences(user_id,assignments,announcements,lunch,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET assignments=excluded.assignments,announcements=excluded.announcements,lunch=excluded.lunch,updated_at=excluded.updated_at').run(userId,Number(next.assignments),Number(next.announcements),Number(next.lunch),Date.now());return next;}

@@ -1,3 +1,4 @@
+import {zonedInstant} from '../public/core/schedule.js';
 import {preserveEstimates} from './estimates.mjs';
 import {preserveStreams} from './classroom-stream.mjs';
 import {transaction} from './db.mjs';
@@ -94,8 +95,12 @@ export function assignmentPage(db,userId,{status,courseId,from,until,limit,offse
  const where=['a.user_id=?'],args=[userId];
  if(courseId){where.push('a.course_id=?');args.push(courseId);}
  if(status!=='all')where.push(`${assignmentState} ${status==='completed'?'IN':'NOT IN'} ('TURNED_IN','RETURNED','EXCUSED','MANUALLY_COMPLETED')`);
- if(from){where.push('julianday(a.due_at)>=julianday(?)');args.push(from);}
- if(until){where.push('julianday(a.due_at)<julianday(?)');args.push(until);}
+ // Date-only deadlines are school dates. Only timestamps need a UTC boundary.
+ for(const [day,operator] of [[from,'>='],[until,'<']]){
+  if(!day)continue;
+  where.push(`julianday(a.due_at) ${operator} julianday(CASE WHEN length(a.due_at)=10 THEN ? ELSE ? END)`);
+  args.push(day,zonedInstant(day,'00:00').toISOString());
+ }
  const filter='WHERE '+where.join(' AND ');
  const count=db.prepare(`SELECT COUNT(*) n ${assignmentFrom} ${filter}`).get(...args).n;
  const data=db.prepare(`${assignmentSelect} ${filter} ${assignmentOrder} LIMIT ? OFFSET ?`).all(...args,limit,offset)
