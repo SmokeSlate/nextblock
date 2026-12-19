@@ -21,19 +21,35 @@ struct TaskEdit: Codable {
     } else {
       throw Failure.invalid
     }
-    // JSON null clears a field. Omitted fields keep their current values.
-    let original = try JSONEncoder().encode(item)
-    guard var values = try JSONSerialization.jsonObject(with: original) as? [String: Any]
-    else { throw Failure.invalid }
-    values.merge(fields) { _, new in new }
-    task = try JSONDecoder().decode(Work.self, from: JSONSerialization.data(withJSONObject: values))
+    task = Self.updating(item, with: fields)
     self.method = method
     payload = method == "DELETE" ? nil : try JSONSerialization.data(withJSONObject: fields)
   }
 
+  // Match WorkEditor.changes. An explicit null clears an optional value.
+  private static func updating(_ original: Work, with fields: [String: Any]) -> Work {
+    var item = original
+    if let title = fields["title"] as? String { item.title = title }
+    if let notes = fields["notes"] { item.notes = notes as? String }
+    if let done = fields["done"] { item.done = done as? Bool }
+    if let notify = fields["notify"] { item.notify = notify as? Bool }
+    if let date = fields["due_date"] { item.due_date = date as? String }
+    if let time = fields["due_time"] { item.due_time = time as? String }
+    if let estimate = fields["estimate_minutes"] { item.estimate_minutes = estimate as? Int }
+    return item
+  }
+
   func apply(to school: inout SchoolData) {
+    var task = self.task
     if let index = school.work.firstIndex(where: { $0.personal && $0.id == task.id }) {
-      if method != "DELETE", school.work[index].deadline == task.deadline {
+      let current = school.work[index]
+      if method == "PATCH", let payload,
+        let fields = try? JSONSerialization.jsonObject(with: payload) as? [String: Any]
+      {
+        task = Self.updating(current, with: fields)
+      }
+      if method != "DELETE", current.due_date == task.due_date,
+        current.due_time == task.due_time, current.due_at == task.due_at {
         school.work[index] = task
         return
       }
