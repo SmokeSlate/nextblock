@@ -45,7 +45,9 @@ export function replaceAcademicSnapshot(db,userId,provider,snapshot,{now=Date.no
  return transaction(db,()=>{
   const restoreEstimates=preserveEstimates(db,userId,provider);
   const restoreStreams=provider==='classroom' ? preserveStreams(db,userId,snapshot.streams,now) : null;
-  const completed=new Set(db.prepare('SELECT course_id,assignment_id FROM assignment_overrides WHERE user_id=?').all(userId).map(row=>row.course_id+'\n'+row.assignment_id));
+  const completed=provider==='canvas'
+   ? db.prepare('SELECT course_id,assignment_id,completed_at FROM assignment_overrides WHERE user_id=?').all(userId)
+   : [];
   const removed=new Set(db.prepare("SELECT canonical_id FROM course_preferences WHERE user_id=? AND source=? AND disposition='removed'").all(userId,provider).map(x=>x.canonical_id));
   const accepted=courses.filter(c=>!removed.has(c.id)),acceptedIds=new Set(accepted.map(c=>c.id));
   for(const c of courses)if(removed.has(c.id))db.prepare('UPDATE course_preferences SET name=?,updated_at=? WHERE user_id=? AND canonical_id=?').run(c.name,now,userId,c.id);
@@ -54,7 +56,19 @@ export function replaceAcademicSnapshot(db,userId,provider,snapshot,{now=Date.no
   for(const c of accepted)addCourse.run(userId,c.id,c.name,c.section||'',c.room||'',c.url,now,provider,String(c.externalId));
   const addAssignment=db.prepare('INSERT INTO assignments(user_id,course_id,id,title,description,due_at,url,state,late) VALUES(?,?,?,?,?,?,?,?,?)');
   const addCapability=db.prepare('INSERT INTO assignment_capabilities(user_id,course_id,assignment_id,manual_completion_allowed) VALUES(?,?,?,?)');
-  let assignmentCount=0;for(const a of assignments)if(acceptedIds.has(a.courseId)){addAssignment.run(userId,a.courseId,a.id,a.title,a.description||'',a.dueAt||null,a.url,a.state||'NEW',a.late?1:0);const allowed=provider==='canvas'&&a.manualCompletionAllowed===true;addCapability.run(userId,a.courseId,a.id,Number(allowed));if(allowed&&completed.has(a.courseId+'\n'+a.id))db.prepare('INSERT INTO assignment_overrides VALUES(?,?,?,?)').run(userId,a.courseId,a.id,now);assignmentCount++;}
+  let assignmentCount=0;
+  for(const a of assignments){
+   if(!acceptedIds.has(a.courseId))continue;
+   addAssignment.run(userId,a.courseId,a.id,a.title,a.description||'',a.dueAt||null,a.url,a.state||'NEW',a.late?1:0);
+   addCapability.run(userId,a.courseId,a.id,Number(provider==='canvas'&&a.manualCompletionAllowed===true));
+   assignmentCount++;
+  }
+  if(completed.length){
+   const restore=db.prepare(`INSERT INTO assignment_overrides(user_id,course_id,assignment_id,completed_at)
+    SELECT user_id,course_id,assignment_id,? FROM assignment_capabilities
+    WHERE user_id=? AND course_id=? AND assignment_id=? AND manual_completion_allowed=1`);
+   for(const row of completed)restore.run(row.completed_at,userId,row.course_id,row.assignment_id);
+  }
   restoreEstimates();
   restoreStreams?.(acceptedIds);
   cleanSettings(db,userId);autoMapCourses(db,userId);refreshVerification(db,userId,now);
@@ -64,16 +78,16 @@ export function replaceAcademicSnapshot(db,userId,provider,snapshot,{now=Date.no
 }
 
 const assignmentState = "CASE WHEN o.completed_at IS NOT NULL THEN 'MANUALLY_COMPLETED' ELSE a.state END";
-const assignmentFrom = `FROM assignments a JOIN courses c ON a.user_id=c.user_id AND a.course_id=c.id
- LEFT JOIN assignment_overrides o ON o.user_id=a.user_id AND o.course_id=a.course_id AND o.assignment_id=a.id`;
+const overrideJoin = 'LEFT JOIN assignment_overrides o ON o.user_id=a.user_id AND o.course_id=a.course_id AND o.assignment_id=a.id';
 const assignmentSelect = `SELECT a.*,c.name AS course_name,c.source,c.url AS course_url,COALESCE(p.disposition,'visible') course_visibility,
   COALESCE(cap.manual_completion_allowed,0) manual_completion_allowed,o.completed_at manual_completed_at,
   e.estimate_minutes,${assignmentState} AS effective_state
-  ${assignmentFrom}
+  FROM assignments a JOIN courses c ON a.user_id=c.user_id AND a.course_id=c.id
+  ${overrideJoin}
   LEFT JOIN assignment_estimates e ON e.user_id=a.user_id AND e.course_id=a.course_id AND e.assignment_id=a.id
   LEFT JOIN course_preferences p ON p.user_id=c.user_id AND p.canonical_id=c.id
   LEFT JOIN assignment_capabilities cap ON cap.user_id=a.user_id AND cap.course_id=a.course_id AND cap.assignment_id=a.id`;
-const assignmentOrder = 'ORDER BY a.due_at IS NULL,a.due_at,a.id';
+const assignmentOrder = 'ORDER BY a.due_at IS NULL,a.due_at,a.id,a.course_id';
 const assignmentView = ({user_id,...row})=>({...row,state:row.effective_state,manual_completion_allowed:!!row.manual_completion_allowed,manual_completed_at:row.manual_completed_at||null,completion_url:assignmentCompletionUrl({...row,state:row.effective_state})});
 
 // Apply personal names only to the query result, keeping the imported course intact.
@@ -102,7 +116,9 @@ export function assignmentPage(db,userId,{status,courseId,from,until,limit,offse
   args.push(day,zonedInstant(day,'00:00').toISOString());
  }
  const filter='WHERE '+where.join(' AND ');
- const count=db.prepare(`SELECT COUNT(*) n ${assignmentFrom} ${filter}`).get(...args).n;
+ // The foreign key guarantees a course. Only status filters need completion overrides.
+ const countJoin=status==='all'?'':overrideJoin;
+ const count=db.prepare(`SELECT COUNT(*) n FROM assignments a ${countJoin} ${filter}`).get(...args).n;
  const data=db.prepare(`${assignmentSelect} ${filter} ${assignmentOrder} LIMIT ? OFFSET ?`).all(...args,limit,offset)
   .map(row=>assignmentView({...row,late:!!row.late}));
  applyAssignmentNames(db,userId,data);
