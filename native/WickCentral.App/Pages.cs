@@ -3319,7 +3319,7 @@ internal static class AssignmentUi
         };
         statusChip.SetDynamicResource(Border.BackgroundColorProperty, "AccentSoft");
 
-        var dueLabel = Ui.Label($"Due {item.Deadline?.Label ?? "No due date"}");
+        var dueLabel = Ui.Label(item.Deadline is { } deadline ? $"Due {deadline.Label}" : "No due date");
         dueLabel.FontSize = phone ? 16 : 18;
         dueLabel.FontAttributes = FontAttributes.Bold;
 
