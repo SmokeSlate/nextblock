@@ -388,11 +388,42 @@ foreach (var key in new[] { "tasks", "assignments_all", "assignments_upcoming" }
         var fresh = key == "tasks"
             ? client.TryCachedTasks(out var tasks, out _) && tasks.Single().EstimateMinutes == 42
             : client.TryCachedAssignments(status, out var items, out _) && items.Single().EstimateMinutes == 42;
-        var disk = File.ReadAllText(Path.Combine(folder.FullName, $"wc_v1_{key}.json"));
+        var disk = File.ReadAllText(Directory.GetFiles(folder.FullName, $"wc_v2_*_{key}.json").Single());
         if (!fresh || !disk.Contains("\"estimate_minutes\":42")) throw new Exception($"Old {key} replaced the latest estimate");
     }
     finally { folder.Delete(true); }
 }
+
+var offlineFolder = Directory.CreateTempSubdirectory("nb-offline-");
+try
+{
+    WickCentralApi Restart(string token) => new(new HttpClient(new StubHandler(_ => throw new HttpRequestException("Offline"))))
+        { Token = token, CacheDirectory = offlineFolder.FullName };
+    var online = new WickCentralApi(cacheApiHttp, write => write()) { Token = "a", CacheDirectory = offlineFolder.FullName };
+    await online.Day(today);
+    var work = new WickCentralApi(new HttpClient(new StubHandler(_ => Response("""{"data":[{"id":"t","title":"Study"}]}"""))),
+        write => write()) { Token = "a", CacheDirectory = offlineFolder.FullName };
+    await work.Tasks();
+    var offline = Restart("a");
+    void CheckSnapshot()
+    {
+        if (!offline.TryCachedDays(today, 1, out _, out var oldDay) || !oldDay ||
+            !offline.TryCachedTasks(out var tasks, out var oldTasks) || !oldTasks || tasks.Single().Title != "Study")
+            throw new Exception("Offline refresh lost saved schedule or tasks");
+    }
+    CheckSnapshot();
+    var other = Restart("b");
+    var leaked = other.TryCachedTasks(out _, out _) || other.TryCachedDays(today, 1, out _, out _);
+    offline.InvalidateAll();
+    try { await offline.Tasks(); throw new Exception("Offline request succeeded"); }
+    catch (HttpRequestException) { }
+    CheckSnapshot();
+    if (leaked) throw new Exception("Cache crossed accounts");
+    offline.ClearTokens();
+    if (Restart("a").TryCachedTasks(out _, out _) || offline.TryCachedDays(today, 1, out _, out _))
+        throw new Exception("Logout retained private data");
+}
+finally { offlineFolder.Delete(true); }
 
 var writes = new Queue<Action>();
 var directory = Directory.CreateTempSubdirectory("nb-work-");
@@ -420,6 +451,40 @@ var generation = rotation.SessionEnded;
 await rotation.Tasks();
 if (generation != rotation.SessionEnded || rotation.Token != "new" || !rotation.TryCachedTasks(out _, out _))
     throw new Exception("Token rotation ended the signed-in session");
+
+var rotationFolder = Directory.CreateTempSubdirectory("nb-rotation-");
+try
+{
+    var prefetchReads = 0;
+    var client = new WickCentralApi(new HttpClient(new StubHandler(req =>
+    {
+        Interlocked.Increment(ref prefetchReads);
+        return Response(req.RequestUri!.AbsolutePath switch
+        {
+            "/oauth/token" => """{"access_token":"new","refresh_token":"rotated","expires_in":900,"token_type":"Bearer"}""",
+            "/api/v1/notifications" => """{"data":{}}""",
+            _ => """{"data":[]}"""
+        });
+    })), write => write()) { CacheDirectory = rotationFolder.FullName };
+    client.SetOAuthTokens(new OAuthTokens("old", "refresh", 900, "Bearer"));
+    await client.PrefetchWork();
+    await client.PrefetchWork();
+    if (prefetchReads != 3 || !client.TryCachedNotifications(out _, out _))
+        throw new Exception($"Expected three reads across two prefetches, got {prefetchReads}");
+    var restored = new WickCentralApi(new HttpClient(new StubHandler(req =>
+        req.RequestUri!.AbsolutePath == "/oauth/token"
+            ? Response("""{"access_token":"new","refresh_token":"rotated","expires_in":900,"token_type":"Bearer"}""")
+            : throw new HttpRequestException("Offline"))))
+        { CacheDirectory = rotationFolder.FullName };
+    restored.SetOAuthTokens(new OAuthTokens("old", "refresh", 0, "Bearer"));
+    restored.HydrateDiskCache();
+    try { await restored.Profile(); } catch (HttpRequestException) { }
+    var restarted = new WickCentralApi(new HttpClient()) { CacheDirectory = rotationFolder.FullName };
+    restarted.SetOAuthTokens(new OAuthTokens("new", "rotated", 900, "Bearer"));
+    if (!restarted.TryCachedTasks(out _, out var stale) || !stale)
+        throw new Exception("OAuth rotation lost saved tasks");
+}
+finally { rotationFolder.Delete(true); }
 
 var disposition = "visible";
 var visibilityApi = new WickCentralApi(new HttpClient(new StubHandler(req =>

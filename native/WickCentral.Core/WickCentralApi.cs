@@ -25,6 +25,7 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
                 if (accessToken == value && RefreshToken is null) return;
                 if (accessToken is not null || RefreshToken is not null) ClearTokens();
                 accessToken = value;
+                cachePrefix = PrefixFor(value);
             }
         }
     }
@@ -120,7 +121,24 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
         }
     }
 
-    private string? CachePath(string key) => string.IsNullOrWhiteSpace(CacheDirectory) ? null : Path.Combine(CacheDirectory, $"wc_v1_{key}.json");
+    private string? cachePrefix;
+    private static string? PrefixFor(string? credential) => string.IsNullOrWhiteSpace(credential) ? null :
+        "wc_v2_" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(credential))) + "_";
+
+    private string? CachePath(string key) => cachePrefix is null || string.IsNullOrWhiteSpace(CacheDirectory)
+        ? null : Path.Combine(CacheDirectory, $"{cachePrefix}{key}.json");
+
+    private void RotateCache(string? previous)
+    {
+        if (previous is null || previous == cachePrefix || string.IsNullOrWhiteSpace(CacheDirectory)) return;
+        try
+        {
+            foreach (var path in Directory.GetFiles(CacheDirectory, previous + "*.json"))
+                File.Move(path, Path.Combine(CacheDirectory, cachePrefix + Path.GetFileName(path)[previous.Length..]), true);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
 
     private T? ReadDisk<T>(string key) where T : class
     {
@@ -128,15 +146,15 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
         {
             var path = CachePath(key);
             if (path is null || !File.Exists(path)) return null;
-            return JsonSerializer.Deserialize<T>(File.ReadAllText(path), Json);
+            using var stream = File.OpenRead(path);
+            return JsonSerializer.Deserialize<T>(stream, Json);
         }
         catch { return null; }
     }
 
     private void WriteDisk<T>(string key, T value)
     {
-        var path = CachePath(key);
-        if (path is null) return;
+        if (CachePath(key) is null) return;
         // The caller holds dataCacheLock. Serialize outside it, then recheck
         // ownership under the same lock used for invalidation and sign-out.
         var ticket = pendingWrites[key] = new object();
@@ -147,7 +165,7 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
                 var bytes = JsonSerializer.SerializeToUtf8Bytes(value, Json);
                 lock (dataCacheLock)
                 {
-                    if (pendingWrites.GetValueOrDefault(key) != ticket) return;
+                    if (pendingWrites.GetValueOrDefault(key) != ticket || CachePath(key) is not string path) return;
                     Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                     File.WriteAllBytes(path + ".tmp", bytes);
                     File.Move(path + ".tmp", path, overwrite: true);
@@ -170,8 +188,9 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
         try
         {
             if (!Directory.Exists(CacheDirectory)) return;
+            foreach (var prefix in new[] { "wc_v1_", "wc_v2_" })
             foreach (var suffix in new[] { ".json", ".json.tmp" })
-                foreach (var file in Directory.GetFiles(CacheDirectory, "wc_v1_*" + suffix))
+                foreach (var file in Directory.GetFiles(CacheDirectory, prefix + "*" + suffix))
                 {
                     try { File.Delete(file); } catch (IOException) { } catch (UnauthorizedAccessException) { }
                 }
@@ -242,44 +261,34 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
 
     public void InvalidateAll()
     {
-        InvalidateSchedule();
-        InvalidateLunch();
         lock (dataCacheLock)
         {
-            dataCache.Clear();
-            pendingWrites.Clear();
+            // Pull-to-refresh forces a fetch but keeps the last successful snapshot.
+            var hadSchedule = cachedScheduleVersion == scheduleVersion;
+            var hadLunch = cachedLunchVersion == lunchVersion;
+            InvalidateSchedule();
+            InvalidateLunch();
+            if (hadSchedule) cachedScheduleVersion = scheduleVersion;
+            if (hadLunch) cachedLunchVersion = lunchVersion;
+            scheduleCacheExpiresAt = lunchCacheExpiresAt = DateTimeOffset.MinValue;
+            foreach (var key in dataCache.Keys)
+                dataCache[key] = (dataCache[key].Value, DateTimeOffset.MinValue);
             readRevisions.Clear();
         }
     }
 
-    public void PrefetchAll()
+    // The schedule page already requested the day, courses, settings, lunch and upcoming work.
+    public async Task PrefetchWork()
     {
-        var today = SchoolClock.Today();
-        var weekStart = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                await Task.WhenAll(
-                    IgnoreErrors(() => Days(weekStart, 21)),
-                    IgnoreErrors(() => Lunch(weekStart, 21)),
-                    IgnoreErrors(() => CourseCollection()),
-                    IgnoreErrors(() => GetScheduleSettings()),
-                    IgnoreErrors(() => Assignments("all")),
-                    IgnoreErrors(() => Assignments("upcoming")),
-                    IgnoreErrors(() => Tasks()),
-                    IgnoreErrors(() => Profile()),
-                    IgnoreErrors(() => Notifications()),
-                    IgnoreErrors(() => Announcements(today)));
-            }
-            catch { }
-        });
-
-        static async Task IgnoreErrors(Func<Task> work)
-        {
-            try { await work(); }
-            catch { }
-        }
+        var owner = SessionEnded;
+        var assignments = TryCachedAssignments("all", out _, out var oldAssignments) && !oldAssignments
+            ? Task.CompletedTask : Assignments("all", owner);
+        var tasks = TryCachedTasks(out _, out var oldTasks) && !oldTasks
+            ? Task.CompletedTask : Tasks(owner);
+        var notifications = TryCachedNotifications(out _, out var oldPreferences) && !oldPreferences
+            ? Task.CompletedTask : Notifications(owner);
+        try { await Task.WhenAll(assignments, tasks, notifications); }
+        catch { /* Each page retries missing data when opened. */ }
     }
 
     public void SetOAuthTokens(OAuthTokens tokens)
@@ -293,6 +302,9 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
 
     private void ApplyTokens(OAuthTokens tokens)
     {
+        var previous = cachePrefix;
+        cachePrefix = PrefixFor(tokens.RefreshToken);
+        RotateCache(previous);
         accessToken = tokens.AccessToken;
         RefreshToken = tokens.RefreshToken;
         AccessExpiresAt = DateTimeOffset.UtcNow.AddSeconds(tokens.ExpiresIn);
@@ -306,7 +318,14 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
             session = new();
             accessToken = RefreshToken = null;
             AccessExpiresAt = null;
-            InvalidateAll();
+            cachePrefix = null;
+            InvalidateSchedule();
+            InvalidateLunch();
+            Volatile.Write(ref scheduleCache, new());
+            Volatile.Write(ref lunchCache, []);
+            dataCache.Clear();
+            pendingWrites.Clear();
+            readRevisions.Clear();
             ClearDiskCache();
             diskHydrated = true;
         }

@@ -50,7 +50,9 @@ public static class OAuthFlow
         if (!response.IsSuccessStatusCode)
         {
             var payload = await response.Content.ReadAsStringAsync(ct);
-            throw new InvalidOperationException(payload.Contains("invalid_grant", StringComparison.Ordinal) ? "Your Next Block connection expired. Sign in again." : "Next Block could not complete sign in.");
+            if ((int)response.StatusCode is 400 or 401 && payload.Contains("invalid_grant", StringComparison.Ordinal))
+                throw new WickCentralApiException(401, "Your Next Block connection expired. Sign in again.");
+            throw new WickCentralApiException((int)response.StatusCode, "Next Block could not complete sign in.");
         }
         var tokens = await response.Content.ReadFromJsonAsync<OAuthTokens>(cancellationToken: ct);
         if (tokens is null || tokens.TokenType != "Bearer" || tokens.ExpiresIn < 1 || string.IsNullOrWhiteSpace(tokens.AccessToken) || string.IsNullOrWhiteSpace(tokens.RefreshToken))
