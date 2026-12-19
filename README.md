@@ -122,12 +122,20 @@ npm run check
 npm test
 ```
 
-`npm test` runs the Node tests followed by the assignment page benchmark.
-Run `npm run test:perf` to measure only the benchmark. It reads 25 rows from
-1,200 assignments per user and takes the median of 151 reads after warmup.
-The limits are 2 ms for all assignments and 4 ms each for upcoming and completed.
+`npm test` runs the Node tests followed by the performance checks.
+Run `npm run test:perf` to run only the benchmarks. Each check verifies the
+result, warms up with 20 runs, then measures the median of 151 runs.
 
-On pull requests, CI runs the same benchmark against the base commit and the
+| Operation | Time limit |
+| --- | ---: |
+| First 25 of 1,200 assignments | 2 ms |
+| Upcoming or completed assignments, 25 per page | 4 ms each |
+| First 25 of 500 tasks | 1 ms |
+| Calculate a week of classes | 0.5 ms |
+| Search 360 lunch menus across two schools | 6 ms |
+| Parse 100 iCalendar events | 6 ms |
+
+On pull requests, CI runs the same benchmarks against the base commit and the
 proposed merge on one runner. A slowdown also fails if it exceeds both 50%
 and 0.25 ms. Every run writes a table to the Actions summary. For same-repository
 PRs other than Dependabot, CI also updates one comment on the PR.

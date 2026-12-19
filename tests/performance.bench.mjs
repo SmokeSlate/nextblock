@@ -5,10 +5,24 @@ import {resolve} from 'node:path';
 import {performance} from 'node:perf_hooks';
 import {performanceReport} from './performance-report.mjs';
 
+function median(run){
+  for(let i=0;i<20;i++)run();
+  const samples=Array.from({length:151},()=>{
+    const start=performance.now();
+    run();
+    return performance.now()-start;
+  }).sort((a,b)=>a-b);
+  return samples[75];
+}
+
 async function measure(root){
   const moduleUrl=file=>pathToFileURL(resolve(root,'server',file)).href;
   const {openDatabase,defaultSettings}=await import(moduleUrl('db.mjs'));
   const {assignmentPage,replaceAcademicSnapshot,setAssignmentCompletion}=await import(moduleUrl('academic-store.mjs'));
+  const {listTasks,saveTask}=await import(moduleUrl('tasks.mjs'));
+  const {parseIcal}=await import(moduleUrl('ical.mjs'));
+  const {addDays,defaultConfig,daySchedule}=await import(moduleUrl('../public/core/schedule.js'));
+  const {pastLunchHistory}=await import(moduleUrl('../public/core/student-tools.js'));
   const db=openDatabase(':memory:');
   try{
     const courses=Array.from({length:8},(_,i)=>({id:'c'+i,externalId:i,name:'Course '+i,url:'https://canvas.example/'+i}));
@@ -29,14 +43,46 @@ async function measure(root){
       const page=read();
       assert.equal(page.meta.count,count,status);
       assert.equal(page.data.length,25,status);
-      for(let i=0;i<20;i++)read();
-      const samples=Array.from({length:151},()=>{
-        const start=performance.now();
-        read();
-        return performance.now()-start;
-      }).sort((a,b)=>a-b);
-      medians[status]=samples[75];
+      medians[status]=median(read);
     }
+
+    for(let i=0;i<500;i++){
+      saveTask(db,'a',{title:'Task '+i,done:i%3===0,due_date:addDays('2026-09-14',i%90),due_time:'14:30'});
+    }
+    const tasks=()=>listTasks(db,'a',{limit:25,offset:0});
+    const page=tasks();
+    assert.equal(page.meta.count,500);
+    assert.equal(page.data.length,25);
+    assert.ok(page.data.every(task=>!task.done));
+    medians.tasks=median(tasks);
+
+    const config=defaultConfig(2026);
+    const dates=Array.from({length:7},(_,i)=>addDays('2027-04-12',i));
+    const week=()=>dates.map(date=>daySchedule(date,config));
+    assert.equal(week().filter(day=>day.slots.length).length,5);
+    medians.schedule=median(week);
+
+    const menus=Array.from({length:180},(_,i)=>{
+      const date=addDays('2026-09-01',i);
+      return [
+        {date,school:'north',items:[i%5===0?'Chicken tacos':'Pasta']},
+        {date,school:'south',items:['Salad']}
+      ];
+    }).flat();
+    const search=()=>pastLunchHistory(menus,{today:'2027-04-12',query:'chicken tacos'});
+    assert.equal(search().length,36);
+    medians.lunch=median(search);
+
+    const events=Array.from({length:100},(_,i)=>[
+      'BEGIN:VEVENT','UID:event-'+i,'SUMMARY:School event '+i,
+      'DTSTART;VALUE=DATE:'+addDays('2026-09-01',i).replaceAll('-',''),'END:VEVENT'
+    ].join('\r\n'));
+    const calendar=['BEGIN:VCALENDAR','VERSION:2.0',...events,'END:VCALENDAR'].join('\r\n');
+    const parse=()=>parseIcal(calendar,{startDate:'2026-09-01',endDate:'2026-12-31'});
+    const parsed=parse();
+    assert.deepEqual(parsed.warnings,[]);
+    assert.equal(parsed.events.length,100);
+    medians.calendar=median(parse);
     return medians;
   }finally{
     db.close();
