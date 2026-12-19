@@ -64,7 +64,8 @@ export function pendingTasks(owner) {
  return taskConsent(owner) ? readQueue().filter(change => change.owner === owner) : [];
 }
 function locked(name, action) {
- return globalThis.navigator?.locks ? navigator.locks.request(name, action) : action();
+ // Return a rejected promise on storage or consent errors so the lock is released on Node 24 too.
+ return globalThis.navigator?.locks ? navigator.locks.request(name, async () => action()) : action();
 }
 export async function queueTask(owner, method, id, fields) {
  return locked(queueKey, () => {
