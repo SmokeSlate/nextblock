@@ -156,6 +156,14 @@ var savedCulture = System.Globalization.CultureInfo.CurrentCulture;
 try
 {
     System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("th-TH");
+    var dayOnly = AssignmentDeadline.Parse("2026-09-22");
+    if (dayOnly is not { Instant: null } deadline || deadline.Day != new DateOnly(2026, 9, 22) ||
+        deadline.Label != "Sep 22" || deadline.WidgetExpiry.AddTicks(1) != new DateTimeOffset(2026, 9, 23, 4, 0, 0, TimeSpan.Zero))
+        throw new Exception("An untimed deadline changed day or gained a notification time.");
+    var timed = AssignmentDeadline.Parse("2026-09-23T00:00:00Z");
+    if (timed?.Day != deadline.Day || timed?.Instant?.Hour != 20 || timed?.Label != "Sep 22, 8:00 PM" ||
+        AssignmentDeadline.Parse("2026-02-30") != null || AssignmentDeadline.Parse(null) != null)
+        throw new Exception("Invalid or timed assignment deadlines did not preserve school time.");
     await api.Announcements(new DateOnly(2026, 11, 9));
     var calendarApi = new WickCentralApi(cacheApiHttp) { Token = "wc_pat_test" };
     if ((await calendarApi.Day(today)).Date != today.ToString("O") ||
