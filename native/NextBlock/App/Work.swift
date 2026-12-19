@@ -37,7 +37,7 @@ struct WorkRow: View {
         .contentTransition(.symbolEffect(.replace))
         .opacity(updating ? 0 : 1)
         .overlay { if updating { ProgressView().controlSize(.small) } }
-      }.buttonStyle(Press()).disabled(!item.canToggle || updating || s.saving || s.busy)
+      }.buttonStyle(Press()).disabled(!item.canToggle || updating || s.saving || (s.busy && !item.personal))
         .accessibilityLabel(
           !item.canToggle ? "Assignment" : item.finished ? "Mark incomplete" : "Mark complete")
       Button {
@@ -291,7 +291,7 @@ struct WorkEditor: View {
                 .font(.nextBlock(.headline)).frame(maxWidth: .infinity).padding(.vertical, 15)
                 .foregroundStyle(s.look.accent.readableInk)
                 .background(s.look.accent, in: Capsule())
-            }.disabled(!valid || s.busy || s.saving).buttonStyle(Press())
+            }.disabled(!valid || (s.busy && !personal) || s.saving).buttonStyle(Press())
             if let item, personal { deleteButton(item) }
           }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
         }
@@ -314,7 +314,7 @@ struct WorkEditor: View {
           save()
         } label: {
           if s.saving { ProgressView().controlSize(.small) } else { Text("Save") }
-        }.accessibilityLabel("Save").disabled(!valid || s.busy || s.saving)
+        }.accessibilityLabel("Save").disabled(!valid || (s.busy && !personal) || s.saving)
       }
     }
   }

@@ -83,15 +83,30 @@ final class Store {
   private var waitingForKeychain = false
   private var retrySync = false
   private var retryReadAt: Date?
+  private var edits: [TaskEdit] = []
+  private var editRevision = 0
+  private var journal: TaskJournal?
+  private var journalAccount: String?
+  private let openJournal: (String) throws -> TaskJournal
+  private let sendEdit: (TaskEdit, String) async throws -> Void
+  private let scheduleFile: URL
+  var pendingCount: Int { edits.count }
+  private(set) var rejectedTask: Work?
   private let loadSchool: (String, Date) async throws -> SchoolData
   var canResume: Bool { waitingForKeychain || session != nil }
   private(set) var remember: Bool
   init(
     remember: Bool = true,
+    scheduleFile: URL = Vault.cache,
+    openJournal: @escaping (String) throws -> TaskJournal = TaskJournal.open,
+    sendEdit: @escaping (TaskEdit, String) async throws -> Void = { try await $0.send(token: $1) },
     loadSchool: @escaping (String, Date) async throws -> SchoolData = { token, target in
       try await API(token: token).load(target)
     }
   ) {
+    self.scheduleFile = scheduleFile
+    self.openJournal = openJournal
+    self.sendEdit = sendEdit
     self.loadSchool = loadSchool
     self.remember = remember
   }
@@ -163,7 +178,11 @@ final class Store {
       }
       remember = true
       setSession(saved)
-      data = Vault.restore(saved.key)
+      if let cached = Vault.restore(saved.key, from: scheduleFile)
+        ?? Vault.restore(saved.key, from: Vault.legacyCache)
+      {
+        try install(cached)
+      }
       if data != nil { publish() }
       await reload()
     } catch {
@@ -175,7 +194,7 @@ final class Store {
     guard !starting, !busy, !saving, !preview else { return }
     if waitingForKeychain {
       await restoreLogin()
-    } else if session != nil && (retrySync || data == nil || session?.needsSave == true) {
+    } else if session != nil && (!edits.isEmpty || retrySync || data == nil || session?.needsSave == true) {
       await reload()
     }
   }
@@ -234,6 +253,10 @@ final class Store {
     pending = nil
     let old = session?.value
     session = nil
+    rejectedTask = nil
+    journal = nil
+    journalAccount = nil
+    edits = []
     data = nil
     preview = false
     busy = false
@@ -253,35 +276,116 @@ final class Store {
       }
     }
   }
+  func install(_ school: SchoolData) throws {
+    var school = school
+    if remember, let account = school.person.id?.nonempty {
+      if journalAccount != account {
+        guard journalAccount == nil else { throw Failure.expired }
+        let opened = try openJournal(account)
+        edits = try opened.read()
+        journal = opened
+        journalAccount = account
+      }
+      for edit in edits { edit.apply(to: &school) }
+    } else if journal != nil {
+      throw Failure.expired
+    }
+    data = school
+  }
+
+  private func enqueue(_ edit: TaskEdit, journal: TaskJournal, close: Bool) throws {
+    let next = edits + [edit]
+    try journal.write(next)
+    edits = next
+    editRevision += 1
+    if var school = data {
+      edit.apply(to: &school)
+      data = school
+    }
+    if close { sheet = nil }
+    publish()
+    if !busy && retryReadAt == nil { Task { await reload() } }
+  }
+
+  func discardRejected(_ task: Work) async {
+    guard !busy, rejectedTask?.id == task.id, let journal else { return }
+    do {
+      let remaining = edits.filter { $0.task.id != task.id }
+      try journal.write(remaining)
+      edits = remaining
+      rejectedTask = nil
+      await reload()
+    } catch { message = error.localizedDescription }
+  }
+
+  private func flush(_ session: SessionAccess, epoch id: UUID) async throws -> Failure? {
+    guard let journal, !edits.isEmpty, let school = data else { return nil }
+    // Keep acknowledged changes visible if the subsequent schedule read fails.
+    try Vault.store(school, key: session.value.key, to: scheduleFile)
+    var blocked = Set<String>()
+    var failure: Failure?
+    var index = 0
+    for edit in edits {
+      if blocked.contains(edit.task.id) {
+        index += 1
+        continue
+      }
+      do {
+        try await session.perform { token in try await sendEdit(edit, token) }
+      } catch Failure.server(404) where edit.method == "DELETE" {
+        // A prior attempt may have succeeded before the connection broke.
+      } catch Failure.server(let code) where [400, 403, 404, 409, 422].contains(code) {
+        guard id == epoch else { throw CancellationError() }
+        if failure == nil {
+          rejectedTask = edit.task
+          failure = .server(code)
+        }
+        blocked.insert(edit.task.id)
+        index += 1
+        continue
+      }
+      guard id == epoch else { throw CancellationError() }
+      var remaining = edits
+      remaining.remove(at: index)
+      try journal.write(remaining)
+      edits = remaining
+      if rejectedTask?.id == edit.task.id { rejectedTask = nil }
+    }
+    return failure
+  }
+
   func reload() async {
     guard !busy, let session else { return }
     let id = epoch
     busy = true
     let target = date
+    var followUp = false
+    let revision = editRevision
     if retryReadAt == nil { message = nil }
     defer {
       if id == epoch {
         busy = false
-        if School.key(date) != School.key(target), data?.day(date) == nil {
+        if followUp || (School.key(date) != School.key(target) && data?.day(date) == nil) {
           Task { await reload() }
         }
       }
     }
     do {
+      let rejection = try await flush(session, epoch: id)
       let incoming = try await session.perform { token in
         try await loadSchool(token, target)
       }
       guard id == epoch else { return }
-      data = incoming
+      try install(incoming)
       #if os(iOS) && !NEXT_BLOCK_PUSH
         if remember { SchoolAlerts.shared.sync(incoming) }
       #endif
-      message = nil
+      message = rejection?.localizedDescription
       retrySync = false
       retryReadAt = nil
       if remember {
         do {
-          try Vault.store(incoming, key: session.value.key)
+          try Vault.store(incoming, key: session.value.key, to: scheduleFile)
         } catch {
           message = "Couldn’t save the offline schedule. " + error.localizedDescription
         }
@@ -289,6 +393,8 @@ final class Store {
       }
       publish()
       await updateLive()
+      // Include edits made while syncing and those recovered on a fresh sign-in.
+      followUp = revision != editRevision || (rejection == nil && !edits.isEmpty)
     } catch {
       guard id == epoch else { return }
       if case Failure.expired = error {
@@ -296,7 +402,7 @@ final class Store {
         message = error.localizedDescription
       } else {
         retrySync = true
-        // Only retry transport failures automatically. Auth and HTTP errors need separate handling.
+        // A cancelled foreground refresh must not strand a durable edit.
         switch (error as? URLError)?.code {
         case .notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotConnectToHost,
           .cannotFindHost, .dnsLookupFailed, .dataNotAllowed:
@@ -304,7 +410,16 @@ final class Store {
         default:
           retryReadAt = nil
         }
-        message = (data == nil ? "" : "Showing the last sync. ") + error.localizedDescription
+        if !edits.isEmpty {
+          if case Failure.server(let code) = error, (400..<500).contains(code), code != 429 {
+            retryReadAt = nil
+          } else {
+            retryReadAt = Date().addingTimeInterval(20)
+          }
+          message = "Task changes are saved on this device. " + error.localizedDescription
+        } else {
+          message = (data == nil ? "" : "Showing the last sync. ") + error.localizedDescription
+        }
       }
     }
   }
@@ -355,6 +470,21 @@ final class Store {
   )
     async -> Bool
   {
+    if remember, !preview, let session, let data, path == "tasks" || path.hasPrefix("tasks/") {
+      do {
+        guard let journal else {
+          message = "Refresh your account once while online to enable offline task editing."
+          return false
+        }
+        guard !session.needsSave else { throw Failure.keychain }
+        let edit = try TaskEdit(path: path, method: method, fields: body, in: data)
+        try enqueue(edit, journal: journal, close: close)
+        return true
+      } catch {
+        message = "Couldn’t save this task on your device. " + error.localizedDescription
+        return false
+      }
+    }
     guard !saving, !busy else {
       message = "An update is in progress. Try saving again in a moment."
       return false

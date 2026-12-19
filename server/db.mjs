@@ -45,6 +45,9 @@ export function openDatabase(file){
  CREATE TABLE IF NOT EXISTS canvas_connections(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,origin TEXT NOT NULL,canvas_user_id TEXT NOT NULL,canvas_name TEXT NOT NULL,credentials TEXT,connected_at INTEGER NOT NULL,last_sync INTEGER,sync_error TEXT,revoked_at INTEGER,connection_revision INTEGER NOT NULL DEFAULT 1,sync_state TEXT NOT NULL DEFAULT 'idle',next_attempt_at INTEGER,failure_count INTEGER NOT NULL DEFAULT 0);
  CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,title TEXT NOT NULL,due_date TEXT,done INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL);
  CREATE INDEX IF NOT EXISTS tasks_by_user_due ON tasks(user_id,done,due_date IS NULL,due_date,created_at,id);
+ CREATE UNIQUE INDEX IF NOT EXISTS tasks_by_uuid ON tasks(id COLLATE NOCASE);
+ CREATE TABLE IF NOT EXISTS deleted_task_ids(id TEXT COLLATE NOCASE PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE) WITHOUT ROWID;
+ CREATE INDEX IF NOT EXISTS deleted_task_ids_by_user ON deleted_task_ids(user_id);
  CREATE TABLE IF NOT EXISTS task_details(task_id TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,due_time TEXT,estimate_minutes INTEGER CHECK(estimate_minutes BETWEEN 1 AND 1440),notes TEXT NOT NULL,notify INTEGER NOT NULL CHECK(notify IN (0,1)));
  CREATE TABLE IF NOT EXISTS analytics_daily(day TEXT NOT NULL,channel TEXT NOT NULL,requests INTEGER NOT NULL,errors INTEGER NOT NULL,elapsed_ms INTEGER NOT NULL,PRIMARY KEY(day,channel));
  CREATE TABLE IF NOT EXISTS analytics_activity(day TEXT NOT NULL,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,PRIMARY KEY(day,user_id));

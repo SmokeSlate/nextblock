@@ -48,6 +48,10 @@ public sealed class App : Application
         api.OnTokensChanged = SaveOAuthTokens;
         Theme.Initialize(this);
         Theme.Changed += () => LiveActivityService.SyncFromCache(api, force: true);
+        Connectivity.Current.ConnectivityChanged += (_, args) =>
+        {
+            if (connected && args.NetworkAccess == NetworkAccess.Internet) _ = api.SyncTasks();
+        };
         _ = RestoreSession();
     }
 
@@ -64,6 +68,7 @@ public sealed class App : Application
 #endif
         window.Resumed += (_, _) =>
         {
+            if (connected) _ = api.SyncTasks();
             _ = RefreshNotifications();
             LiveActivityService.SyncFromCache(api, force: true);
         };
@@ -154,6 +159,7 @@ public sealed class App : Application
     public void ShowHome()
     {
         connected = true;
+        _ = api.SyncTasks();
         sessionResolved = true;
         if (api.RefreshToken is null) ClearOAuthStorage();
         if (window is not null && window.Page is not HomeShell)
