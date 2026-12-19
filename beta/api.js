@@ -1,6 +1,6 @@
 import { taskConsent, queueTask, syncTasks } from './core/offline-data.js';
 import { rememberToken, loginChanged } from './remember.js';
-import { BLOCKS, schoolDate, addDays, weekday, schoolMinutes, minutes, timeLabel } from './core/schedule.js';
+import { BLOCKS, schoolDate, addDays, weekday, schoolMinutes, minutes, timeLabel } from './core/schedule.js?v=72';
 import { schedulePresentation } from './core/schedule-presentation.js';
 import { assignmentDeadline, COMPLETE_ASSIGNMENT_STATES } from './core/assignments.js';
 import { northHighlightItems } from './core/lunch-menu.js';
@@ -79,6 +79,7 @@ function taskRow(t, dueTime = t.due_time) {
 export class Account {
   #owner;
   #tasks;
+  #deadlineTimes = new Map();
   async #sync(tasks) {
     const send = async (method, id, fields) => {
       const path = method === 'POST' ? 'tasks' : 'tasks/' + encodeURIComponent(id);
@@ -215,6 +216,14 @@ export class Account {
     const days = new Map(schedule.data.map((d) => [d.date, d]));
     const meals = new Map(lunch.map((m) => [m.date + ':' + m.school, lunchMenu(m)]));
     const visibleIds = new Set(visible.map(c => c.id));
+    // Reuse school-time conversions, retaining only this account's visible deadlines.
+    const times = new Map();
+    const timing = assignment => {
+      const key = assignment.due_at;
+      const value = times.get(key) ?? this.#deadlineTimes.get(key) ?? assignmentTiming(assignment);
+      times.set(key, value);
+      return value;
+    };
     const work = assignments
       .filter((a) => visibleIds.has(a.course_id))
       .map((a) => ({
@@ -226,21 +235,23 @@ export class Account {
         id: a.id,
         url: a.url,
         late: a.late,
-        ...assignmentTiming(a),
+        ...timing(a),
         done: COMPLETE_ASSIGNMENT_STATES.has(a.state),
         editable: !!a.manual_completion_allowed,
       }));
+    this.#deadlineTimes = times;
     this.#timePrefix = 'nextblock.beta.due.' + me.data.id + '.';
     this.#owner = this.csrf && me.data.id;
     const state = taskConsent(this.#owner) ? await this.#sync(tasks) : {tasks};
     this.#tasks = state.tasks;
     let pendingTimes = false;
+    let pauseImports = false;
     for (const t of state.tasks) {
       const localTime = this.#localTime(t);
       let dueTime = t.due_time || localTime;
       if (localTime && Object.hasOwn(t, 'due_time')) {
         try {
-          if (!t.due_time) {
+          if (!t.due_time && !pauseImports) {
             const result = await this.request('tasks/' + encodeURIComponent(t.id), 'PATCH', {
               due_time: localTime,
               if_time_unset_on: t.due_date,
@@ -258,7 +269,12 @@ export class Account {
             Object.assign(t, current.data);
             dueTime = t.due_time || '';
             this.#forgetTime(t.id);
-          } else pendingTimes = true;
+          } else {
+            pendingTimes = true;
+            // Avoid a serial timeout per legacy task during an outage. The local
+            // clocks remain visible and the next refresh can retry the import.
+            if (!error.status || [429, 502, 503, 504].includes(error.status)) pauseImports = true;
+          }
         }
       }
       work.push(taskRow(t, dueTime));

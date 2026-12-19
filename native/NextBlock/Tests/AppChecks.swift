@@ -209,6 +209,22 @@ struct AppChecks {
     sortedWork.prepare()
     precondition(sortedWork.work.map(\.id) == ["first"] + (0..<20).map(String.init) + ["missing"])
     precondition(sortedWork.snapshot("Test").upcomingAssignments.count == 12)
+    let jan14 = School.instant("2099-01-14")!
+    let jan15 = School.add(jan14, 1)
+    precondition(sortedWork.due(jan15).map(\.id) == (0..<20).map(String.init))
+    precondition(sortedWork.workByDay["~"]?.first?.id == "missing")
+    var copy = sortedWork
+    copy.work[0].due_date = "2099-01-15"
+    precondition(copy.due(jan14).isEmpty && sortedWork.due(jan14).count == 1)
+    copy.work[0].done = true
+    precondition(copy.due(jan15).first?.finished == true)
+    copy.work.removeFirst()
+    precondition(copy.due(jan15).count == 20)
+    copy.work.append(Work(id: "zone", title: "Time zone", due_at: "2099-01-15T02:00:00Z"))
+    let encoded = try JSONEncoder().encode(copy)
+    precondition(!String(decoding: encoded, as: UTF8.self).contains("workIndex"))
+    let decoded = try JSONDecoder().decode(SchoolData.self, from: encoded)
+    precondition(decoded.due(jan14).map(\.id) == ["zone"])
     print("Encrypted cache, offline retry, rejected edits and deadline order passed.")
 
     let store = Store(remember: false)
