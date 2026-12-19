@@ -82,44 +82,37 @@ public sealed class App : Application
                 var expiry = await secrets.GetAsync("wickcentral.oauthExpiresAt");
                 var seconds = long.TryParse(expiry, out var unix) ? (int)Math.Clamp(unix - DateTimeOffset.UtcNow.ToUnixTimeSeconds(), 0, 900) : 0;
                 api.SetOAuthTokens(new OAuthTokens(access, refresh, seconds, "Bearer"));
-                api.HydrateDiskCache();
-                connected = true;
-                sessionResolved = true;
-                MainThread.BeginInvokeOnMainThread(ShowHome);
-                try { await api.Profile(); api.PrefetchAll(); return; }
-                catch (HttpRequestException) { return; }
-                catch (OperationCanceledException) { return; }
-                catch (WickCentralApiException error) when (error.StatusCode != 401) { return; }
-                catch
+            }
+            else
+            {
+                var token = await secrets.GetAsync("wickcentral.apiToken");
+                if (string.IsNullOrWhiteSpace(token))
                 {
-                    ClearOAuthStorage();
                     api.ClearTokens();
                     MainThread.BeginInvokeOnMainThread(ShowConnect);
                     return;
                 }
+                api.Token = token;
             }
-            var token = await secrets.GetAsync("wickcentral.apiToken");
-            if (string.IsNullOrWhiteSpace(token))
-            {
-                api.ClearTokens();
-                sessionResolved = true;
-                MainThread.BeginInvokeOnMainThread(ShowConnect);
-                return;
-            }
-            api.Token = token;
-            api.HydrateDiskCache();
-            connected = true;
-            sessionResolved = true;
-            MainThread.BeginInvokeOnMainThread(ShowHome);
-            try { await api.Profile(); api.PrefetchAll(); }
+            var owner = api.SessionEnded;
+            await Task.Run(api.HydrateDiskCache);
+            if (owner.IsCancellationRequested) return;
+            await MainThread.InvokeOnMainThreadAsync(ShowHome);
+            try { await api.Profile(owner); }
             catch (WickCentralApiException error) when (error.StatusCode == 401)
             {
+                if (owner.IsCancellationRequested) return;
                 api.ClearTokens();
                 secrets.Remove("wickcentral.apiToken");
+                ClearOAuthStorage();
                 MainThread.BeginInvokeOnMainThread(ShowConnect);
             }
-            catch (HttpRequestException) { }
-            catch (OperationCanceledException) { }
+            catch (Exception) when (owner.IsCancellationRequested) { }
+            catch (Exception error) when (error is HttpRequestException or OperationCanceledException
+                or WickCentralApiException or System.Text.Json.JsonException)
+            {
+                // A failed profile refresh does not invalidate stored credentials.
+            }
         }
         catch
         {

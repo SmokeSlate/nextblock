@@ -1949,6 +1949,10 @@ public abstract class DataPage : ContentPage
             catch (CacheInvalidatedException) { throw; }
             catch (WickCentralApiException error) when (error.StatusCode == 401)
             { SetStatus("Your API token expired or was revoked. Reconnect in Settings."); }
+            catch (Exception error) when (error is HttpRequestException or TaskCanceledException or WickCentralApiException { StatusCode: >= 500 })
+            {
+                SetStatus(RenderFromCache() ? "Could not refresh. Showing saved data." : "Could not refresh. Check your connection and try again.");
+            }
             catch (Exception error) { SetStatus(error.Message); }
         });
     }
@@ -2256,10 +2260,9 @@ public sealed class TodayPage : DataPage
             dayScenesHost.Children.Clear();
         }
         var selectedDate = date;
-        if (!Api.TryCachedDays(selectedDate, 1, out var days, out _) ||
-            !Api.TryCachedCourses(out var courses, out _) ||
-            !Api.TryCachedScheduleSettings(out var settings, out _))
-            return false;
+        if (!Api.TryCachedDays(selectedDate, 1, out var days, out _)) return false;
+        if (!Api.TryCachedCourses(out var courses, out _)) courses = [];
+        if (!Api.TryCachedScheduleSettings(out var settings, out _)) settings = new(null, null);
 
         savedCourses = courses;
         savedSettings = settings;
@@ -2433,7 +2436,7 @@ public sealed class TodayPage : DataPage
         }
         else await RenderPage(await dayRequest, savedCourses, savedSettings, savedAssignments);
         LiveActivityService.SyncFromCache(Api, force: true);
-        Api.PrefetchAll();
+        _ = Api.PrefetchWork();
     }
 
     private async Task ShowSelection(int? animateDirection = null)
@@ -3459,11 +3462,11 @@ public sealed class WorkPage : DataPage
             savedAssignments = null;
             Body.Children.Clear();
         }
-        if (!Api.TryCachedAssignments("all", out var assignments, out _) ||
-            !Api.TryCachedTasks(out var tasks, out _))
-            return false;
-        savedAssignments = assignments;
-        savedTasks = tasks;
+        var hasAssignments = Api.TryCachedAssignments("all", out var assignments, out _);
+        var hasTasks = Api.TryCachedTasks(out var tasks, out _);
+        if (!hasAssignments && !hasTasks) return false;
+        savedAssignments = hasAssignments ? assignments : [];
+        savedTasks = hasTasks ? tasks : [];
         DrawWork(savedAssignments, savedTasks, animate: false);
         return true;
     }
@@ -3490,7 +3493,8 @@ public sealed class WorkPage : DataPage
         var phone = DeviceInfo.Current.Idiom == DeviceIdiom.Phone;
         Body.Children.Clear();
 
-        if (!phone)
+        var assignmentsAvailable = Api.TryCachedAssignments("all", out _, out _);
+        if (!phone && assignmentsAvailable)
         {
             var summary = new[]
             {
@@ -3570,7 +3574,9 @@ public sealed class WorkPage : DataPage
             foreach (var item in items)
                 assignmentsColumn.Children.Add(AssignmentUi.Card(item, Api, Navigation, () => Reload(showLoading: false), ShowError));
         }
-        if (shown == 0) assignmentsColumn.Children.Add(Ui.Empty("Nothing in this view", "Your assignments will show here once synced."));
+        if (shown == 0) assignmentsColumn.Children.Add(assignmentsAvailable
+            ? Ui.Empty("Nothing in this view", "Your assignments will show here once synced.")
+            : Ui.Detail("Assignments are unavailable until the next sync."));
 
         var taskHeading = new Grid
         {
@@ -3684,7 +3690,9 @@ public sealed class WorkPage : DataPage
             taskCard.SetDynamicResource(Border.StrokeProperty, "OutlineBrush");
             tasksColumn.Children.Add(taskCard);
         }
-        if (shownTasks.Count == 0) tasksColumn.Children.Add(Ui.Empty("Nothing on your list", "Tap Add task whenever something comes up."));
+        if (shownTasks.Count == 0) tasksColumn.Children.Add(Api.TryCachedTasks(out _, out _)
+            ? Ui.Empty("Nothing on your list", "Tap Add task whenever something comes up.")
+            : Ui.Detail("Personal tasks are unavailable until the next sync."));
         Body.Children.Add(Ui.Columns(assignmentsColumn, tasksColumn));
         if (animate) Ui.AnimateSwap(Body, 0);
     }
