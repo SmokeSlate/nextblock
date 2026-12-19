@@ -52,3 +52,25 @@ test('the disconnected account shell loads installed modules without network att
  }
  assert.equal(fetches,0);
 });
+
+test('a failed navigation uses cached modules only for that offline document',async()=>{
+ const handlers={};
+ const attempts=[];
+ const self={navigator:{onLine:true},location:{origin:'https://nextblock.fyi'},
+  accountShell:['/manage','/account-app.js'],addEventListener:(name,handler)=>handlers[name]=handler};
+ vm.runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{
+  self,URL,caches:{match:async key=>key},fetch:async request=>{attempts.push(request.url);throw Error('disconnected');},
+ });
+ async function request(path,clientId,resultingClientId){
+  let response;
+  handlers.fetch({clientId,resultingClientId,request:{method:'GET',url:self.location.origin+path,mode:resultingClientId?'navigate':'cors'},
+   respondWith:p=>response=p,waitUntil(){}});
+  return response;
+ }
+ assert.equal(await request('/','','offline'),'/manage');
+ await request('/account-app.js','offline');
+ assert.equal(attempts.length,1);
+ await request('/account-app.js','another-tab');
+ assert.equal(attempts.length,2);
+ assert.equal(await request('/api/bootstrap','offline'),undefined);
+});
