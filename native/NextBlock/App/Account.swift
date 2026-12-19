@@ -88,12 +88,12 @@ enum Vault {
     SecItemDelete(query as CFDictionary)
     try? FileManager.default.removeItem(at: cache)
   }
-  static func store(_ value: SchoolData, key: Data) throws {
+  static func store(_ value: SchoolData, key: Data, to cache: URL = Vault.cache) throws {
     let bytes = try JSONEncoder().encode(value)
     let sealed = try AES.GCM.seal(bytes, using: SymmetricKey(data: key))
     try sealed.combined?.write(to: cache, options: .atomic)
   }
-  static func restore(_ key: Data) -> SchoolData? {
+  static func restore(_ key: Data, from cache: URL = Vault.cache) -> SchoolData? {
     guard let bytes = try? Data(contentsOf: cache),
       let box = try? AES.GCM.SealedBox(combined: bytes),
       let raw = try? AES.GCM.open(box, using: SymmetricKey(data: key))
@@ -246,6 +246,10 @@ struct API {
     var data = try await SchoolData(
       person: person, prefs: prefs, courses: courses, days: calendar.days, meals: calendar.meals,
       work: assignments + tasks)
+    let today = Date()
+    if !data.coversUpcomingSchedule(at: today) {
+      data.addSchedule(try await schedule(today))
+    }
     data.prepare()
     return data
   }

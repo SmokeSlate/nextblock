@@ -1,3 +1,4 @@
+import Network
 import SwiftUI
 #if os(iOS)
   import UIKit
@@ -154,9 +155,12 @@ struct Root: View {
         if phase == .background { WidgetSync.scheduleRefresh() }
       #endif
       guard phase == .active else { return }
+      let monitor = NWPathMonitor()
+      monitor.start(queue: .global(qos: .utility))
+      defer { monitor.cancel() }
       await store.resume()
       while !Task.isCancelled {
-        if store.data != nil { await store.tick() }
+        await store.tick(connected: monitor.currentPath.status != .unsatisfied)
         do { try await Task.sleep(for: .seconds(20)) } catch { return }
       }
     }

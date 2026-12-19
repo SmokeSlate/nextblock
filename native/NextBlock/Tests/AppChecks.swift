@@ -169,6 +169,47 @@ struct AppChecks {
 
     let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: url) }
+    let deviceKey = Vault.newKey()
+    try Vault.store(Sample.school(), key: deviceKey, to: url)
+    precondition(Vault.restore(Vault.newKey(), from: url) == nil)
+    let cached = Vault.restore(deviceKey, from: url)!
+    precondition(!cached.work.isEmpty && cached.day(today) != nil)
+    try Data("damaged".utf8).write(to: url)
+    precondition(Vault.restore(deviceKey, from: url) == nil)
+
+    for initial in [cached, nil] {
+      var attempts = 0
+      let offline = Store(remember: false) { _, _ in
+        attempts += 1
+        if attempts == 1 { throw URLError(.notConnectedToInternet) }
+        var fresh = cached
+        fresh.person.name = "Online"
+        return fresh
+      }
+      offline.setSession(Session(token: "fixture", key: deviceKey))
+      offline.data = initial
+      await offline.reload()
+      precondition(offline.data?.person.name == initial?.person.name && offline.message != nil)
+      let accepted = await offline.saveChanges("tasks", "POST")
+      precondition(!accepted && offline.message?.contains("disconnected") == true)
+      await offline.tick()
+      await offline.tick(at: Date().addingTimeInterval(21), connected: false)
+      precondition(attempts == 1)
+      await offline.tick(at: Date().addingTimeInterval(21))
+      precondition(attempts == 2 && offline.data?.person.name == "Online" && offline.message == nil)
+      await offline.tick(at: Date().addingTimeInterval(42))
+      precondition(attempts == 2)
+    }
+
+    var sortedWork = cached
+    sortedWork.work = [Work(id: "missing", title: "No date")] + (0..<20).map {
+      Work(id: String($0), title: "Task", due_date: "2099-01-15")
+    } + [Work(id: "first", title: "Early", due_date: "2099-01-14")]
+    sortedWork.prepare()
+    precondition(sortedWork.work.map(\.id) == ["first"] + (0..<20).map(String.init) + ["missing"])
+    precondition(sortedWork.snapshot("Test").upcomingAssignments.count == 12)
+    print("Encrypted cache, offline retry, rejected edits and deadline order passed.")
+
     let store = Store(remember: false)
     store.sheet = .work(nil)
     let oldDraft = store.sheetID
