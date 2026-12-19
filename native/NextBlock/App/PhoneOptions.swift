@@ -4,6 +4,8 @@
   struct PhoneOptions: View {
     @Environment(Store.self) private var s
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var largeText: Bool { typeSize.isAccessibilitySize }
     let data: SchoolData, item: Sheet
     @State private var confirm = false
     var stack: Bool { s.look.phoneStack == true }
@@ -37,9 +39,19 @@
       } label: {
         HStack(spacing: 12) {
           badge(image, index)
-          Text(name)
-          Spacer()
-          if !detail.isEmpty { Text(detail).foregroundStyle(.secondary).font(.nextBlock(.subheadline)) }
+          if largeText {
+            VStack(alignment: .leading, spacing: 2) {
+              Text(name)
+              if !detail.isEmpty { Text(detail).foregroundStyle(.secondary).font(.nextBlock(.subheadline)) }
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+          } else {
+            Text(name)
+            Spacer()
+            if !detail.isEmpty { Text(detail).foregroundStyle(.secondary).font(.nextBlock(.subheadline)) }
+          }
           Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
         }.frame(minHeight: 40)
       }.buttonStyle(Press())
@@ -57,7 +69,10 @@
           .foregroundStyle(color.contrast).tile(color, radius: 15)
           VStack(alignment: .leading, spacing: 2) {
             Text(name).font(s.look.heading(22))
-            Text(data.person.email).font(.nextBlock(.footnote)).foregroundStyle(.secondary).lineLimit(1)
+            Text(data.person.email).font(.nextBlock(.footnote)).foregroundStyle(.secondary)
+              .lineLimit(largeText ? nil : 1)
+              .multilineTextAlignment(.leading)
+              .fixedSize(horizontal: false, vertical: largeText)
           }
           Spacer()
           Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
@@ -68,18 +83,23 @@
       -> some View
     {
       let color = s.look.shade(index, scheme)
+      let layout = largeText ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 7))
       return Button(action: action) {
-        VStack(spacing: 7) {
+        layout {
           Image(systemName: symbol).font(.title3)
           Text(name).font(.nextBlock(.subheadline, weight: .medium))
-        }.frame(maxWidth: .infinity, minHeight: 72).foregroundStyle(color.contrast).tile(color)
+        }
+        .padding(.vertical, largeText ? 8 : 0)
+        .frame(maxWidth: .infinity, minHeight: largeText ? 48 : 72)
+        .foregroundStyle(color.contrast).tile(color)
       }.buttonStyle(Press())
     }
     var profile: some View {
-      ScrollView {
+      let layout = largeText ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout())
+      return ScrollView {
         VStack(spacing: 14) {
           person
-          HStack {
+          layout {
             quick("Search", "magnifyingglass", 14) { s.sheet = .search }
             quick("Settings", "gearshape", 17) { s.sheet = .settings }
             quick(s.busy ? "Syncing" : "Sync", "arrow.triangle.2.circlepath", 15) {
@@ -93,11 +113,11 @@
             Divider()
             row("Notifications & Widgets", "square.grid.2x2", 14, .widgets)
           }.padding(13).tile(s.look.card(scheme))
-          HStack {
+          layout {
             Button(
               "Sign out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive
             ) { confirm = true }
-            Spacer()
+            if !largeText { Spacer() }
             Text(data.updated, style: .relative).font(.nextBlock(.caption)).foregroundStyle(.secondary)
           }
         }.padding(.horizontal, 18).padding(.bottom, 16)

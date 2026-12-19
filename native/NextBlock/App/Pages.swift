@@ -229,6 +229,7 @@ struct Search: View {
   }
 }
 struct Detail: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
   @State private var presentedCourse: Course?
   @Environment(Store.self) var s
   @Environment(\.dismiss) var dismiss
@@ -273,7 +274,8 @@ struct Detail: View {
   var fullHeight: Bool {
     guard isPhone else { return false }
     switch item {
-    case .period, .calendar, .profile: return false
+    case .profile: return typeSize.isAccessibilitySize
+    case .period, .calendar: return false
     default: return true
     }
   }
