@@ -30,7 +30,8 @@ const safeDate=value=>validDate(value)&&value>='1900-01-01'&&value<='2099-12-31'
 const phoneLayout=matchMedia('(max-width:760px)');
 const weekStart=startOfWeek;
 const mondayOf=date=>addDays(date,-((weekday(date)+6)%7));
-const dateLong=d=>fmt(d,{weekday:'long',month:'long',day:'numeric'});
+const dateLongFormat=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',weekday:'long',month:'long',day:'numeric'});
+const dateLong=d=>dateLongFormat.format(new Date(d+'T12:00:00Z'));
 const nav=[
  {id:'today',icon:'calendar',label:'Today',mobile:'Today'},
  {id:'planner',icon:'tasks',label:'Work',mobile:'Work'},
@@ -51,7 +52,12 @@ const displayDay=date=>{const day=daySchedule(date,data.config,data.exceptions,d
 const selectedDay=()=>displayDay(selected);
 const visibleCourses=()=>data.courses.filter(c=>c.visibility!=='hidden');
 const visibleAssignments=()=>data.assignments.filter(a=>a.course_visibility!=='hidden');
-const scheduleView=()=>schedulePresentation(data.settings,visibleCourses());
+// Course and schedule changes replace the bootstrap object, including offline restores.
+const scheduleViews=new WeakMap();
+function scheduleView(){
+ if(!scheduleViews.has(data))scheduleViews.set(data,schedulePresentation(data.settings,visibleCourses()));
+ return scheduleViews.get(data);
+}
 const courseForBlock=b=>scheduleView().courseForBlock(b);
 const blockName=b=>scheduleView().nameForBlock(b);
 const roomFor=b=>scheduleView().roomForBlock(b);
@@ -330,13 +336,13 @@ function dueText(a){
 function activeNotices(date=selected){return data.announcements.filter(n=>n.start_date<=date&&n.end_date>=date);}
 function shiftMonth(date,amount){const value=new Date(date+'T12:00:00Z');return new Date(Date.UTC(value.getUTCFullYear(),value.getUTCMonth()+amount,1)).toISOString().slice(0,10);}
 function renderMonthCalendar(){
- const first=selected.slice(0,7)+'-01',start=weekStart(first),compact=data.settings.density==='compact';
+ const current=today(),first=selected.slice(0,7)+'-01',start=weekStart(first),compact=data.settings.density==='compact';
  const counts=new Map();
  for(const item of visibleAssignments()){
   const date=assignmentDeadline(item)?.date;
   if(date)counts.set(date,(counts.get(date)||0)+1);
  }
- const cells=Array.from({length:42},(_,index)=>{const date=addDays(start,index),day=displayDay(date),count=counts.get(date)||0,inMonth=date.slice(0,7)===first.slice(0,7);return `<button class="calendar-day ${inMonth?'':'outside'} ${date===selected?'selected':''} ${date===today()?'is-today':''} ${!day.open?'closed':''}" data-date="${date}" aria-pressed="${date===selected}" aria-label="${h(dateLong(date))}${count?`, ${count} due`:''}"><span class="calendar-day-number">${Number(date.slice(-2))}</span>${day.exception?`<span class="calendar-note">${h(day.reason)}</span>`:day.open?`<span class="calendar-rotation">Day ${day.rotationIndex+1} · ${h(day.blocks.join(' '))}</span>`:''}${day.slots.filter(slot=>slot.block).slice(0,3).map(slot=>`<span class="calendar-event">${h(slot.block)} · ${h(slotName(slot))}</span>`).join('')}${count?`<span class="calendar-assignment">${count} due</span>`:''}</button>`;}).join('');
+ const cells=Array.from({length:42},(_,index)=>{const date=addDays(start,index),day=displayDay(date),count=counts.get(date)||0,inMonth=date.slice(0,7)===first.slice(0,7);return `<button class="calendar-day ${inMonth?'':'outside'} ${date===selected?'selected':''} ${date===current?'is-today':''} ${!day.open?'closed':''}" data-date="${date}" aria-pressed="${date===selected}" aria-label="${h(dateLong(date))}${count?`, ${count} due`:''}"><span class="calendar-day-number">${Number(date.slice(-2))}</span>${day.exception?`<span class="calendar-note">${h(day.reason)}</span>`:day.open?`<span class="calendar-rotation">Day ${day.rotationIndex+1} · ${h(day.blocks.join(' '))}</span>`:''}${day.slots.filter(slot=>slot.block).slice(0,3).map(slot=>`<span class="calendar-event">${h(slot.block)} · ${h(slotName(slot))}</span>`).join('')}${count?`<span class="calendar-assignment">${count} due</span>`:''}</button>`;}).join('');
  const header=compact?'':heading(fmt(first,{month:'long',year:'numeric'}),'Your complete rotating schedule and due work.',scheduleDateActions())+
   `<div class="month-toolbar">${monthNavigation()}${scheduleViewSwitch()}</div>`;
  frame(header+`<div class="calendar-scroll"><div class="calendar-weekdays">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(day=>`<span>${day}</span>`).join('')}</div><div class="calendar-grid">${cells}</div></div>`,compact?scheduleHeader():'');
@@ -887,16 +893,20 @@ function modalRequestCurrent(generation){return modal.open&&generation===modalGe
 function openModal(title,body){modalGeneration++;modal.innerHTML=`<div class="modal-head"><h2 id="modal-title">${h(title)}</h2><button class="icon-btn" data-action="close-modal" aria-label="Close dialog">${icon('x')}</button></div><div class="modal-body">${body}</div>`;configureAppsScriptLinks(modal);if(!modal.open)modal.showModal();}
 function openSearch(){
  if(!data||modal.open)return;
+ const current=today();
  const pages=[...nav,{id:'settings',label:'Settings',icon:'settings'},{id:'help',label:'Help & updates',icon:'info'}];
  if(data.user.admin&&!offline)pages.push({id:'admin',label:'Administration',icon:'shield'});
  searchEntries=[
   ...pages.map(page=>({title:page.label,kind:'Page',icon:page.icon,open:()=>switchTab(page.id)})),
   ...visibleAssignments().map(a=>({title:a.title,kind:'Assignment',description:a.course_name,terms:a.description,icon:'book',open:()=>openAssignment(a)})),
-  ...visibleCourses().map(c=>({title:c.name,kind:'Class',description:[c.section,c.room].filter(Boolean).join(' · '),icon:'book',open:()=>{courseSearch=c.name;switchTab('classes');}})),
+  ...visibleCourses().map(c=>{
+   const title=data.settings.courseNames?.[c.id]||c.name;
+   return {title,kind:'Class',description:[c.section,c.room].filter(Boolean).join(' · '),terms:c.name,icon:'book',open:()=>{courseSearch=title;switchTab('classes');}};
+  }),
   ...data.tasks.map(task=>({title:task.title,kind:'Reminder',description:task.done?'Completed':task.due_date||'',terms:task.notes,icon:'bell',open:()=>{switchTab('reminders');taskDialog(task);}})),
-  ...activeNotices(today()).map(n=>({title:n.title,kind:'Notice',description:n.start_date,terms:n.body,icon:'bell',open:()=>openModal(n.title,`<p class="reminder-notes">${h(n.body)}</p>`)})),
+  ...activeNotices(current).map(n=>({title:n.title,kind:'Notice',description:n.start_date,terms:n.body,icon:'bell',open:()=>openModal(n.title,`<p class="reminder-notes">${h(n.body)}</p>`)})),
   ...Object.entries(data.exceptions).map(([date,day])=>({title:day.label,kind:'School calendar',description:dateLong(date),terms:date,icon:'calendar',open:()=>{selected=date;mode='day';switchTab('today');}})),
-  ...data.lunch.filter(menu=>safeDate(menu.date)&&menu.items.length).sort((a,b)=>{const aPast=a.date<today(),bPast=b.date<today();if(aPast!==bPast)return aPast?1:-1;return aPast?b.date.localeCompare(a.date):a.date.localeCompare(b.date);}).map(menu=>({title:menu.school==='north'?'North lunch':'South Campus lunch',kind:menu.date<today()?'Past lunch':'Lunch',description:dateLong(menu.date),terms:[menu.date,...menu.items].join(' '),icon:'food',open:()=>{selected=menu.date;switchTab('lunch');}}))
+  ...data.lunch.filter(menu=>safeDate(menu.date)&&menu.items.length).sort((a,b)=>{const aPast=a.date<current,bPast=b.date<current;if(aPast!==bPast)return aPast?1:-1;return aPast?b.date.localeCompare(a.date):a.date.localeCompare(b.date);}).map(menu=>({title:menu.school==='north'?'North lunch':'South Campus lunch',kind:menu.date<current?'Past lunch':'Lunch',description:dateLong(menu.date),terms:[menu.date,...menu.items].join(' '),icon:'food',open:()=>{selected=menu.date;switchTab('lunch');}}))
  ].map(entry=>({...entry,titleKey:entry.title.toLowerCase(),textKey:[entry.title,entry.kind,entry.description,entry.terms].join(' ').toLowerCase()}));
  openModal('Search Next Block',`<div class="field universal-search"><label class="visually-hidden" for="universal-search">Search Next Block</label><input id="universal-search" type="search" maxlength="120" placeholder="Search assignments, classes, reminders…" autofocus></div><p class="small-note search-status" role="status"></p><ul id="search-results" class="search-results" aria-label="Search results"></ul>`);
  renderSearchResults('');
