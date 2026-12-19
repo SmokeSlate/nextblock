@@ -23,6 +23,19 @@ struct AppChecks {
     precondition(!WorkEditor.isValid(personal: true, title: longTitle, notes: "", estimate: "15"))
     precondition(!WorkEditor.isValid(personal: false, title: longTitle, notes: "", estimate: "0"))
 
+    let reading = WickWidgetAssignment(title: "Read", courseName: "English", dueLabel: "Today", dueEpoch: 2000)
+    let lab = WickWidgetAssignment(title: "Lab", courseName: "Chemistry", dueLabel: "Today", dueEpoch: 3000)
+    let deadlines = WickWidgetSnapshot(
+      generatedAt: 1000, theme: "Pine", days: [], upcomingAssignments: [reading, lab])
+    func nextTitle(at epoch: Double) -> String? {
+      WickScheduleResolver.resolve(snapshot: deadlines, at: Date(timeIntervalSince1970: epoch))
+        .nextAssignment?.title
+    }
+    precondition(nextTitle(at: 1999) == "Read")
+    precondition(nextTitle(at: 2000) == "Lab")
+    precondition(nextTitle(at: 3000) == nil)
+    precondition(nextTitle(at: 3001) == nil)
+
     var assignment = Work(id: "book", title: "Read", course_id: "lit", due_at: "2026-09-22")
     precondition(assignment.deadline.map(School.key) == "2026-09-22")
     precondition(!assignment.hasDueTime && assignment.dueText == "Tue, Sep 22")

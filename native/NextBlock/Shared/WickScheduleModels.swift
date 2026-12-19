@@ -268,9 +268,7 @@ public enum WickScheduleResolver {
 
     let todayKey = dateKey(for: now)
     let nowEpoch = now.timeIntervalSince1970
-    let nextAssignment =
-      snapshot.upcomingAssignments.first { $0.dueEpoch > nowEpoch }
-      ?? snapshot.upcomingAssignments.first
+    let nextAssignment = snapshot.upcomingAssignments.first { $0.dueEpoch > nowEpoch }
 
     if let today = snapshot.days.first(where: { $0.date == todayKey }), today.open,
       !today.slots.isEmpty
