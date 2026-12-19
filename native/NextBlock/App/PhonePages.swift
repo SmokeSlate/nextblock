@@ -12,6 +12,7 @@
   }
 
   struct PhoneRows: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(Store.self) private var s
     @Environment(\.colorScheme) private var scheme
     let data: SchoolData, tasks: [Work]
@@ -36,21 +37,26 @@
               s.sheet = .work(work)
             } label: {
               HStack(spacing: 6) {
-                VStack(alignment: .leading, spacing: 4) {
-                  Text(work.title).font(.nextBlock(.subheadline, weight: .semibold)).strikethrough(work.finished)
-                    .lineLimit(2)
-                  Text(
-                    [data.subject(work), work.estimate_minutes.map { "\($0) min" }].compactMap {
-                      $0
-                    }.joined(separator: " · ")
-                  )
-                  .font(.nextBlock(.caption)).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                if let d = work.deadline, work.hasDueTime {
-                  Text(School.format(d, "h:mm a")).font(.nextBlock(.caption)).foregroundStyle(.secondary)
-                    .layoutPriority(1)
-                }
+                let details = typeSize.isAccessibilitySize
+                  ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                  : AnyLayout(HStackLayout(spacing: 6))
+                details {
+                  VStack(alignment: .leading, spacing: 4) {
+                    Text(work.title).font(.nextBlock(.subheadline, weight: .semibold)).strikethrough(work.finished)
+                      .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    Text(
+                      [data.subject(work), work.estimate_minutes.map { "\($0) min" }].compactMap {
+                        $0
+                      }.joined(separator: " · ")
+                    )
+                    .font(.nextBlock(.caption)).foregroundStyle(.secondary).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                  }
+                  if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                  if let d = work.deadline, work.hasDueTime {
+                    Text(School.format(d, "h:mm a")).font(.nextBlock(.caption)).foregroundStyle(.secondary)
+                      .layoutPriority(1)
+                  }
+                }.frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(.tertiary)
               }.frame(minHeight: 50)
             }
@@ -61,6 +67,7 @@
   }
 
   struct PhoneWork: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(Store.self) private var s
     @Environment(\.colorScheme) private var scheme
     let data: SchoolData
@@ -85,7 +92,9 @@
       let today = data.due(s.date)
       let open = today.filter { !$0.finished }
       let totals = open.compactMap(\.estimate_minutes).map(String.init).joined(separator: " + ")
-      HStack(spacing: 10) {
+      let stats = typeSize.isAccessibilitySize
+        ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+      stats {
         stat(
           School.key(s.date) == School.key(s.now)
             ? "DUE TODAY" : "DUE " + School.format(s.date, "MMM d").uppercased(),
