@@ -21,7 +21,8 @@ public static class MauiProgram
         builder.Services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(20) });
         builder.Services.AddSingleton(provider => new WickCentralApi(provider.GetRequiredService<HttpClient>())
         {
-            CacheDirectory = FileSystem.CacheDirectory
+            CacheDirectory = FileSystem.CacheDirectory,
+            TaskDirectory = Path.Combine(FileSystem.AppDataDirectory, "personal-tasks")
         });
         builder.Services.AddSingleton<NativeOAuth>();
         builder.Services.AddSingleton<NativeNotifications>();
