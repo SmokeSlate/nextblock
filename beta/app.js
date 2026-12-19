@@ -265,8 +265,11 @@ const word = '<img class="word" src="/icons/next-block-wordmark.svg" alt="Next B
 const illustration = '<div class="art"><img src="/icons/campus.svg" alt=""></div>';
 const feature = (over, name, info, progress = '') =>
   D('feature', illustration + D('eyebrow', over) + D('display', name) + sub(info) + progress);
-const pretty = (iso, options = { weekday: 'short', month: 'short', day: 'numeric' }) =>
-  new Date(iso + 'T12:00:00').toLocaleDateString('en-US', options);
+const dueDateFormat = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+const pretty = (iso, options) => {
+  const day = new Date(iso + 'T12:00:00');
+  return options ? day.toLocaleDateString('en-US', options) : dueDateFormat.format(day);
+};
 const dayName = (d) => pretty(d, { weekday: 'long', month: 'short', day: 'numeric' }),
   shortDay = (d) => pretty(d, { weekday: 'short' }) + ' <b>' + Number(d.slice(-2)) + '</b>';
 const weekDates = (d, schoolDaysOnly = false) => {
@@ -934,18 +937,22 @@ const mealBox = (d) =>
 const due = (t) => meta(t.date ? pretty(t.date) : 'No date', esc(t.time).replace(' ', '&nbsp;'));
 const activeWork = () => data.work.filter((w) => !w.done);
 function upcoming() {
-  const rows = activeWork()
-    .filter((t) => !t.date || t.date >= schoolDate())
-    .slice(0, 4);
+  const today = schoolDate(), now = schoolMinutes();
+  const rows = [];
+  for (const [index, task] of data.work.entries()) {
+    if (task.done || isOverdue(task, today, now)) continue;
+    rows.push([index, task]);
+    if (rows.length === 4) break;
+  }
   return panel(
     head('Upcoming', btn('All work', 'go:work', 'flat')) +
       (rows
-        .map((t) =>
+        .map(([index, t]) =>
           button(
             D('workDot', '', paint(data.courses[indexOfCourse(t.course)]?.block)) +
               D('grow', D('worktitle', esc(t.title)) + small(due(t))) +
               icon('chevron', 'tiny'),
-            'task:' + data.work.indexOf(t),
+            'task:' + index,
             'quickrow',
           ),
         )
@@ -1725,16 +1732,18 @@ function classRows(list = data.courses) {
       .join('') || small('No classes found.')
   );
 }
+let workDay, workMinute;
 function work() {
+  workDay = schoolDate();
+  workMinute = schoolMinutes();
   const list = data.work.filter((t) => filter === 'All' || (filter === 'Done') === t.done);
   let body = '';
   if (prefs.workLayout === 'List') body = panel(workRows(list));
   else {
     const byClass = prefs.workLayout === 'By class';
     const groups = new Map();
-    const today = schoolDate(), now = schoolMinutes();
     for (const t of list) {
-      const key = byClass ? t.course : isOverdue(t, today, now) ? 'overdue' : t.date;
+      const key = byClass ? t.course : isOverdue(t, workDay, workMinute) ? 'overdue' : t.date;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(t);
     }
@@ -1745,7 +1754,7 @@ function work() {
           ? 'Overdue'
           : !key
           ? 'No due date'
-          : key === today
+          : key === workDay
             ? 'Today'
             : dayName(key);
       body += panel(head(heading, tag(String(tasks.length))) + workRows(tasks));
@@ -3034,7 +3043,12 @@ function tick() {
   )
     return;
   if (Date.now() - data.updated.getTime() >= 300000) refresh();
-  else if (page === 'day' || page === 'week') render(true);
+  else if (page === 'day' || page === 'week' || page === 'classes') render(true);
+  else if (page === 'work') {
+    const today = schoolDate(), now = schoolMinutes();
+    if (today !== workDay || data.work.some(task =>
+      isOverdue(task, today, now) !== isOverdue(task, workDay, workMinute))) render(true);
+  }
 }
 // Periods start on minute boundaries, regardless of when the tab was opened.
 function scheduleTick() {
