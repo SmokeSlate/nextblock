@@ -1260,9 +1260,6 @@ internal static class Ui
         return card;
     }
 
-    public static string DateTimeLabel(string? value) => DateTimeOffset.TryParse(value, out var date)
-        ? date.ToLocalTime().ToString("MMM d, h:mm tt") : "No due date";
-
     public static string ClockTime(string value) => TimeOnly.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)
         ? time.ToString("h:mm tt", CultureInfo.InvariantCulture) : value;
 
@@ -2817,9 +2814,7 @@ public sealed class TodayPage : DataPage
             }
         }
         var upcoming = new VerticalStackLayout { Spacing = 7 };
-        var zone = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
-        var dueForDay = assignments.Where(a => DateTimeOffset.TryParse(a.DueAt, out var due)
-            && DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(due, zone).DateTime) == date).ToList();
+        var dueForDay = assignments.Where(a => a.Deadline?.Day == date).ToList();
         if (dueForDay.Count > 0) assignments = dueForDay;
         upcoming.Children.Add(Ui.Heading(dueForDay.Count == 0 ? "Coming up" : today ? "Due today" : $"Due {date:MMM d}"));
         if (assignments.Count == 0) upcoming.Children.Add(Ui.Empty("All caught up", "Upcoming assignments will appear here."));
@@ -2934,9 +2929,7 @@ public sealed class TodayPage : DataPage
         var cards = new List<View>();
         if (view == "month" && phone)
         {
-            var zone = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
-            int Due(DateOnly on) => assignments.Count(item => DateTimeOffset.TryParse(item.DueAt, out var at) &&
-                DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, zone).DateTime) == on);
+            int Due(DateOnly on) => assignments.Count(item => item.Deadline?.Day == on);
             Body.Children.Add(PhoneDaybook.Calendar(days, date, Due, async on =>
             {
                 date = on;
@@ -2949,8 +2942,7 @@ public sealed class TodayPage : DataPage
         foreach (var day in days)
         {
             if (!SchoolClock.TryParseDate(day.Date, out var on)) continue;
-            var dueCount = assignments.Count(item => DateTimeOffset.TryParse(item.DueAt, out var due) &&
-                DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(due, TimeZoneInfo.FindSystemTimeZoneById("America/New_York")).DateTime) == on);
+            var dueCount = assignments.Count(item => item.Deadline?.Day == on);
             Border card;
             if (view == "week")
             {
@@ -3021,11 +3013,9 @@ public sealed class TodayPage : DataPage
         if (view == "week")
         {
             var work = new VerticalStackLayout { Spacing = 8, Children = { Ui.Heading("This week") } };
-            var zone = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
             foreach (var item in assignments)
             {
-                if (!DateTimeOffset.TryParse(item.DueAt, out var at)) continue;
-                var due = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, zone).DateTime);
+                if (item.Deadline?.Day is not DateOnly due) continue;
                 if (due < start || due >= start.AddDays(7)) continue;
                 work.Children.Add(AssignmentUi.Card(item, Api, Navigation, async () => await Reload(showLoading: false), ShowError));
             }
@@ -3069,8 +3059,7 @@ public sealed class TodayPage : DataPage
             }
             if (day.Open && day.Slots.Count == 0) content.Children.Add(Ui.Detail("No classes on the schedule."));
         }
-        var due = assignments.Where(item => DateTimeOffset.TryParse(item.DueAt, out var at) &&
-            DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, TimeZoneInfo.FindSystemTimeZoneById("America/New_York")).DateTime) == date).ToList();
+        var due = assignments.Where(item => item.Deadline?.Day == date).ToList();
         if (due.Count > 0)
         {
             content.Children.Add(Ui.Eyebrow($"{due.Count} due"));
@@ -3105,8 +3094,7 @@ internal static class AssignmentUi
     {
         if (Completed.Contains(item.State ?? "")) return "completed";
         if (item.Late) return "missing";
-        if (!DateTimeOffset.TryParse(item.DueAt, out var due)) return "later";
-        var date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(due, TimeZoneInfo.FindSystemTimeZoneById("America/New_York")).DateTime);
+        if (item.Deadline?.Day is not DateOnly date) return "later";
         var today = SchoolClock.Today();
         if (date < today) return "missing";
         if (date == today) return "today";
@@ -3147,7 +3135,7 @@ internal static class AssignmentUi
         meta.MaxLines = 1;
         meta.LineBreakMode = LineBreakMode.TailTruncation;
 
-        var dueText = bucket == "missing" ? "Missing" : bucket == "completed" ? "Completed" : Ui.DateTimeLabel(item.DueAt);
+        var dueText = bucket == "missing" ? "Missing" : bucket == "completed" ? "Completed" : item.Deadline?.Label ?? "No due date";
         var dueLabel = new Label
         {
             Text = dueText,
@@ -3331,7 +3319,7 @@ internal static class AssignmentUi
         };
         statusChip.SetDynamicResource(Border.BackgroundColorProperty, "AccentSoft");
 
-        var dueLabel = Ui.Label($"Due {Ui.DateTimeLabel(item.DueAt)}");
+        var dueLabel = Ui.Label($"Due {item.Deadline?.Label ?? "No due date"}");
         dueLabel.FontSize = phone ? 16 : 18;
         dueLabel.FontAttributes = FontAttributes.Bold;
 

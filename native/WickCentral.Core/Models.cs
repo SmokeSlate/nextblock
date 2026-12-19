@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 
 namespace WickCentral.Core;
@@ -79,6 +80,7 @@ public sealed record Assignment(
     [property: JsonPropertyName("course_visibility")] string? CourseVisibility,
     [property: JsonPropertyName("estimate_minutes")] int? EstimateMinutes = null)
 {
+    [JsonIgnore] public AssignmentDeadline? Deadline => AssignmentDeadline.Parse(DueAt);
     [JsonIgnore] public bool Visible => CourseVisibility is not ("hidden" or "removed");
 }
 
@@ -116,6 +118,27 @@ public sealed record NotificationPreferences(
     [property: JsonPropertyName("assignments")] bool Assignments,
     [property: JsonPropertyName("announcements")] bool Announcements,
     [property: JsonPropertyName("lunch")] bool Lunch);
+
+public readonly record struct AssignmentDeadline(DateOnly Day, DateTimeOffset? Instant)
+{
+    private static readonly TimeZoneInfo SchoolZone = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
+
+    public static AssignmentDeadline? Parse(string? value)
+    {
+        if (SchoolClock.TryParseDate(value, out var date)) return new(date, null);
+        if (value is not { Length: > 10 } || !DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal, out var instant)) return null;
+        var schoolTime = TimeZoneInfo.ConvertTime(instant, SchoolZone);
+        return new(DateOnly.FromDateTime(schoolTime.DateTime), schoolTime);
+    }
+
+    public string Label => Instant?.ToString("MMM d, h:mm tt", CultureInfo.InvariantCulture)
+        ?? Day.ToString("MMM d", CultureInfo.InvariantCulture);
+
+    // Keep an untimed assignment visible through the school day without inventing an alert time.
+    public DateTimeOffset WidgetExpiry => Instant
+        ?? TimeZoneInfo.ConvertTimeToUtc(Day.ToDateTime(TimeOnly.MaxValue), SchoolZone);
+}
 
 public static class SchoolClock
 {

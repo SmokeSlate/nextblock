@@ -349,20 +349,19 @@ public static class LiveActivityService
         var nowEpoch = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var upcomingAssignments = assignments
             .Where(a => !string.Equals(a.State, "done", StringComparison.OrdinalIgnoreCase) &&
-                        !string.Equals(a.State, "turned_in", StringComparison.OrdinalIgnoreCase) &&
-                        DateTimeOffset.TryParse(a.DueAt, out var due) &&
-                        due.ToUnixTimeSeconds() > nowEpoch)
-            .OrderBy(a => DateTimeOffset.Parse(a.DueAt!).ToUnixTimeSeconds())
+                        !string.Equals(a.State, "turned_in", StringComparison.OrdinalIgnoreCase))
+            .Select(a => (Item: a, Deadline: a.Deadline))
+            .Where(x => x.Deadline is { } deadline && deadline.WidgetExpiry.ToUnixTimeSeconds() > nowEpoch)
+            .OrderBy(x => x.Deadline?.WidgetExpiry)
             .Take(3)
-            .Select(a =>
+            .Select(x =>
             {
-                var due = DateTimeOffset.Parse(a.DueAt!);
-                var localDue = TimeZoneInfo.ConvertTime(due, SchoolZone);
+                var deadline = x.Deadline!.Value;
                 return new WidgetAssignmentDto(
-                    a.Title,
-                    a.CourseName,
-                    localDue.ToString("ddd h:mm tt", CultureInfo.InvariantCulture),
-                    due.ToUnixTimeSeconds());
+                    x.Item.Title,
+                    x.Item.CourseName,
+                    deadline.Instant?.ToString("ddd h:mm tt", CultureInfo.InvariantCulture) ?? deadline.Label,
+                    deadline.WidgetExpiry.ToUnixTimeSeconds());
             })
             .ToList();
 
