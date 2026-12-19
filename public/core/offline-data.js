@@ -89,9 +89,15 @@ export function applyChanges(tasks, changes) {
 
 // Keep appending possible while a request is in flight. Acknowledge only its own key.
 export async function syncTasks(owner, tasks, send) {
- if (!taskConsent(owner) || !pendingTasks(owner).length) return {tasks, pending:0};
+ const observed = pendingTasks(owner);
+ if (!observed.length) return {tasks, pending:0};
  return locked(queueKey + '-sync', async () => {
+  if (!taskConsent(owner)) return {tasks, pending:0};
   const changes = pendingTasks(owner);
+  // Another tab may have drained part of this queue while we waited.
+  // Apply those edits to the pre-lock snapshot without sending them twice.
+  const remaining = new Set(changes.map(change => change.key));
+  const syncedElsewhere = observed.filter(change => !remaining.has(change.key));
   const blocked = new Set();
   let failure = '';
   const accepted = [];
@@ -120,6 +126,6 @@ export async function syncTasks(owner, tasks, send) {
    });
   }
   const pending = pendingTasks(owner);
-  return {tasks:applyChanges(tasks, [...accepted, ...pending]), pending:pending.length, failure};
+  return {tasks:applyChanges(tasks, [...syncedElsewhere, ...accepted, ...pending]), pending:pending.length, failure};
  });
 }

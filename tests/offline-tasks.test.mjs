@@ -58,3 +58,26 @@ test('a conflict stays pending while unrelated deletes can finish',async t=>{
  assert.match(result.failure,/409/);
  assert.deepEqual(result.tasks.map(task=>task.id),[id]);
 });
+
+test('a second dashboard sees edits acknowledged while it waited for the sync lock',async t=>{
+ device(t);
+ const original=Object.getOwnPropertyDescriptor(globalThis,'navigator');
+ let tail=Promise.resolve();
+ Object.defineProperty(globalThis,'navigator',{configurable:true,value:{locks:{
+  request(name,run){
+   if (!name.endsWith('-sync')) return run();
+   return tail=tail.then(run);
+  }
+ }}});
+ t.after(()=>original?Object.defineProperty(globalThis,'navigator',original):delete globalThis.navigator);
+ setTaskConsent('student');
+ const {id}=await queueTask('student','POST',null,{title:'Draft'});
+ await queueTask('student','PATCH',id,{done:true});
+ await queueTask('student','DELETE','old');
+ const sync=()=>syncTasks('student',[{id:'old'}],async(method,id,fields)=>({id,...fields}));
+ const [first,second]=await Promise.all([sync(),sync()]);
+ for(const state of [first,second]){
+  assert.equal(state.pending,0);
+  assert.deepEqual(state.tasks.map(t=>[t.id,t.title,t.done]),[[id,'Draft',true]]);
+ }
+});
