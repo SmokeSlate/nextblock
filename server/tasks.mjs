@@ -45,7 +45,8 @@ export function saveTask(db, userId, input, id = null) {
   // A browser can import an old local time only while the same date is still untimed.
   if (input.if_time_unset_on !== undefined && (!old || old.due_date !== date(input.if_time_unset_on) || old.due_time !== null))
    throw new HttpError(409, 'The deadline has already changed');
-  const dueDate = input.due_date === undefined ? old?.due_date ?? null : input.due_date ? date(input.due_date) : null;
+  const dueDate = input.due_date === undefined ? old?.due_date ?? null
+   : input.due_date === null || input.due_date === '' ? null : date(input.due_date);
   const dueTime = input.due_time === undefined ? (dueDate ? old?.due_time ?? null : null) : input.due_time;
   if (dueTime !== null) {
    if (!dueDate) throw new HttpError(400, 'Choose a date for the due time');
