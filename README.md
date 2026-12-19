@@ -122,7 +122,15 @@ npm run check
 npm test
 ```
 
-The server and Node tests use built-in Node modules.
+`npm test` runs the Node tests followed by the assignment page benchmark.
+Run `npm run test:perf` to measure only the benchmark. It reads 25 rows from
+1,200 assignments per user and takes the median of 151 reads after warmup.
+The limits are 2 ms for all assignments and 4 ms each for upcoming and completed.
+
+On pull requests, CI runs the same benchmark against the base commit and the
+proposed merge on one runner. A slowdown also fails if it exceeds both 50%
+and 0.25 ms. Every run writes a table to the Actions summary. For same-repository
+PRs other than Dependabot, CI also updates one comment on the PR.
 
 The Apps Script bridge needs a real school account for end-to-end authorization testing. Local tests cover signatures, expiry, replay protection, pairing, account migration, Classroom replacement, and calendar plan generation.
 
