@@ -87,7 +87,14 @@ async function api(url,{method='GET',body,raw=false}={}){
  if(embedded&&method==='GET')options.signal=AbortSignal.any([management.signal,AbortSignal.timeout(12000)]);
  if(body!==undefined){options.body=JSON.stringify(body);options.headers['Content-Type']='application/json';}
  if(!['GET','HEAD'].includes(method)&&data?.csrf)options.headers['X-CSRF-Token']=data.csrf;
- const response=await fetch(url,options);
+ const bootstrap=url==='/api/bootstrap'||url==='/api/public/config';
+ if(bootstrap&&!options.signal)options.signal=AbortSignal.timeout(12000);
+ let response;
+ try{response=await fetch(url,options);}
+ catch(error){
+  if(!bootstrap)throw error;
+  throw Object.assign(new Error('Unable to reach Next Block.',{cause:error}),{networkFailure:true});
+ }
  if(!response.ok){let result;try{result=await response.json();}catch{}const error=new Error(result?.error||`Request failed (${response.status})`);error.status=response.status;throw error;}
  if(management&&!['GET','HEAD'].includes(method)&&url!=='/api/notifications/device')management.updated();
  return raw?response:response.json();
@@ -195,8 +202,14 @@ async function start(){
  const configReady=api('/api/public/config').then(config=>publicConfig=config).catch(()=>null);
  const signInUrl=new URL(location.href),authError=signInUrl.searchParams.get('auth_error');
  if(authError&&signInUrl.searchParams.has('oauth_return')){await configReady;renderLogin();return;}
- try{if(!await honorPendingLogout()){await Promise.all([refresh({quiet:true}),configReady]);selected=today();render();if(authError){signInUrl.searchParams.delete('auth_error');history.replaceState({},'',signInUrl);toast(authError);}}}
- catch(e){if(!navigator.onLine&&await readSnapshot()){applyTheme();applyPwaBranding();render();}else{await configReady;renderLogin(e.message);}}
+ try{if(await honorPendingLogout())return;}
+ catch(error){await configReady;renderLogin(error.message);return;}
+ try{await Promise.all([refresh({quiet:true}),configReady]);selected=today();render();if(authError){signInUrl.searchParams.delete('auth_error');history.replaceState({},'',signInUrl);toast(authError);}}
+ catch(error){
+  if(error.networkFailure&&await readSnapshot()){applyTheme();applyPwaBranding();render();return;}
+  if(error.status===401||error.status===403)await clearOffline();
+  await configReady;renderLogin(error.message);
+ }
 }
 function renderLogin(message){
  if(management)return management.login(message);
@@ -1186,10 +1199,31 @@ window.addEventListener('unhandledrejection',event=>void reportBrowserBug(event.
 window.addEventListener('hashchange',()=>{if(location.hash==='#main')return;modalGeneration++;const previousTab=tab,previousDetail=assignmentDetail;syncHash();if(tab!==previousTab||assignmentDetail?.id!==previousDetail?.id||assignmentDetail?.course!==previousDetail?.course)render();});
 window.addEventListener('storage',event=>{if(event.key!=='wickcentral-apps-script-result'||!event.newValue)return;try{void handleAppsScriptResult(JSON.parse(event.newValue));}catch{}});
 window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;});
-window.addEventListener('online',async()=>{try{if(!await honorPendingLogout()){if(data){await refresh();toast('Back online. Your schedule has refreshed.');}}}catch{}});
-window.addEventListener('offline',()=>{offline=true;if(data){data.savedAt=Date.now();render();toast('Connection lost. Changes and sync are paused.');}});
+let reconnecting=false;
+async function reconnect(){
+ if(reconnecting)return;
+ reconnecting=true;
+ try{
+  if(!await honorPendingLogout()&&data){await refresh();toast('Back online. Your schedule has refreshed.');}
+ }catch(error){
+  if(error.status===401||error.status===403){
+   data=null;offline=false;await clearOffline();renderLogin(error.message);
+  }
+ }finally{reconnecting=false;}
+}
+function retryOfflineRead(){
+ if(offline&&data&&navigator.onLine&&!document.hidden&&!modal.open)void reconnect();
+}
+document.addEventListener('visibilitychange',retryOfflineRead);
+window.addEventListener('online',reconnect);
+window.addEventListener('offline',()=>{
+ if(offline)return;
+ offline=true;
+ if(data){data.savedAt=Date.now();render();toast('Connection lost. Changes and sync are paused.');}
+});
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>applyTheme());
 let lastMinute='';setInterval(()=>{if(offline&&data?.savedAt&&Date.now()-data.savedAt>86400000){void clearOffline();data=null;renderLogin();toast('Your offline data expired. Reconnect to sign in.');return;}
+ retryOfflineRead();
  if(!data||tab!=='today'||modal.open||document.hidden)return;
  const key=today()+':'+Math.floor(schoolMinutes(now()));
  if(key===lastMinute||document.activeElement?.matches('input,select,textarea'))return;
