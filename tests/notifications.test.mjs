@@ -172,3 +172,56 @@ test('assignment pushes distinguish a date alone from an explicit midnight UTC d
  assert.equal(await service.tick(),1);
  assert.match(sent[0],/Due today at 8:00 PM/);
 });
+
+test('a late 410 cannot unregister the next account on the same device',async t=>{
+ const {service}=fixture(t,{send:async()=>{
+  await service.subscribe('demo-jamie',subscription());
+  throw Object.assign(new Error('gone'),{statusCode:410});
+ }});
+ await service.subscribe('demo-user',subscription());
+ await service.tick();
+ assert.equal(service.hasDevice('demo-jamie',subscription().endpoint),true);
+});
+
+test('a late test push failure preserves refreshed device keys',async t=>{
+ const refreshed=subscription();
+ refreshed.keys.auth='C'.repeat(22);
+ const {service}=fixture(t,{send:async()=>{
+  await service.subscribe('demo-user',refreshed);
+  throw Object.assign(new Error('gone'),{statusCode:404});
+ }});
+ await service.subscribe('demo-user',subscription());
+ assert.deepEqual(await service.sendTest('demo-user'),{sent:0,removed:0});
+ assert.equal(service.hasDevice('demo-user',refreshed.endpoint),true);
+});
+
+test('assignment pushes use an exclusive start and inclusive 24-hour limit across offsets',async t=>{
+ const {db,service}=fixture(t);
+ await service.subscribe('demo-user',subscription());
+ service.updatePreferences('demo-user',{announcements:false,lunch:false});
+ const update=db.prepare("UPDATE assignments SET due_at=? WHERE user_id='demo-user' AND id='1'");
+ for(const [due,count] of [
+  ['2026-09-08T12:00:00Z',0],
+  ['2026-09-08T00:00:00.001-12:00',1],
+  ['2026-09-10T02:00:00+14:00',1],
+  ['2026-09-10T02:00:00.001+14:00',0]
+ ]){
+  update.run(due);
+  assert.equal(await service.tick(),count,due);
+ }
+});
+
+test('a successful push using old keys does not mark a replacement as notified',async t=>{
+ const refreshed=subscription();
+ refreshed.keys.auth='D'.repeat(22);
+ const keys=[];
+ const {db,service}=fixture(t,{send:async device=>{
+  keys.push(device.keys.auth);
+  if(keys.length===1)await service.subscribe('demo-user',refreshed);
+ }});
+ await service.subscribe('demo-user',subscription());
+ assert.equal(await service.tick(),0);
+ assert.equal(db.prepare('SELECT count(*) n FROM notification_deliveries').get().n,0);
+ assert.equal(await service.tick(),2);
+ assert.deepEqual(keys,[subscription().keys.auth,refreshed.keys.auth,refreshed.keys.auth]);
+});
