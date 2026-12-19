@@ -183,8 +183,32 @@ struct SchoolData: Codable {
   var courses: [Course]
   var days: [Day]
   var meals: [Meal]
-  var work: [Work]
+  var work: [Work] {
+    didSet { workIndex = WorkIndex() }
+  }
   var updated = Date()
+
+  enum CodingKeys: String, CodingKey {
+    case person, prefs, courses, days, meals, work, updated
+  }
+
+  // Copies share the derived groups until a write replaces this snapshot's index.
+  // Build lazily so background refresh and batches of offline edits pay no indexing cost.
+  final class WorkIndex {
+    private let lock = NSLock()
+    private var groups: [String: [Work]]?
+    func read(_ rows: [Work]) -> [String: [Work]] {
+      lock.withLock {
+        if let groups { return groups }
+        let result = Dictionary(grouping: rows) { $0.deadline.map(School.key) ?? "~" }
+        groups = result
+        return result
+      }
+    }
+  }
+  private(set) var workIndex = WorkIndex()
+  var workByDay: [String: [Work]] { workIndex.read(work) }
+  func due(_ date: Date) -> [Work] { workByDay[School.key(date)] ?? [] }
 
   mutating func addSchedule(_ current: (days: [Day], meals: [Meal])) {
     let loaded = Set(days.map(\.date))

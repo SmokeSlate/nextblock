@@ -341,7 +341,7 @@ struct OtherTiles: View {
   var body: some View {
     let next = remaining.dropFirst().first
     let last = slots.last
-    let due = data.work.filter { !$0.finished && $0.deadline.map(School.key) == School.key(s.date) }
+    let due = data.due(s.date).filter { !$0.finished }
     let lunch = slots.first { $0.lunch }
     VStack(spacing: 10) {
       if s.look.next || s.look.showLunch {

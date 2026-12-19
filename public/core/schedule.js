@@ -136,10 +136,19 @@ export function guessBlock(course) {
   const matches=[...text.matchAll(/\b(?:block|period)\s*[:\-]?\s*([A-G])\b|\b([A-G])\s*(?:block|period)\b/gi)].map(m=>(m[1]||m[2]).toUpperCase());
   return new Set(matches).size===1?matches[0]:null;
 }
+const wallClocks=new Map();
+function wallClock(zone) {
+  if(wallClocks.has(zone))return wallClocks.get(zone);
+  const fmt=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+  // Imported calendars can supply their own time zones.
+  if(wallClocks.size>=16)wallClocks.delete(wallClocks.keys().next().value);
+  wallClocks.set(zone,fmt);
+  return fmt;
+}
 export function zonedInstant(date,time,zone=ZONE) {
   // Find the UTC instant for a local wall clock, including DST; reject impossible clocks.
   const target=new Date(date+'T'+time+':00Z').getTime(); let guess=target;
-  const fmt=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+  const fmt=wallClock(zone);
   for(let i=0;i<4;i++) {
     const p=Object.fromEntries(fmt.formatToParts(new Date(guess)).map(x=>[x.type,x.value]));
     const actual=Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}Z`);

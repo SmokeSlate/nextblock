@@ -1,12 +1,6 @@
 #if os(iOS)
   import SwiftUI
 
-  extension SchoolData {
-    func due(_ date: Date) -> [Work] {
-      let key = School.key(date)
-      return work.filter { $0.deadline.map(School.key) == key }
-    }
-  }
   extension Array where Element == Work {
     var minutes: Int { compactMap(\.estimate_minutes).reduce(0, +) }
   }
@@ -73,18 +67,20 @@
     let data: SchoolData
     private var groups: [(String, [Work])] {
       let filter = s.assignmentFilter
-      let items = (filter == "Today" ? data.due(s.date) : data.work).filter {
-        filter == "All" || (filter == "Done" ? $0.finished : !$0.finished)
-      }
-      let keyed = Dictionary(grouping: items) { item in item.deadline.map(School.key) ?? "~" }
-      return keyed.keys.sorted().map { key in
+      let keyed = data.workByDay
+      let keys = filter == "Today" ? [School.key(s.date)] : keyed.keys.sorted()
+      let today = School.key(s.now), tomorrow = School.key(School.add(s.now, 1))
+      return keys.compactMap { key in
+        guard let rows = keyed[key] else { return nil }
+        let items = filter == "All" ? rows : rows.filter { $0.finished == (filter == "Done") }
+        guard !items.isEmpty else { return nil }
         let day = School.instant(key)
         let label =
-          key == School.key(s.now)
+          key == today
           ? "Today"
-          : key == School.key(School.add(s.now, 1))
+          : key == tomorrow
             ? "Tomorrow" : (day.map { School.format($0, "EEE, MMM d") } ?? "No date")
-        return (label, keyed[key] ?? [])
+        return (label, items)
       }
     }
     var body: some View {

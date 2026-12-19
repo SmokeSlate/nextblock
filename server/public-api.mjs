@@ -111,6 +111,36 @@ function assignments(db,userId,url){
 function notificationPreferences(db,userId){return preferences(db.prepare('SELECT assignments,announcements,lunch FROM notification_preferences WHERE user_id=?').get(userId));}
 function updateNotificationPreferences(db,userId,value){object(value);const next={...notificationPreferences(db,userId)};for(const key of ['assignments','announcements','lunch'])if(value[key]!==undefined){if(typeof value[key]!=='boolean')throw new HttpError(400,`${key} must be true or false`);next[key]=value[key];}db.prepare('INSERT INTO notification_preferences(user_id,assignments,announcements,lunch,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET assignments=excluded.assignments,announcements=excluded.announcements,lunch=excluded.lunch,updated_at=excluded.updated_at').run(userId,Number(next.assignments),Number(next.announcements),Number(next.lunch),Date.now());return next;}
 
+// Both dashboards and native clients repeatedly request overlapping school weeks.
+// Compare the actual calendar values so even same-millisecond edits invalidate
+// cached days. Keep personal course information out of this shared cache.
+const calendars=new WeakMap();
+function scheduleDays(db,start,days,settings,presentation){
+ const config=getConfig(db),key=JSON.stringify(config);
+ const rows=db.prepare('SELECT date,value FROM exceptions ORDER BY date').all();
+ let calendar=calendars.get(db);
+ if(calendar?.key!==key||calendar.rows.length!==rows.length||
+    rows.some(({date,value},i)=>date!==calendar.rows[i].date||value!==calendar.rows[i].value)){
+  const exceptions=Object.fromEntries(rows.map(r=>[r.date,JSON.parse(r.value)]));
+  calendar={key,rows,exceptions,cache:new Map()};
+  calendars.set(db,calendar);
+ }
+ const {cache,exceptions}=calendar;
+ return Array.from({length:days},(_,i)=>{
+  const date=addDays(start,i);
+  const id=JSON.stringify([date,settings.grade,settings.lunchVariant,settings.lunchOrderDays?.[date]]);
+  let day=cache.get(id);
+  if(!day){
+   day=daySchedule(date,config,exceptions,settings);
+   if(cache.size>=512)cache.delete(cache.keys().next().value);
+   cache.set(id,day);
+  }
+  const {slots,variants}=day.exception||{};
+  const fixedLunchOrder=!!slots&&!variants?.variant1&&!variants?.variant2;
+  return {...day,fixedLunchOrder,slots:presentation.displaySlots(day.slots)};
+ });
+}
+
 export async function apiV1Route({db,env,req,res,url,json,user,scope}){
  const path=url.pathname,method=req.method||'GET',userId=user.id;
  enforceScope(scope,path,method);
@@ -130,14 +160,9 @@ export async function apiV1Route({db,env,req,res,url,json,user,scope}){
  }
  if(path==='/api/v1/schedule'&&method==='GET'){
   const start=date(url.searchParams.get('start')||schoolDate()),days=listNumber(url.searchParams.get('days'),{fallback:7,min:1,max:90});
-  const config=getConfig(db),exceptions=getExceptions(db),settings=settingsFor(db,userId);
+  const settings=settingsFor(db,userId);
   const presentation=schedulePresentation(settings,courseViews(db,userId).courses);
-  const data=Array.from({length:days},(_,i)=>{
-   const day=daySchedule(addDays(start,i),config,exceptions,settings);
-   const {slots,variants}=day.exception||{};
-   const fixedLunchOrder=!!slots&&!variants?.variant1&&!variants?.variant2;
-   return {...day,fixedLunchOrder,slots:presentation.displaySlots(day.slots)};
-  });
+  const data=scheduleDays(db,start,days,settings,presentation);
   return json(res,{data,meta:{start,days}});
  }
  if(path==='/api/v1/courses'&&method==='GET'){const p=page(url),settings=settingsFor(db,userId),views=courseViews(db,userId),items=views.courses.map(course=>({
