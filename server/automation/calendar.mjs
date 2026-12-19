@@ -13,6 +13,17 @@ const calendarTime=(instant,date,offset=0)=>instant?{dateTime:instant.toISOStrin
 const icsTime=value=>value.date?';VALUE=DATE:'+value.date.replaceAll('-',''):':'+stamp(value.dateTime);
 const esc=s=>String(s).replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/,/g,'\\,').replace(/;/g,'\\;');
 export function fold(line){let out=[],part='',size=0;for(const c of line){const bytes=Buffer.byteLength(c);if(size+bytes>74){out.push(part);part=' '+c;size=1+bytes;}else{part+=c;size+=bytes;}}out.push(part);return out.join('\r\n');}
+// Only school wall times are shared across accounts. Never cache event bodies or settings.
+const schoolTimes=new Map();
+function schoolInstant(date,time){
+ const key=date+'T'+time;
+ if(!schoolTimes.has(key)){
+  const instant=zonedInstant(date,time).getTime();
+  if(schoolTimes.size>=4096)schoolTimes.delete(schoolTimes.keys().next().value);
+  schoolTimes.set(key,instant);
+ }
+ return new Date(schoolTimes.get(key));
+}
 export function desiredEvents(db,env,userId,{now=Date.now(),days=60}={}){
  const user=db.prepare('SELECT * FROM users WHERE id=?').get(userId);if(!user)throw new HttpError(404,'Account not found');
  const p=profile(db,env,userId),config=getConfig(db),settings=JSON.parse(user.settings),courses=calendarCourses(db,userId),problems=readiness(config,settings,p.prefs,courses);
@@ -29,7 +40,7 @@ export function desiredEvents(db,env,userId,{now=Date.now(),days=60}={}){
    const isLunch=slot.type==='lunch'||slot.containsLunch,type=isLunch?'lunch':'class',key=slot.type+':'+(slot.block||slot.type),occurrence=occurrences.get(key)||0;occurrences.set(key,occurrence+1);
    const menu=menus.get(date);let description=[slot.block?'Block '+slot.block:'',day.reason||'Verified configured school timetable.'].filter(Boolean).join('\n');
    if(isLunch)description+='\n\n'+(menu?'Official school menu:\n'+JSON.parse(menu.items).join('\n'):'The school has not published a menu for this date in the available feed.')+'\nSource: '+(env.lunchFeed||'North official dining calendar');
-   add(date+':'+key+':'+occurrence,type,date,title,zonedInstant(date,slot.start),zonedInstant(date,slot.end),description,location);
+   add(date+':'+key+':'+occurrence,type,date,title,schoolInstant(date,slot.start),schoolInstant(date,slot.end),description,location);
   }
  }
  if(p.prefs.includeAssignments){
@@ -49,14 +60,16 @@ export function reconcileLocal(db,env,userId,options={}){
  // Generate the complete window before changing any stored events. A source/config failure cannot wipe it.
  const {events,start,end}=desiredEvents(db,env,userId,options),now=options.now||Date.now(),p=profile(db,env,userId),wanted=new Set(events.map(e=>e.uid));let changed=0;
  transaction(db,()=>{
+  const lookup=db.prepare('SELECT fingerprint,status,category,epoch,sequence FROM auto_events WHERE user_id=? AND uid=?');
+  const upsert=db.prepare(`INSERT INTO auto_events(user_id,uid,category,date,body,fingerprint,sequence,changed_at,status,epoch,google_id,remote_hash,last_verified) VALUES(?,?,?,?,?,?,?,?,'confirmed',?,?,NULL,0)
+    ON CONFLICT(user_id,uid) DO UPDATE SET category=excluded.category,date=excluded.date,body=excluded.body,fingerprint=excluded.fingerprint,sequence=excluded.sequence,changed_at=excluded.changed_at,status=excluded.status,epoch=excluded.epoch,google_id=excluded.google_id,remote_hash=NULL,last_verified=0`);
   for(const e of events){
-   const body=JSON.stringify(e.body),fingerprint=hash('confirmed|'+body),old=db.prepare('SELECT * FROM auto_events WHERE user_id=? AND uid=?').get(userId,e.uid);
+   const body=JSON.stringify(e.body),fingerprint=hash('confirmed|'+body),old=lookup.get(userId,e.uid);
    if(old?.fingerprint===fingerprint&&old.status==='confirmed'&&old.category===e.category)continue;
    const epoch=(old?.epoch||0)+(old?.status==='cancelled'?1:0),googleId='ac'+hash(p.owner_tag+'|'+e.uid+'|'+epoch);
-   db.prepare(`INSERT INTO auto_events(user_id,uid,category,date,body,fingerprint,sequence,changed_at,status,epoch,google_id,remote_hash,last_verified) VALUES(?,?,?,?,?,?,?,?,'confirmed',?,?,NULL,0)
-    ON CONFLICT(user_id,uid) DO UPDATE SET category=excluded.category,date=excluded.date,body=excluded.body,fingerprint=excluded.fingerprint,sequence=excluded.sequence,changed_at=excluded.changed_at,status=excluded.status,epoch=excluded.epoch,google_id=excluded.google_id,remote_hash=NULL,last_verified=0`).run(userId,e.uid,e.category,e.date,body,fingerprint,(old?.sequence??-1)+1,now,epoch,googleId);changed++;
+   upsert.run(userId,e.uid,e.category,e.date,body,fingerprint,(old?.sequence??-1)+1,now,epoch,googleId);changed++;
   }
-  for(const old of db.prepare("SELECT * FROM auto_events WHERE user_id=? AND status='confirmed' AND date>=? AND date<=?").all(userId,start,end)){
+  for(const old of db.prepare("SELECT uid,google_id,body FROM auto_events WHERE user_id=? AND status='confirmed' AND date>=? AND date<=?").all(userId,start,end)){
    if(wanted.has(old.uid))continue;
    db.prepare('INSERT OR IGNORE INTO auto_deletions VALUES(?,?)').run(userId,old.google_id);
    db.prepare("UPDATE auto_events SET status='cancelled',fingerprint=?,sequence=sequence+1,changed_at=?,remote_hash=NULL WHERE user_id=? AND uid=?").run(hash('cancelled|'+old.body),now,userId,old.uid);changed++;
@@ -66,8 +79,17 @@ export function reconcileLocal(db,env,userId,options={}){
 export function calendarIcs(db,env,userId,category='all',{now=Date.now()}={}){
  if(!['all','class','lunch','assignment'].includes(category))throw new HttpError(404,'Calendar feed not found');
  const p=profile(db,env,userId),today=schoolDate(new Date(now));
- const rows=db.prepare('SELECT * FROM auto_events WHERE user_id=? AND date>=? AND date<=? ORDER BY date,uid').all(userId,addDays(today,-30),addDays(today,90)).filter(e=>category==='all'||e.category===category);
+ const filters=['user_id=?','date>=?','date<=?'],args=[userId,addDays(today,-30),addDays(today,90)];
+ if(category!=='all'){filters.push('category=?');args.push(category);}
+ if(!p.prefs.includeAssignments)filters.push("category<>'assignment'");
+ const rows=db.prepare(`SELECT uid,sequence,changed_at,body,category,status FROM auto_events WHERE ${filters.join(' AND ')} ORDER BY date,uid`).all(...args);
  const out=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Next Block//Automatic Schedule//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:Next Block - '+category,'X-WR-TIMEZONE:'+ZONE,'REFRESH-INTERVAL;VALUE=DURATION:PT15M'];
- for(const row of rows){const b=JSON.parse(row.body);out.push('BEGIN:VEVENT','UID:'+hash(p.owner_tag+'|'+row.uid)+'@wickcentral.local','SEQUENCE:'+row.sequence,'DTSTAMP:'+stamp(row.changed_at),'LAST-MODIFIED:'+stamp(row.changed_at),'DTSTART'+icsTime(b.start),'DTEND'+icsTime(b.end),'SUMMARY:'+esc(b.summary),'DESCRIPTION:'+esc(b.description),'LOCATION:'+esc(b.location),'CATEGORIES:'+row.category.toUpperCase(),'STATUS:'+row.status.toUpperCase(),'TRANSP:'+(b.transparency==='transparent'?'TRANSPARENT':'OPAQUE'),'END:VEVENT');}
+ for(const row of rows){const b=JSON.parse(row.body);
+  if(row.category==='assignment'&&row.status==='cancelled'){
+   b.summary='Cancelled assignment';
+   b.description='';
+   b.location='';
+  }
+  out.push('BEGIN:VEVENT','UID:'+hash(p.owner_tag+'|'+row.uid)+'@wickcentral.local','SEQUENCE:'+row.sequence,'DTSTAMP:'+stamp(row.changed_at),'LAST-MODIFIED:'+stamp(row.changed_at),'DTSTART'+icsTime(b.start),'DTEND'+icsTime(b.end),'SUMMARY:'+esc(b.summary),'DESCRIPTION:'+esc(b.description),'LOCATION:'+esc(b.location),'CATEGORIES:'+row.category.toUpperCase(),'STATUS:'+row.status.toUpperCase(),'TRANSP:'+(b.transparency==='transparent'?'TRANSPARENT':'OPAQUE'),'END:VEVENT');}
  out.push('END:VCALENDAR');return out.map(fold).join('\r\n')+'\r\n';
 }

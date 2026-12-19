@@ -103,3 +103,21 @@ test('date-only assignments stay all-day in the mirror and subscribed calendar',
  assert.equal(updated.sequence,row.sequence+1);
  assert.match(calendarIcs(db,env,ID,'assignment',{now:NOW}),/DTSTART:20260908T010000Z\r\nDTEND:20260908T010100Z/);
 });
+
+test('assignment opt-out hides details in both feeds even before the next worker run',t=>{
+ const {db,env}=fixture(t);
+ reconcileLocal(db,env,ID,{now:NOW,days:7});
+ const feed=category=>calendarIcs(db,env,ID,category,{now:NOW});
+ assert.match(feed('assignment'),/SUMMARY:Due:/);
+ prefs(db,env,{includeAssignments:false});
+ for(const category of ['all','assignment'])assert.equal(feed(category).includes('SUMMARY:Due:'),false);
+ reconcileLocal(db,env,ID,{now:NOW,days:7});
+ assert.equal(feed('assignment').includes('SUMMARY:Due:'),false);
+ assert.match(feed('all'),/CATEGORIES:CLASS/);
+ prefs(db,env,{includeAssignments:true});
+ const cancelled=feed('assignment');
+ assert.match(cancelled,/STATUS:CANCELLED/);
+ assert.doesNotMatch(cancelled,/SUMMARY:Due:|DESCRIPTION:.+/);
+ reconcileLocal(db,env,ID,{now:NOW,days:7});
+ assert.match(feed('assignment'),/SUMMARY:Due:/);
+});
