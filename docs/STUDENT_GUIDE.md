@@ -28,6 +28,8 @@ Scroll to class links and visibility to change an imported course's block or hid
 
 Open **Work** to filter open and completed items. **Add task** creates a personal task. Select its title to edit the name, notes, deadline, time estimate or completion state, or to delete it. Set a date before adding a due time. Times use Eastern time.
 
+After an online sync, supported clients can save personal task changes on the device while offline. On the web, enable offline task storage on a private device first. Reopen the app with the same account and reconnect to sync. Wait for pending changes to finish before signing out, clearing storage or switching devices. Changes to a personal task do not submit coursework.
+
 For imported work, open the original assignment to read instructions and submit. Your time estimates sync to Next Block. Marking an eligible Canvas item done here changes your own list. It does not turn in work.
 
 ## Read Classroom posts

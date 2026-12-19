@@ -120,6 +120,32 @@ test('task notes and push preferences survive partial API updates',async t=>{
  assert.equal(cleared.notify,false);assert.equal(cleared.due_date,null);
 });
 
+test('browser and public task creates share a retry ID and preserve newer edits',async t=>{
+ const {call}=await fixture(t);
+ const {token:bearer}=await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Offline tasks'}})).json();
+ const client_id='ABCDEF01-2345-4678-ABCD-0123456789AB';
+ const body={client_id,title:'Offline draft'};
+ const browser=()=>call('/api/tasks',{method:'POST',browser:true,body});
+ const api=()=>call('/api/v1/tasks',{method:'POST',bearer,body:{...body,client_id:client_id.toLowerCase()}});
+ const first=await browser();
+ assert.equal(first.status,201);
+ const created=await first.json();
+ assert.equal(created.id,client_id);
+ assert.equal(created.task.id,client_id);
+ const path='/api/v1/tasks/'+client_id;
+ const patch=await call(path,{method:'PATCH',bearer,body:{title:'Revised',done:true,notes:'Keep this'}});
+ assert.equal(patch.status,200);
+ const updated=(await patch.json()).data;
+ const replay=await api();
+ assert.equal(replay.status,201);
+ assert.deepEqual((await replay.json()).data,updated);
+ assert.deepEqual((await (await browser()).json()).task,updated);
+ assert.equal((await call(path,{method:'DELETE',bearer})).status,204);
+ assert.equal((await browser()).status,409);
+ assert.equal((await api()).status,409);
+ assert.equal((await call(path,{bearer})).status,404);
+});
+
 test('personal tasks can set, move, and clear a school time independently',async t=>{
  const {call}=await fixture(t);
  const {token:bearer}=await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Task editor'}})).json();

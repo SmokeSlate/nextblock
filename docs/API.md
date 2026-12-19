@@ -86,6 +86,8 @@ curl https://nextblock.fyi/api/v1/tasks \
 
 The machine-readable OpenAPI 3.1 document is available at [https://nextblock.fyi/api/v1/openapi.json](https://nextblock.fyi/api/v1/openapi.json).
 
+For an offline create, generate a UUID v4 once and send it as `client_id` in the POST body. Reuse that value if the response is lost. The server returns the existing task for the same account without overwriting later changes. Use the returned `id` in PATCH or DELETE requests. An ID that was deleted or belongs to another account returns HTTP 409. Omitting `client_id` lets the server generate a new ID for each request.
+
 For a timed deadline, send `due_date` as YYYY-MM-DD and `due_time` as 24-hour HH:MM in Eastern time. Send `due_time: null` to keep the date and remove the time. Clearing the date also clears the time. For a one-time import, include `if_time_unset_on` with the expected date in a PATCH request. The API returns 409 if the date changed or the task already has a due time. Older servers omit `due_time` from responses.
 
 Personal tasks and imported assignments return `estimate_minutes`. Send a whole number from 1 to 1440 to set it or `null` to remove it. Use the task POST or PATCH endpoint for personal tasks and the assignment estimate endpoint for imported work. Estimates stay private to the account and do not change the assignment in Canvas or Classroom.
