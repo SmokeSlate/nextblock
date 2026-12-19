@@ -271,6 +271,10 @@ try {
     await p.locator('a[href="/manage#admin"]:visible').waitFor();
     assert.equal(await p.locator('.blockSettings summary').count(),0);
     await p.fill('#blockSettings [name="room-A"]','Lab 4');
+    const mode = await p.inputValue('[data-pref=mode]');
+    await p.selectOption('[data-pref=mode]', mode === 'Dark' ? 'Light' : 'Dark');
+    assert.equal(await p.inputValue('#blockSettings [name="room-A"]'), 'Lab 4');
+    await p.selectOption('[data-pref=mode]', mode);
     await p.click('#blockSettings button[type=submit]');
     await p.getByText('Classes and blocks saved').waitFor();
     assert.equal(JSON.parse(db.prepare("SELECT settings FROM users WHERE id='demo-user'").get().settings).rooms.A,'Lab 4');

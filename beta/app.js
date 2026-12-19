@@ -153,6 +153,20 @@ const storageName = appleApp ? 'this app' : 'this browser';
 const prefKey = 'nextblock.beta.preferences';
 const libraryKey = 'nextblock.beta.themes.v1';
 const themeKeys = ['color', 'mode', 'compact', 'lightRail', 'modern', 'blockStyle', 'vivid'];
+const inPlacePrefs = new Set([
+  'layout',
+  'weekLayout',
+  'workLayout',
+  'classLayout',
+  'mealLayout',
+  'earlier',
+  'rooms',
+  'next',
+  'due',
+  'meal',
+  'tomorrow',
+  'reduceMotion',
+]);
 const colorKeys = [
   'accent',
   'paperLight',
@@ -241,13 +255,20 @@ const luminance = (rgb) =>
     0,
   );
 const onColor = (hex) => (luminance(channels(hex)) > 0.179 ? '#000' : '#fff');
+const shadeCache = new Map();
 function readableShade(hex, surface = false, limit = surface ? 0.46 : 0.15) {
+  const key = hex.toLowerCase() + ':' + (surface ? 1 : 0) + ':' + limit;
+  const cached = shadeCache.get(key);
+  if (cached !== undefined) return cached;
   const rgb = channels(hex);
   while (surface ? luminance(rgb) < limit : luminance(rgb) > limit) {
     for (let i = 0; i < 3; i++)
       rgb[i] = surface ? Math.ceil(rgb[i] * 0.94 + 255 * 0.06) : Math.floor(rgb[i] * 0.96);
   }
-  return 'rgb(' + rgb.join(' ') + ')';
+  const result = 'rgb(' + rgb.join(' ') + ')';
+  if (shadeCache.size >= 256) shadeCache.clear();
+  shadeCache.set(key, result);
+  return result;
 }
 const backgroundColor = (p, dark) => {
   const custom = p[dark ? 'paperDark' : 'paperLight'];
@@ -2019,35 +2040,38 @@ function themeDialog(kind, id) {
     notify(removing ? 'Theme deleted' : entry ? 'Theme updated' : 'Theme saved', true);
   };
 }
+function hasDirtySettingsForm() {
+  for (const form of app.querySelectorAll('#accountSettings, #blockSettings')) {
+    if (form.contains(document.activeElement)) return true;
+    for (const field of form.elements) {
+      if (field.tagName === 'INPUT' && field.value !== field.defaultValue) return true;
+      if (field.tagName === 'SELECT') {
+        const initial = [...field.options].find((option) => option.defaultSelected)?.value ?? '';
+        if (field.value !== initial) return true;
+      }
+    }
+    if (form.id === 'blockSettings') {
+      const rows = [...form.querySelectorAll('.manualRow')].map((r) => r.dataset.manualId);
+      const saved = (data?.settings?.manualClasses || []).map((c) => c.id);
+      if (rows.length !== saved.length || rows.some((id, i) => id !== saved[i])) return true;
+    }
+  }
+  return false;
+}
 window.addEventListener('storage', (e) => {
-  if (e.key === libraryKey && data && page === 'settings' && !$('dialog[open]')) render(true);
+  if (e.key === libraryKey && data && page === 'settings' && !$('dialog[open]')) {
+    if (firstParty) {
+      if (currentSection() === 'appearance') refreshSettingsSection();
+    } else if (!hasDirtySettingsForm()) {
+      render(true);
+    }
+  }
 });
-function settings() {
-  const saved = readThemes();
-  const activeTheme = saved.find((t) => t.id === prefs.themeId);
+function settingsSection(id) {
   const check = (k, s) =>
     `<label class="bar">${s}<input type="checkbox" data-pref="${k}" ${prefs[k] ? 'checked' : ''}></label>`;
   const picker = (k, s, items) =>
     `<label class="bar">${s}<select data-pref="${k}" aria-label="${s || 'Theme mode'}" class="field">${items.map((v) => '<option ' + (v === prefs[k] ? 'selected' : '') + '>' + v + '</option>').join('')}</select></label>`;
-  const swatches = D(
-    'themeGrid',
-    Object.entries(palette)
-      .map(([name, preset]) => {
-        const active = !activeTheme && prefs.color === name;
-        const sample = themeThumb(
-          active ? prefs : { ...defaults, color: name, mode: prefs.mode, vivid: prefs.vivid },
-        );
-        return button(
-          sample + row('<b>' + name + '</b>', active ? icon('check', 'tiny') : ''),
-          'color:' + name,
-          'themeChoice',
-          name,
-          '',
-          'aria-pressed="' + active + '"',
-        );
-      })
-      .join(''),
-  );
   const colorField = (key, name, value, lead = '') =>
     '<label class="bar colorField">' +
     line(lead + D('grow', esc(name))) +
@@ -2056,151 +2080,195 @@ function settings() {
     '" value="' +
     value +
     '"></label>';
-  const styles = ['Pastel', 'Subtle', 'Stripe'];
-  const samples = D(
-    'styleGrid',
-    styles
-      .map((style, i) =>
-        button(
-          style + (prefs.blockStyle === style ? icon('check', 'tiny') : ''),
-          'style:' + style,
-          'styleChoice style' + style,
-          style,
-          paint('ABC'[i]),
-          'aria-pressed="' + (prefs.blockStyle === style) + '"',
-        ),
-      )
-      .join(''),
-  );
-  const appearance = panel(
-    stack(
-      head('Appearance', picker('mode', '', ['System', 'Light', 'Dark'])) +
-        myThemes(saved, activeTheme) +
-        check(
-          'vivid',
-          D('grow', 'Vivid colors' + sub('Keep full color in dark mode and add color to Graphite.')),
-        ) +
-        swatches +
-        row(
-          colorField('accent', 'Accent color', accentColor()),
-          validColor(prefs.accent) ? btn('Use preset', 'clearAccent', 'flat') : '',
-          'accentRow',
-        ) +
-        colorField(
-          isDark() ? 'paperDark' : 'paperLight',
-          isDark() ? 'Dark background' : 'Light background',
-          isDark()
-            ? validColor(prefs.paperDark)
-              ? prefs.paperDark
-              : currentTheme().night
-            : validColor(prefs.paperLight)
-              ? prefs.paperLight
-              : currentTheme().paper,
-        ) +
-        D('stylePicker', 'Block style' + samples) +
-        check('compact', 'Compact spacing') +
-        check('lightRail', 'Light sidebar') +
-        check('modern', 'Sans serif headings') +
-        check('reduceMotion', 'Reduce motion'),
-      13,
-    ),
-    'appearance',
-  );
-  const views = panel(
-    stack(
-      head('Layouts', btn('Preview layouts', 'layouts', 'flat')) +
-        picker('layout', 'Day', layouts) +
-        picker('weekLayout', 'Week', ['Columns', 'Rows']) +
-        picker('workLayout', 'Work', ['By date', 'By class', 'List']) +
-        picker('classLayout', 'Classes', ['Cards', 'List']) +
-        picker('mealLayout', 'Lunch', ['Day first', 'Week first']),
-      12,
-    ),
-  );
+  const appearance = () => {
+    const saved = readThemes();
+    const activeTheme = saved.find((t) => t.id === prefs.themeId);
+    const swatches = D(
+      'themeGrid',
+      Object.entries(palette)
+        .map(([name]) => {
+          const active = !activeTheme && prefs.color === name;
+          const sample = themeThumb(
+            active ? prefs : { ...defaults, color: name, mode: prefs.mode, vivid: prefs.vivid },
+          );
+          return button(
+            sample + row('<b>' + name + '</b>', active ? icon('check', 'tiny') : ''),
+            'color:' + name,
+            'themeChoice',
+            name,
+            '',
+            'aria-pressed="' + active + '"',
+          );
+        })
+        .join(''),
+    );
+    const styles = ['Pastel', 'Subtle', 'Stripe'];
+    const samples = D(
+      'styleGrid',
+      styles
+        .map((style, i) =>
+          button(
+            style + (prefs.blockStyle === style ? icon('check', 'tiny') : ''),
+            'style:' + style,
+            'styleChoice style' + style,
+            style,
+            paint('ABC'[i]),
+            'aria-pressed="' + (prefs.blockStyle === style) + '"',
+          ),
+        )
+        .join(''),
+    );
+    const dark = isDark();
+    const paperKey = dark ? 'paperDark' : 'paperLight';
+    const paperValue = validColor(prefs[paperKey])
+      ? prefs[paperKey]
+      : dark
+        ? currentTheme().night
+        : currentTheme().paper;
+    return panel(
+      stack(
+        head('Appearance', picker('mode', '', ['System', 'Light', 'Dark'])) +
+          myThemes(saved, activeTheme) +
+          check(
+            'vivid',
+            D('grow', 'Vivid colors' + sub('Keep full color in dark mode and add color to Graphite.')),
+          ) +
+          swatches +
+          row(
+            colorField('accent', 'Accent color', accentColor()),
+            validColor(prefs.accent) ? btn('Use preset', 'clearAccent', 'flat') : '',
+            'accentRow',
+          ) +
+          row(
+            colorField(paperKey, dark ? 'Dark background' : 'Light background', paperValue),
+            validColor(prefs[paperKey])
+              ? button(
+                  'Use preset',
+                  'clearPaper',
+                  'btn flat',
+                  dark ? 'Use preset dark background' : 'Use preset light background',
+                )
+              : '',
+            'accentRow',
+          ) +
+          D('stylePicker', 'Block style' + samples) +
+          check('compact', 'Compact spacing') +
+          check('lightRail', 'Light sidebar') +
+          check('modern', 'Sans serif headings') +
+          check('reduceMotion', 'Reduce motion'),
+        13,
+      ),
+      'appearance',
+    );
+  };
+  const views = () =>
+    panel(
+      stack(
+        head('Layouts', btn('Preview layouts', 'layouts', 'flat')) +
+          picker('layout', 'Day', layouts) +
+          picker('weekLayout', 'Week', ['Columns', 'Rows']) +
+          picker('workLayout', 'Work', ['By date', 'By class', 'List']) +
+          picker('classLayout', 'Classes', ['Cards', 'List']) +
+          picker('mealLayout', 'Lunch', ['Day first', 'Week first']),
+        12,
+      ),
+    );
   const otherNames = { L: 'Lunch', X: 'Flex', H: 'Other periods' };
-  const colorList = panel(
-    stack(
-      head('Block colors', button('Reset', 'resetBlocks', 'btn flat', 'Reset block colors')) +
-        blockKeys
-          .map((k) =>
-            colorField(
-              'block' + k,
-              otherNames[k] || data.presentation.nameForBlock(k),
-              blockColor(k),
-              otherNames[k] ? periodBadge({ k, lunch: k === 'L' }) : badge(k),
-            ),
-          )
-          .join(''),
-      8,
-    ),
-  );
+  const colorList = () =>
+    panel(
+      stack(
+        head('Block colors', button('Reset', 'resetBlocks', 'btn flat', 'Reset block colors')) +
+          blockKeys
+            .map((k) =>
+              colorField(
+                'block' + k,
+                otherNames[k] || data.presentation.nameForBlock(k),
+                blockColor(k),
+                otherNames[k] ? periodBadge({ k, lunch: k === 'L' }) : badge(k),
+              ),
+            )
+            .join(''),
+        8,
+      ),
+    );
   const tileLabels = ['Current period', 'Next period', 'Lunch', 'Due today'];
-  const tileColors = panel(
-    stack(
-      head('Dashboard tiles', button('Reset', 'resetTiles', 'btn flat', 'Reset dashboard tile colors')) +
-        tileKeys.map((k, i) => colorField('tile' + k, tileLabels[i], tileColor(k))).join(''),
-      10,
-    ),
-  );
-  const widgets = panel(
-    stack(
-      head('Schedule') +
-        check('earlier', 'Show earlier periods') +
-        check('rooms', 'Show rooms') +
-        check('next', 'Next period') +
-        check('due', 'Upcoming work') +
-        check('meal', 'Both lunch menus') +
-        check('tomorrow', 'Next school day'),
-      15,
-    ),
-  );
-  const account = panel(
-    stack(
-      (firstParty ? line('<span class="settingsAvatar">' + esc((data.person.name || '?').slice(0,1)) + '</span>' +
-          D('grow','<b>' + esc(data.person.name) + '</b>' + sub(esc(data.person.email)))) : head('Account')) +
-        accountFields() + (firstParty ? '' :
-        D('', '<b>' + esc(data.person.name) + '</b>' + sub(esc(data.person.email))) +
-        tag(client.csrf ? 'Next Block · School account' : client.binding ? 'Next Block · OAuth' : 'Next Block · Personal token')) +
-        (firstParty && client.csrf ? D('profileActions',
-          btn(icon('sync') + ' Refresh data', 'refresh') + btn(icon('logout') + ' Sign out', 'logout')) :
-        small('Updated ' + data.updated.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })) +
-        btn(icon('sync') + ' Refresh data', 'refresh') +
-        small(
-          client.csrf ? 'Sign out of Next Block in all tabs on this browser.' : client.binding
-            ? appleApp
-              ? 'Sign out of this app. Your school sign-in stays separate.'
-              : 'Sign out of Next Block in all tabs of this browser. Your school sign-in stays separate.'
-            : client.remembered
-              ? 'Sign out to remove the saved token from ' + storageName + '. Revoke it in Developer settings.'
-              : 'Reloading or signing out clears your token.',
-        ) +
-        (!client.csrf && !client.binding && !client.remembered ? btn('Stay signed in for 30 days', 'rememberLogin') : '') +
-        btn(icon('logout') + ' Sign out', 'logout')),
-      15,
-    ),
-  );
-  if (firstParty) {
-    const id = currentSection();
-    const local = {
-      profile: account + guideLinks,
-      appearance: appearance + btn('Reset appearance', 'reset', 'flat'),
-      colors: D('settingsPair', colorList + tileColors),
-      schedule: D('settingsPair', views + widgets),
-      classes: blockSettings() + (client.csrf ? head('Class links & visibility') : ''),
-    };
-    const restricted = !['profile','appearance','colors'].includes(id);
-    const remote = client.csrf
-      ? `<div class="schoolPanel" data-section="${id}"><div data-account-content><p role="status">Loading settings…</p></div>
-          <div class="toast" role="status" hidden></div><dialog id="modal" class="panel" aria-labelledby="modal-title"></dialog></div>`
-      : panel(stack(head('School sign-in required') + small('Sign in with your school account to manage these settings. Your personal token only grants limited access.') +
-        btn('Switch to school sign-in', 'logout')));
-    return title('Settings') + D('settings settingsHome', settingsMenu(id) +
-      D('stack settingsContent section-' + id, (local[id] || '') + (restricted ? remote : '')));
+  const tileColors = () =>
+    panel(
+      stack(
+        head('Dashboard tiles', button('Reset', 'resetTiles', 'btn flat', 'Reset dashboard tile colors')) +
+          tileKeys.map((k, i) => colorField('tile' + k, tileLabels[i], tileColor(k))).join(''),
+        10,
+      ),
+    );
+  const widgets = () =>
+    panel(
+      stack(
+        head('Schedule') +
+          check('earlier', 'Show earlier periods') +
+          check('rooms', 'Show rooms') +
+          check('next', 'Next period') +
+          check('due', 'Upcoming work') +
+          check('meal', 'Both lunch menus') +
+          check('tomorrow', 'Next school day'),
+        15,
+      ),
+    );
+  const account = () =>
+    panel(
+      stack(
+        (firstParty ? line('<span class="settingsAvatar">' + esc((data.person.name || '?').slice(0,1)) + '</span>' +
+            D('grow','<b>' + esc(data.person.name) + '</b>' + sub(esc(data.person.email)))) : head('Account')) +
+          accountFields() + (firstParty ? '' :
+          D('', '<b>' + esc(data.person.name) + '</b>' + sub(esc(data.person.email))) +
+          tag(client.csrf ? 'Next Block · School account' : client.binding ? 'Next Block · OAuth' : 'Next Block · Personal token')) +
+          (firstParty && client.csrf ? D('profileActions',
+            btn(icon('sync') + ' Refresh data', 'refresh') + btn(icon('logout') + ' Sign out', 'logout')) :
+          small('Updated ' + data.updated.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })) +
+          btn(icon('sync') + ' Refresh data', 'refresh') +
+          small(
+            client.csrf ? 'Sign out of Next Block in all tabs on this browser.' : client.binding
+              ? appleApp
+                ? 'Sign out of this app. Your school sign-in stays separate.'
+                : 'Sign out of Next Block in all tabs of this browser. Your school sign-in stays separate.'
+              : client.remembered
+                ? 'Sign out to remove the saved token from ' + storageName + '. Revoke it in Developer settings.'
+                : 'Reloading or signing out clears your token.',
+          ) +
+          (!client.csrf && !client.binding && !client.remembered ? btn('Stay signed in for 30 days', 'rememberLogin') : '') +
+          btn(icon('logout') + ' Sign out', 'logout')),
+        15,
+      ),
+    );
+  if (id === 'all') {
+    return (
+      title('Settings', btn('Reset appearance', 'reset')) +
+      D(
+        'split settings',
+        stack(appearance() + views() + widgets() + blockSettings()) +
+          stack(accountTools() + account() + colorList() + tileColors()),
+      )
+    );
   }
-  return (
-    title('Settings', btn('Reset appearance', 'reset')) +
-    D('split settings', stack(appearance + views + widgets + blockSettings()) + stack(accountTools() + account + colorList + tileColors))
-  );
+  const local = {
+    profile: () => account() + guideLinks,
+    appearance: () => appearance() + btn('Reset appearance', 'reset', 'flat'),
+    colors: () => D('settingsPair', colorList() + tileColors()),
+    schedule: () => D('settingsPair', views() + widgets()),
+    classes: () => blockSettings() + (client.csrf ? head('Class links & visibility') : ''),
+  };
+  return local[id]?.() || '';
+}
+function settings() {
+  if (!firstParty) return settingsSection('all');
+  const id = currentSection();
+  const restricted = !['profile','appearance','colors'].includes(id);
+  const remote = client.csrf
+    ? `<div class="schoolPanel" data-section="${id}"><div data-account-content><p role="status">Loading settings…</p></div>
+        <div class="toast" role="status" hidden></div><dialog id="modal" class="panel" aria-labelledby="modal-title"></dialog></div>`
+    : panel(stack(head('School sign-in required') + small('Sign in with your school account to manage these settings. Your personal token only grants limited access.') +
+      btn('Switch to school sign-in', 'logout')));
+  return title('Settings') + D('settings settingsHome', settingsMenu(id) +
+    D('stack settingsContent section-' + id, settingsSection(id) + (restricted ? remote : '')));
 }
 function external(url, label='Open original') {
   try {
@@ -2597,10 +2665,41 @@ function persistPrefs() {
     localStorage.setItem(prefKey, JSON.stringify(prefs));
   } catch {}
 }
-function savePrefs() {
+function refreshSettingsSection() {
+  if (savingSettings && writePending) return true;
+  const id = firstParty && page === 'settings' ? currentSection() : '';
+  const host = id && ['appearance', 'colors'].includes(id) ? $('.settingsContent') : null;
+  if (!host) return false;
+  const scroll = host.scrollTop;
+  theme();
+  $('.iconrail')?.classList.toggle('skin', !!prefs.lightRail);
+  host.innerHTML = settingsSection(id);
+  host.scrollTop = scroll;
+  return true;
+}
+function savePrefs(changed) {
   persistPrefs();
+  if (changed && inPlacePrefs.has(changed) && page === 'settings') {
+    if (changed === 'reduceMotion') app.classList.toggle('still', !!prefs.reduceMotion);
+    const input = $('[data-pref="' + changed + '"]');
+    if (input) {
+      if (input.type === 'checkbox') input.classList.toggle('switched', canAnimate());
+      else if (input.value !== prefs[changed]) input.value = prefs[changed];
+    }
+    return;
+  }
   const key = document.activeElement?.dataset.pref;
-  render(true);
+  if (!refreshSettingsSection()) {
+    // Standalone Settings puts both editable forms beside the theme controls.
+    const drafts = !firstParty && page === 'settings'
+      ? [...app.querySelectorAll('#accountSettings, #blockSettings')]
+      : [];
+    render(true);
+    for (const form of drafts) {
+      const replacement = $('#' + form.id);
+      if (replacement && replacement !== form) replacement.replaceWith(form);
+    }
+  }
   if (key) {
     const input = $('[data-pref="' + key + '"]');
     input?.focus({ preventScroll: true });
@@ -2817,7 +2916,8 @@ app.addEventListener('click', (e) => {
     });
   if (a === 'layout') {
     prefs.layout = layouts[k];
-    return savePrefs();
+    $('#app > dialog[open]')?.close();
+    return savePrefs('layout');
   }
   if (a === 'selectPeriod') {
     if (target.classList.contains('selected')) return $('.homeHero').click();
@@ -2872,16 +2972,21 @@ app.addEventListener('click', (e) => {
       for (const key of colorKeys) delete prefs[key];
       delete prefs.themeId;
     }
-    if (prefs.color !== k) delete prefs.accent;
+    if (prefs.color !== k) {
+      delete prefs.accent;
+      delete prefs.paperLight;
+      delete prefs.paperDark;
+    }
     prefs.color = k;
     savePrefs();
     revealSelection('.themeChoice[aria-pressed=true]', '.themeChoice[aria-pressed=true] .themeThumb i');
     return;
   }
-  if (['reset', 'resetTiles', 'resetBlocks', 'clearAccent'].includes(a)) {
+  if (['reset', 'resetTiles', 'resetBlocks', 'clearAccent', 'clearPaper'].includes(a)) {
     if (a === 'reset' || a === 'resetBlocks') for (const key of blockKeys) delete prefs['block' + key];
     if (a === 'reset' || a === 'resetTiles') for (const key of tileKeys) delete prefs['tile' + key];
     if (a === 'reset' || a === 'clearAccent') delete prefs.accent;
+    if (a === 'clearPaper') delete prefs[isDark() ? 'paperDark' : 'paperLight'];
     if (a === 'reset') applyTheme(defaults);
     return savePrefs();
   }
@@ -2903,8 +3008,9 @@ app.addEventListener('change', ({ target }) => {
   // Rebuilding the settings page here would discard the next focused field.
   if (target.matches('input[type=color][data-pref]') && target.type === 'text') return;
   if (target.dataset.pref) {
-    prefs[target.dataset.pref] = target.type === 'checkbox' ? target.checked : target.value;
-    savePrefs();
+    const key = target.dataset.pref;
+    prefs[key] = target.type === 'checkbox' ? target.checked : target.value;
+    savePrefs(key);
   }
 });
 app.addEventListener('input', ({ target }) => {
@@ -3040,8 +3146,17 @@ app.addEventListener('submit', (e) => {
 });
 systemDark.addEventListener('change', () => {
   if (prefs.mode === 'System') {
-    if (data && page === 'settings' && !$('dialog[open]')) render(true);
-    else theme();
+    if (data && page === 'settings' && !$('dialog[open]')) {
+      if (firstParty) {
+        if (!refreshSettingsSection()) theme();
+      } else if (!hasDirtySettingsForm()) {
+        render(true);
+      } else {
+        theme();
+      }
+    } else {
+      theme();
+    }
   }
 });
 function tick() {
