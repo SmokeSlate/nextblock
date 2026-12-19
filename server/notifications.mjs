@@ -34,8 +34,8 @@ function lunchPayload(db,date){
  return{kind:'lunch',title:'Lunch today',body:clip(body,180),url:'/#lunch',tag:`lunch-${date}`};
 }
 
-function assignmentPayload(row,now){
- const due=new Date(row.due_at),sameDay=schoolDate(due)===schoolDate(new Date(now));
+function assignmentPayload(row,due,now){
+ const sameDay=schoolDate(due)===schoolDate(new Date(now));
  const time=due.toLocaleTimeString('en-US',{timeZone:ZONE,hour:'numeric',minute:'2-digit'});
  return {kind:'assignment',title:clip(row.title,110),body:clip(`${row.course_name} · Due ${sameDay?'today':'tomorrow'} at ${time}`,180),url:'/#planner',tag:`assignment-${row.course_id}-${row.id}`};
 }
@@ -46,7 +46,12 @@ function eventsFor(db,userId,preferences,now){
   const limit=now+24*60*60*1000;
   const rows=db.prepare("SELECT a.course_id,a.id,a.title,a.due_at,c.name course_name FROM assignments a JOIN courses c ON c.user_id=a.user_id AND c.id=a.course_id LEFT JOIN course_preferences p ON p.user_id=a.user_id AND p.canonical_id=a.course_id LEFT JOIN assignment_overrides o ON o.user_id=a.user_id AND o.course_id=a.course_id AND o.assignment_id=a.id WHERE a.user_id=? AND a.due_at IS NOT NULL AND a.state NOT IN ('TURNED_IN','RETURNED','EXCUSED') AND o.completed_at IS NULL AND COALESCE(p.disposition,'visible')='visible'").all(userId);
   applyAssignmentNames(db,userId,rows);
-  for(const row of rows){const due=Date.parse(row.due_at);if(Number.isFinite(due)&&due>now&&due<=limit)events.push({key:`assignment:${row.course_id}:${row.id}:${row.due_at}`,payload:assignmentPayload(row,now)});}
+  for(const row of rows){
+   // A calendar date has no deadline time. Parsing it as UTC would send a push the evening before.
+   if(row.due_at.length<=10)continue;
+   const due=new Date(row.due_at);
+   if(due>now&&due<=limit)events.push({key:`assignment:${row.course_id}:${row.id}:${row.due_at}`,payload:assignmentPayload(row,due,now)});
+  }
  }
  if(preferences.announcements){
   const date=schoolDate(new Date(now));

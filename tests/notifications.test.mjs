@@ -158,3 +158,17 @@ test('background delivery reaches devices beyond its first batch',async t=>{
  assert.equal(reached.size,501);
  assert.equal(await service.tick(),0);
 });
+
+test('assignment pushes distinguish a date alone from an explicit midnight UTC deadline',async t=>{
+ const sent=[];
+ const {db,service}=fixture(t,{send:async(_,payload)=>sent.push(payload.body)});
+ await service.subscribe('demo-user',subscription());
+ service.updatePreferences('demo-user',{assignments:true,announcements:false,lunch:false});
+ const update=db.prepare("UPDATE assignments SET due_at=? WHERE user_id='demo-user' AND id='1'");
+ update.run('2026-09-09');
+ await service.tick();
+ assert.deepEqual(sent,[]);
+ update.run('2026-09-09T00:00:00Z');
+ assert.equal(await service.tick(),1);
+ assert.match(sent[0],/Due today at 8:00 PM/);
+});
