@@ -28,6 +28,10 @@ struct WickScheduleProvider: TimelineProvider {
         var boundaries: Set<TimeInterval> = [now.timeIntervalSince1970]
         if let snapshot {
             let cutoff = now.addingTimeInterval(60 * 60 * 60).timeIntervalSince1970
+            for assignment in snapshot.upcomingAssignments
+                where assignment.dueEpoch > now.timeIntervalSince1970 && assignment.dueEpoch <= cutoff {
+                boundaries.insert(assignment.dueEpoch)
+            }
             for day in snapshot.days where day.open {
                 let sorted = day.slots.sorted { $0.startEpoch < $1.startEpoch }
                 if let first = sorted.first {
