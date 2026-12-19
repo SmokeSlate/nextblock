@@ -1,5 +1,5 @@
 /* Public app shell only. Never intercept or cache authentication or API data. */
-const CACHE=self.accountShell?'nextblock-shell-v9':'nextblock-shell-classic-v76';
+const CACHE=self.accountShell?'nextblock-shell-v10':'nextblock-shell-classic-v77';
 const PRIVATE_CACHE='wickcentral-private-v1';
 const PUSH_STATE_CACHE='wickcentral-push-state-v1';
 const PUSH_MUTED='/__wickcentral_push_muted__';
@@ -15,6 +15,11 @@ self.addEventListener('fetch',event=>{
  }
  if(self.accountShell && (url.pathname==='/manage'||ASSETS.includes(url.pathname+url.search))){
   const key=url.pathname==='/manage'?'/manage':event.request;
+  // Skip a failed request per installed module when the WebView is offline.
+  if(self.navigator?.onLine===false){
+   event.respondWith(caches.match(key).then(hit=>hit||fetch(event.request)));
+   return;
+  }
   // Return modules to the browser as soon as they arrive. Slow storage must not block imports.
   const response=fetch(event.request).then(result=>{
     const copy=result.ok?result.clone():null;
