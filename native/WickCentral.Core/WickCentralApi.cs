@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace WickCentral.Core;
 
-public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCacheWrite = null)
+public sealed partial class WickCentralApi(HttpClient http, Action<Action>? enqueueCacheWrite = null)
 {
     public static readonly Uri ProductionOrigin = new("https://nextblock.fyi/");
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -254,7 +254,14 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
     }
     public bool TryCachedScheduleSettings(out ScheduleSettings result, out bool expired) => TryReadCache("settings", out result, out expired);
     public bool TryCachedAssignments(string status, out List<Assignment> result, out bool expired) => TryReadCache($"assignments_{status}", out result, out expired);
-    public bool TryCachedTasks(out List<PersonalTask> result, out bool expired) => TryReadCache("tasks", out result, out expired);
+    public bool TryCachedTasks(out List<PersonalTask> result, out bool expired)
+    {
+        lock (dataCacheLock)
+        {
+            LoadJournal();
+            return TryReadCache("tasks", out result, out expired);
+        }
+    }
     public bool TryCachedProfile(out Profile result, out bool expired) => TryReadCache("profile", out result, out expired);
     public bool TryCachedNotifications(out NotificationPreferences result, out bool expired) => TryReadCache("notifications", out result, out expired);
     public bool TryCachedAnnouncements(DateOnly date, out List<Announcement> result, out bool expired) => TryReadCache($"announcements_{date:O}", out result, out expired);
@@ -303,7 +310,10 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
     private void ApplyTokens(OAuthTokens tokens)
     {
         var previous = cachePrefix;
-        cachePrefix = PrefixFor(tokens.RefreshToken);
+        var next = PrefixFor(tokens.RefreshToken);
+        if (previous != null && next != null && TaskDirectory != null)
+            BindCredential(next, JournalKey());
+        cachePrefix = next;
         RotateCache(previous);
         accessToken = tokens.AccessToken;
         RefreshToken = tokens.RefreshToken;
@@ -319,6 +329,7 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
             accessToken = RefreshToken = null;
             AccessExpiresAt = null;
             cachePrefix = null;
+            DetachJournal();
             InvalidateSchedule();
             InvalidateLunch();
             Volatile.Write(ref scheduleCache, new());
@@ -477,7 +488,12 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
     {
         var owner = SessionEnded;
         var data = (await Send<Envelope<Profile>>(HttpMethod.Get, "api/v1/me", cancellationToken: ct)).Data;
-        StoreCache(owner, "profile", data, TimeSpan.FromMinutes(10));
+        lock (dataCacheLock)
+        {
+            owner.ThrowIfCancellationRequested();
+            BindAccount(data.Id);
+            StoreCache(owner, "profile", data, TimeSpan.FromMinutes(10));
+        }
         return data;
     }
     public void InvalidateSchedule() => Interlocked.Increment(ref scheduleVersion);
@@ -614,12 +630,28 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
     public async Task<List<PersonalTask>> Tasks(CancellationToken ct = default)
     {
         var (owner, revision) = BeginRead("tasks");
-        var data = await AllWork<PersonalTask>("api/v1/tasks?limit=500", owner, ct);
-        StoreCache(owner, "tasks", data, TimeSpan.FromMinutes(3), revision: revision);
+        if (TaskDirectory != null)
+        {
+            await SyncTasks();
+            lock (dataCacheLock)
+            {
+                owner.ThrowIfCancellationRequested();
+                if (journal is { Changes.Count: > 0 }) return journal.Rows;
+                revision = BeginRead("tasks").Revision;
+            }
+        }
+        var data = await AllWork<PersonalTask>("api/v1/tasks?limit=500", owner, ct).ConfigureAwait(false);
+        lock (dataCacheLock)
+        {
+            StoreCache(owner, "tasks", data, TimeSpan.FromMinutes(3), revision: revision);
+            if (journal != null) SaveJournal(new(data, []));
+        }
         return data;
     }
     public async Task<PersonalTask> SetTaskDone(string id, bool done, CancellationToken ct = default)
     {
+        if (TaskDirectory != null)
+            return await QueueChange(id, "patch", new() { ["done"] = done }, ct);
         var data = (await Send<Envelope<PersonalTask>>(HttpMethod.Patch, $"api/v1/tasks/{Uri.EscapeDataString(id)}", new { done }, ct)).Data;
         RemoveCache("tasks");
         return data;
@@ -638,6 +670,15 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
         var reminder = date is not null && (notify ?? original?.Notify ?? false);
         if (reminder != (original?.Notify ?? false)) fields["notify"] = reminder;
         if (fields.Count == 0) return;
+        if (TaskDirectory != null)
+        {
+            if (title.Length > 300 || notes?.Length > 2000)
+                throw new ArgumentException("Use up to 300 characters for the title and 2,000 for notes.");
+            var id = original?.Id ?? Guid.NewGuid().ToString();
+            if (original == null) fields["client_id"] = id;
+            await QueueChange(id, original == null ? "create" : "patch", fields, ct);
+            return;
+        }
         var route = original is null ? "api/v1/tasks" : $"api/v1/tasks/{Uri.EscapeDataString(original.Id)}";
         await Send<Envelope<PersonalTask>>(original is null ? HttpMethod.Post : HttpMethod.Patch, route, fields, ct);
         RemoveCache("tasks");
@@ -651,7 +692,17 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
 
     public async Task DeleteTask(string id, CancellationToken ct = default)
     {
-        var owner = SessionEnded;
+        if (TaskDirectory != null)
+        {
+            await QueueChange(id, "delete", new(), ct);
+            return;
+        }
+        await SendDelete(id, SessionEnded, ct);
+        RemoveCache("tasks");
+    }
+
+    private async Task SendDelete(string id, CancellationToken owner, CancellationToken ct)
+    {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(owner, ct);
         ct = linked.Token;
         var bearer = await AccessToken(owner, ct);
@@ -659,7 +710,6 @@ public sealed class WickCentralApi(HttpClient http, Action<Action>? enqueueCache
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
         using var response = await http.SendAsync(request, ct);
         if (!response.IsSuccessStatusCode) throw new WickCentralApiException((int)response.StatusCode, "Could not delete the task.");
-        RemoveCache("tasks");
     }
     public async Task SetAssignmentDone(Assignment item, bool done, CancellationToken ct = default)
     {

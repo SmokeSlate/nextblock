@@ -9,7 +9,8 @@ public sealed record Profile(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("email")] string Email,
     [property: JsonPropertyName("bridgeState")] string BridgeState,
-    [property: JsonPropertyName("syncError")] string? SyncError);
+    [property: JsonPropertyName("syncError")] string? SyncError,
+    [property: JsonPropertyName("id")] string? Id = null);
 
 public sealed record SchoolDay(
     [property: JsonPropertyName("date")] string Date,

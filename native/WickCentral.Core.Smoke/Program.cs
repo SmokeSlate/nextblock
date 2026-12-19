@@ -512,6 +512,86 @@ foreach (var state in new[] { "visible", "hidden", "visible", "removed" })
             throw new Exception("Wrong visibility on the second page");
     }
 }
+var editsFolder = Directory.CreateTempSubdirectory("nb-task-edits-");
+try
+{
+    var online = false;
+    var conflict = false;
+    var received = new List<string>();
+    var ids = new HashSet<string>();
+    using var transport = new HttpClient(new DelayedHandler(async request =>
+    {
+        var route = request.RequestUri!.AbsolutePath;
+        if (route == "/oauth/token")
+            return Response("""{"access_token":"fresh","refresh_token":"next","expires_in":900,"token_type":"Bearer"}""");
+        if (route == "/api/v1/me") return Response("""{"data":{"id":"account-a"}}""");
+        if (request.Method == HttpMethod.Delete)
+        {
+            if (!online) throw new HttpRequestException("Offline delete");
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
+        var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync()).RootElement;
+        var id = route.Split('/').Last();
+        if (request.Method == HttpMethod.Post)
+        {
+            id = body.GetProperty("client_id").GetString()!;
+            ids.Add(id);
+            if (!online) throw new HttpRequestException("Lost response");
+            if (conflict) return new HttpResponseMessage(HttpStatusCode.Conflict) { Content = new StringContent("{}") };
+        }
+        received.Add(request.Method + " " + body);
+        return Response(JsonSerializer.Serialize(new { data = new PersonalTask(id, "New title", null, true) }));
+    }));
+    WickCentralApi Client() => new(transport) { TaskDirectory = editsFolder.FullName };
+    var writer = Client();
+    writer.SetOAuthTokens(new("old", "first", 900, "Bearer"));
+    await writer.Profile();
+    await writer.SaveTaskDetails(null, "Draft", null, null, null, false);
+    if (!writer.TryCachedTasks(out var draft, out _)) throw new Exception("Missing local create");
+    var created = draft.Single();
+    await writer.SaveTaskDetails(created, "New title", null, null, null, false, notes: "offline");
+    await writer.SetTaskDone(created.Id, true);
+    await writer.SyncTasks();
+    if (writer.PendingTaskChanges != 3 || !ids.SetEquals([created.Id]) || created.Id[14] != '4')
+        throw new Exception("Ambiguous creates must retain one UUID");
+    writer.ClearTokens();
+    writer.Token = "other";
+    await writer.SyncTasks();
+    if (writer.TryCachedTasks(out _, out _) || writer.PendingTaskChanges != 0) throw new Exception("Account leak");
+    var retry = Client();
+    retry.SetOAuthTokens(new("expired", "first", 0, "Bearer"));
+    await retry.SyncTasks();
+    if (retry.RefreshToken != "next" || !retry.TryCachedTasks(out var restored, out _) ||
+        restored.Single() is not { Done: true, Title: "New title", Notes: "offline" })
+        throw new Exception("Offline edits lost on rotation");
+    var rotated = Client();
+    rotated.SetOAuthTokens(new("fresh", "next", 900, "Bearer"));
+    online = true;
+    conflict = true;
+    await rotated.SyncTasks();
+    if (rotated.PendingTaskChanges != 3 || rotated.TaskSyncError == null || received.Count > 0)
+        throw new Exception("Lost failed change or sent dependent patch");
+    conflict = false;
+    await Task.WhenAll(rotated.SyncTasks(), rotated.SyncTasks());
+    if (rotated.PendingTaskChanges != 0 || !ids.SetEquals([created.Id]) || received.Count != 3 ||
+        !received[1].Contains("offline") || !received[2].Contains("done"))
+        throw new Exception("Out-of-order or duplicate replay");
+    online = false;
+    await rotated.DeleteTask(created.Id);
+    await rotated.SyncTasks();
+    if (rotated.PendingTaskChanges != 1) throw new Exception("Offline delete dropped");
+    rotated.ClearTokens();
+    var signedInAgain = Client();
+    signedInAgain.Token = "new-login";
+    await signedInAgain.Profile();
+    if (signedInAgain.PendingTaskChanges != 1) throw new Exception("Pending delete lost after login");
+    online = true;
+    await signedInAgain.SyncTasks();
+    if (!signedInAgain.TryCachedTasks(out var empty, out _) || empty.Count != 0 || signedInAgain.PendingTaskChanges != 0)
+        throw new Exception("Already deleted task returned");
+}
+finally { editsFolder.Delete(true); }
+
 Console.WriteLine("Native API client protocol checks passed.");
 
 sealed class TestSecrets : ISecretStore

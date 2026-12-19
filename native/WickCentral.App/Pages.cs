@@ -3454,6 +3454,20 @@ public sealed class WorkPage : DataPage
         SetPinnedHeader("Work", trailing: addBtn, showRefresh: true, extraRows: filterSwitch);
     }
 
+    protected override void OnAppearing()
+    {
+        Api.TaskChangesUpdated += RefreshTaskStatus;
+        base.OnAppearing();
+    }
+
+    protected override void OnDisappearing()
+    {
+        Api.TaskChangesUpdated -= RefreshTaskStatus;
+        base.OnDisappearing();
+    }
+
+    private void RefreshTaskStatus() => MainThread.BeginInvokeOnMainThread(() => RenderFromCache());
+
     protected override bool RenderFromCache()
     {
         if (displayedVisibility != Api.VisibilityVersion)
@@ -3612,6 +3626,9 @@ public sealed class WorkPage : DataPage
         Grid.SetColumn(addPill, 1);
         taskHeading.Children.Add(addPill);
         tasksColumn.Children.Add(taskHeading);
+        var pending = Api.PendingTaskChanges;
+        if (pending > 0)
+            tasksColumn.Children.Add(Ui.Detail($"{pending} pending · {Api.TaskSyncError ?? "Saved on this device"}"));
 
         var shownTasks = tasks.Where(task => filter == "all" || filter == "done" ? filter == "all" || task.Done : !task.Done && (filter != "week" || !SchoolClock.TryParseDate(task.DueDate, out var due) || due <= SchoolClock.Today().AddDays(7))).ToList();
         foreach (var task in shownTasks)
@@ -3642,7 +3659,7 @@ public sealed class WorkPage : DataPage
                     try
                     {
                         await Api.SetTaskDone(task.Id, nextDone);
-                        await Reload(showLoading: false);
+                        RenderFromCache();
                     }
                     catch (Exception error) { await ShowError("Task", error.Message); }
                 })
@@ -3662,7 +3679,7 @@ public sealed class WorkPage : DataPage
             var deleteBtn = Ui.IconCircleButton("trash", "trash", async () =>
             {
                 if (!await ConfirmDelete(task.Title)) return;
-                try { await Api.DeleteTask(task.Id); await Reload(showLoading: false); }
+                try { await Api.DeleteTask(task.Id); RenderFromCache(); }
                 catch (Exception error) { await ShowError("Task", error.Message); }
             }, "Delete task", size: 34, tintKey: "Danger");
 
@@ -3732,19 +3749,22 @@ public sealed class WorkPage : DataPage
         hasTime.Toggled += (_, _) => ShowDeadline();
         ShowDeadline();
         var dueRow = new HorizontalStackLayout { Spacing = 12, Children = { Ui.Label("Due date"), hasDue } };
+        var saving = false;
         var save = Ui.Action("Save task", async (_, _) =>
         {
             if (string.IsNullOrWhiteSpace(title.Text)) { await ShowError("Task", "Enter a task title."); return; }
             try
             {
+                if (saving) return;
+                saving = true;
                 var dueDate = hasDue.IsToggled ? DateOnly.FromDateTime(Convert.ToDateTime(due.Date)) : (DateOnly?)null;
                 TimeOnly? dueTime = clock.IsVisible ? TimeOnly.FromTimeSpan(clock.Time) : null;
                 await Api.SaveTaskDetails(task, title.Text.Trim(), dueDate, dueTime, AssignmentUi.ReadEstimate(estimate),
                     task?.Done ?? false, notes: notes.Text?.Trim() ?? "", notify: remind.IsToggled);
                 await Ui.CloseCurrentModal(Navigation, page);
-                await Reload();
+                RenderFromCache();
             }
-            catch (Exception error) { await ShowError("Task", error.Message); }
+            catch (Exception error) { saving = false; await ShowError("Task", error.Message); }
         });
         page.Content = new ScrollView
         {
