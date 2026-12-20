@@ -54,3 +54,12 @@ test('model sees only class material and returns only links from matching source
     {posts,assignments:[{...exam,description:'Focus on mitochondria'}]}, {llamaUrl:'http://localhost'});
   assert.deepEqual(result.map(m=>m.url),[posts[0].url,null]);
 });
+
+test('cumulative searches keep the entire course even when AI selects only one post',async t=>{
+  const posts = ['Lab notes','Unit 2 slides','Midterm Prep','Review worksheet'].map(title=>({title,courseId:'bio'}));
+  t.mock.method(globalThis,'fetch',async ()=>Response.json({choices:[{message:{content:'{"indices":[0]}'}}]}));
+  const result=await matchMaterials({courseId:'bio',title:'Science exam · All units'},
+    {posts,assignments:[]},{llamaUrl:'http://localhost'});
+  assert.deepEqual(result.map(m=>m.title),['Midterm Prep','Review worksheet','Unit 2 slides','Lab notes']);
+  assert.ok(result.every(m=>!('body' in m)));
+});

@@ -74,6 +74,7 @@
   }
 
   struct PhoneWork: View {
+    @State private var studying = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(Store.self) private var s
     @Environment(\.colorScheme) private var scheme
@@ -91,6 +92,17 @@
       }
     }
     var body: some View {
+      Picker("Work view", selection: $studying) {
+        Text("Assignments").tag(false)
+        Text("Study plan").tag(true)
+      }.pickerStyle(.segmented)
+      if studying {
+        StudySection(work: data.work)
+      } else {
+        assignments
+      }
+    }
+    @ViewBuilder private var assignments: some View {
       @Bindable var store = s
       let today = data.due(s.date)
       let open = today.filter { !$0.finished }

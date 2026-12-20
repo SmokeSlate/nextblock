@@ -71,8 +71,7 @@ export function plan({ courses, assignments, tasks }, state, today = schoolDate(
   return {courses:Array.from(names, ([id,name]) => ({id,name})),exams};
 }
 
-export async function matchMaterials(exam, {assignments,posts}, env) {
-  const assessment = assignments.find(a=>a.course_id===exam.courseId && a.id===exam.source);
+export function materialCatalog(exam, {assignments,posts}) {
   const rows = [
     ...posts.filter(p => p.courseId === exam.courseId),
     ...assignments.filter(a => a.course_id === exam.courseId && a.id !== exam.source)
@@ -84,7 +83,22 @@ export async function matchMaterials(exam, {assignments,posts}, env) {
     const url = /^https:\/\/[^/]/i.test(row.url || '') ? row.url : null;
     if (title) unique.set(JSON.stringify([url,title]), {id:hash([url,title]),title,url,body:row.body?.slice(0,400)});
   }
-  const items = [...unique.values()], matches = [];
+  return [...unique.values()];
+}
+
+// A cumulative exam needs the whole course. Use the model for ranking only.
+export function cumulativeMaterials(items, matches) {
+  const selected = new Set(matches.map(m=>m.id));
+  const rank = item => /\b(midterm|final exam|exam prep)\b/i.test(item.title) ? 0 :
+    /\b(review|study guide)\b/i.test(item.title) ? 1 :
+    /\b(slides?|worksheet|scans?|slideshow)\b/i.test(item.title) ? 2 :
+    selected.has(item.id) ? 3 : 4;
+  return items.map(({id,title,url})=>({id,title,url})).sort((a,b)=>rank(a)-rank(b));
+}
+
+export async function matchMaterials(exam, {assignments,posts}, env) {
+  const assessment = assignments.find(a=>a.course_id===exam.courseId && a.id===exam.source);
+  const items = materialCatalog(exam,{assignments,posts}), matches = [];
   const signal = AbortSignal.timeout(75000);
   for (let i=0; i<items.length; i+=16) {
     const batch = items.slice(i,i+16);
@@ -100,7 +114,8 @@ export async function matchMaterials(exam, {assignments,posts}, env) {
     if (!Array.isArray(indices)) fail('Invalid study model response',502);
     batch.forEach(({id,title,url},index) => { if (indices.includes(index)) matches.push({id,title,url}); });
   }
-  return matches;
+  return /\b(cumulative|all (units|material|chapters|topics))\b/i.test(exam.title)
+    ? cumulativeMaterials(items,matches) : matches;
 }
 
 export async function study(db, user, input, command, env) {

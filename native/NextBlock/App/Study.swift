@@ -25,6 +25,9 @@ struct StudyBoard: Decodable {
 
 struct StudySection: View {
   @Environment(Store.self) private var store
+  @Environment(\.colorScheme) private var scheme
+  @State private var opened: String?
+  @State private var resources = false
   @State private var board: StudyBoard?
   @State private var busy = false
   @State private var error = ""
@@ -89,7 +92,7 @@ struct StudySection: View {
       }
     }
     .buttonStyle(.borderless).disabled(busy).padding()
-    .background(.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 15))
+    .tile(store.look.card(scheme), radius: 18)
     .task(id: work.map { $0.key + $0.dueText + String($0.finished) }) { await update() }
     .confirmationDialog("Remove this assessment and its plan?", isPresented: Binding(
       get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { exam in
@@ -98,8 +101,51 @@ struct StudySection: View {
   }
 
   func examView(_ exam: StudyBoard.Exam) -> some View {
-    DisclosureGroup {
-      VStack(alignment: .leading, spacing: 10) {
+    VStack(alignment: .leading, spacing: 14) {
+      Button {
+        withAnimation(.easeInOut(duration: 0.2)) {
+          opened = opened == exam.id ? nil : exam.id
+          resources = false
+        }
+      } label: {
+        HStack(spacing: 12) {
+          if let key = exam.date, let day = School.instant(key) {
+            VStack(spacing: 1) {
+              Text(School.format(day, "MMM").uppercased()).font(.nextBlock(.caption2, weight: .bold))
+              Text(School.format(day, "d")).font(store.look.heading(25))
+            }.frame(width: 54, height: 60).tile(store.look.shade(17, scheme), radius: 13)
+          }
+          VStack(alignment: .leading, spacing: 4) {
+            Text(exam.title).font(.nextBlock(.headline))
+            Text(exam.course + " · " + exam.kind).font(.nextBlock(.subheadline)).foregroundStyle(.secondary)
+          }.multilineTextAlignment(.leading)
+          Spacer(minLength: 0)
+          Image(systemName: opened == exam.id ? "chevron.up" : "chevron.down").font(.caption.bold())
+        }.contentShape(Rectangle())
+      }.buttonStyle(.plain)
+      if opened == exam.id {
+        Picker("Study details", selection: $resources) {
+          Text("Sessions").tag(false)
+          Text("Materials (\(exam.materials.count))").tag(true)
+        }.pickerStyle(.segmented)
+        if resources {
+          materials(exam)
+        } else {
+          sessions(exam)
+        }
+      }
+    }
+  }
+
+  private func sessions(_ exam: StudyBoard.Exam) -> some View {
+    VStack(alignment: .leading, spacing: 16) {
+      if !exam.steps.isEmpty {
+        let complete = exam.steps.filter { $0.done }.count
+        HStack {
+          ProgressView(value: Double(complete), total: Double(exam.steps.count))
+          Text("\(complete) of \(exam.steps.count) done").font(.caption).foregroundStyle(.secondary)
+        }
+      }
         if exam.date == nil {
           DatePicker("Test date", selection: $date, in: Date.now..., displayedComponents: .date)
           Button("Plan studying") { Task { await update(["action":"date","id":exam.id,"date":School.key(date)]) } }
@@ -112,7 +158,8 @@ struct StudySection: View {
               VStack(alignment: .leading) {
                 Text(step.title).strikethrough(step.done)
                 if let day = step.date, let minutes = step.minutes {
-                  Text("\(day) · \(minutes) min").font(.caption)
+                  Text((School.instant(day).map { School.format($0, "EEE, MMM d") } ?? day) + " · \(minutes) min")
+                    .font(.nextBlock(.caption)).foregroundStyle(.secondary)
                 }
               }
             } icon: { Image(systemName: step.done ? "checkmark.square.fill" : "square") }
@@ -124,25 +171,32 @@ struct StudySection: View {
             Task { await update(["action":"step","id":exam.id,"title":drafts[exam.id] ?? ""]) }
           }.disabled(drafts[exam.id, default: ""].isEmpty)
         }
-        ForEach(exam.materials) { material in
-          if let raw = material.url, let url = URL(string: raw), url.scheme == "https" {
-            Link(material.title, destination: url)
-          } else { Text(material.title) }
-        }
-        if exam.matched && exam.materials.isEmpty { Text("No matching posts found.") }
-        Text("AI checks synced posts and assignments for this class on the school server.").font(.caption)
-        Button(exam.matched ? "Refresh with AI" : "Find materials with AI") {
-          Task { await update(["action":"match","id":exam.id]) }
-        }
-        Button("Remove from study plan", role: .destructive) { removing = exam }
-      }.padding(.vertical, 8)
-    } label: {
-      VStack(alignment: .leading) {
-        Text(exam.title).font(.headline)
-        Text([exam.kind, exam.course, exam.date ?? "Set date"].joined(separator: " · ")).font(.caption)
-        if let next = exam.steps.first(where: { !$0.done }), let day = next.date {
-          Text("\(day) · \(next.title)").font(.subheadline)
-        }
+      Button("Remove from study plan", role: .destructive) { removing = exam }.font(.caption)
+    }
+  }
+
+  private func materials(_ exam: StudyBoard.Exam) -> some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Button(exam.matched ? "Refresh with AI" : "Find materials with AI") {
+        Task { await update(["action":"match","id":exam.id]) }
+      }
+      if !exam.matched {
+        Text("Search synced class posts and assignments with local AI.").font(.caption)
+      } else if exam.materials.isEmpty {
+        Text("No matching posts found.")
+      }
+      ForEach(exam.materials) { material in
+        Divider()
+        if let raw = material.url, let url = URL(string: raw), url.scheme == "https" {
+          Link(destination: url) {
+            HStack {
+              Image(systemName: "doc.text")
+              Text(material.title).multilineTextAlignment(.leading)
+              Spacer()
+              Image(systemName: "arrow.up.right").font(.caption)
+            }.padding(.vertical, 4)
+          }
+        } else { Text(material.title) }
       }
     }
   }
