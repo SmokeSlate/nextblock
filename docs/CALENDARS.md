@@ -6,9 +6,7 @@
 
 The baseline A–G sequence and standard bell times were reconstructed from the public Next Block source, branch `wickapp`, file `src/lib/schedule.ts`. The source describes a March 2026 reference date. It does not prove the 2026–27 A–G anchor or grade/lunch mapping.
 
-For a fresh 2026–27 installation, `server/seed-calendar.mjs` loads `config/north-2026-27-review.ics` into the review queue once. The source is North's published **2026–2027 school year calendar**, updated December 11, 2025, inspected September 6, 2026:
-
-https://north.example/calendar
+For a fresh 2026–27 installation, `server/seed-calendar.mjs` loads `config/north-2026-27-review.ics` into the review queue once. The dates come from a published 2026–27 school calendar updated December 11, 2025. The bundled source URL is a placeholder.
 
 The app uses its September 8 opening and June 8 MS/US closing ceremony as initial year bookends, not proof of ordinary classes on every intervening weekday. The nine holiday/vacation candidates are still pending until reviewed. Vacation intervals are derived from the day after the published dismissal date to the day before classes resume. They exclude the dismissal day itself. The two early-dismissal days are flagged with notices but no dismissal time is invented.
 

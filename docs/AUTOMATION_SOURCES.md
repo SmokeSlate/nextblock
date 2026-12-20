@@ -1,5 +1,7 @@
 # Next Block sources and provenance
 
+School names and URLs below are placeholders. Configure live feeds privately.
+
 This records the original source review. Use [Automation](AUTOMATION.md) for the services currently enabled and [Apps Script setup](APPS_SCRIPT_SETUP.md) for the current Google permissions.
 
 Checked during implementation on September 8, 2026. Public pages and API documentation establish source locations and integration behavior; they do not prove live school authorization or that a feed can be fetched from a particular server.

@@ -47,6 +47,8 @@ APPS_SCRIPT_WEB_APP_URL=https://script.google.com/macros/s/DEPLOYMENT_ID/exec
 # https://script.google.com/a/macros/YOUR_SCHOOL_DOMAIN/s/DEPLOYMENT_ID/exec
 APPS_SCRIPT_SHARED_SECRET=generated-by-setup
 ALLOWED_GOOGLE_DOMAINS=north.example,south.example
+LUNCH_ICS_URL=
+SOUTH_LUNCH_URL=
 ADMIN_EMAILS=your-school-email@north.example
 CLOUDFLARE_TUNNEL_TOKEN=your-named-tunnel-token
 AUTOMATION_ENABLED=true
@@ -55,6 +57,10 @@ VAPID_PRIVATE_KEY=generated-by-setup
 VAPID_SUBJECT=https://schedule.your-domain.example/
 SCHOOL_ICS_URL=
 ```
+
+North and South are sample campus names. Replace the example domains with your own in the private `.env` file. Set `LUNCH_ICS_URL` to the North iCalendar feed and `SOUTH_LUNCH_URL` to the South weekly menu endpoint ending in `/menu-type/lunch`. The app appends `/YYYY/MM/DD/` for each Monday. Leave either URL blank to skip that feed.
+
+Existing deployments should back up the database and map the old school keys in `lunch.school` to `north` and `south` before syncing. Update clients that filter menus by school.
 
 Register the provider callbacks in the [deployment guide](DEPLOY.md). For Classroom and Google Calendar, follow [the Apps Script setup](docs/APPS_SCRIPT_SETUP.md). Install the pinned native llama.cpp binary and model, then start Docker:
 
