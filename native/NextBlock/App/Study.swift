@@ -119,7 +119,7 @@ struct StudySection: View {
           }
         }
         HStack {
-          TextField("New subtask", text: $drafts[exam.id, default: ""]).textFieldStyle(.roundedBorder)
+          TextField("New subtask", text: Binding(get: { drafts[exam.id] ?? "" }, set: { drafts[exam.id] = $0 })).textFieldStyle(.roundedBorder)
           Button("Add") {
             Task { await update(["action":"step","id":exam.id,"title":drafts[exam.id] ?? ""]) }
           }.disabled(drafts[exam.id, default: ""].isEmpty)
