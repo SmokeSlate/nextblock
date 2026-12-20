@@ -152,6 +152,7 @@ struct WorkPage: View {
       .pickerStyle(.segmented).labelsHidden()
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 14) {
+          StudySection(work: data.work)
           ForEach(groups.keys.sorted(), id: \.self) { key in
             Text(
               s.look.byClass

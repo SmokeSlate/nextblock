@@ -8,6 +8,10 @@ on:
         type: choice
         options: [all, apple, macos, ios]
         default: all
+      study_beta:
+        description: Build iOS for beta.nextblock.fyi
+        type: boolean
+        default: false
       version:
         description: Display version
         default: 2.0.2
@@ -26,7 +30,7 @@ env:
 
 jobs:
   apple:
-    runs-on: xcode-27
+    runs-on: ${{ inputs.study_beta && 'macos-26' || 'xcode-27' }}
     strategy:
       fail-fast: false
       matrix:
@@ -49,6 +53,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/release" "$RUNNER_TEMP/ipa/Payload"
+          if [[ "${{ inputs.study_beta }}" == true ]]; then export NEXTBLOCK_ID=fyi.nextblock.studybeta; fi
           bash native/NextBlock/build.sh simulator
           ditto -c -k --keepParent "native/NextBlock/build/simulator/Build/Products/Release-iphonesimulator/Next Block.app" "$RUNNER_TEMP/release/NextBlock-Simulator-$VERSION.zip"
           bash native/NextBlock/build.sh device

@@ -558,6 +558,14 @@ final class Store {
       return false
     }
   }
+  func study(_ body: [String: String]?) async throws -> StudyBoard {
+    guard let session else { throw Failure.unavailable }
+    return try await session.perform { token in
+      let bytes = try await API(token: token).request("study", body == nil ? "GET" : "POST", body)
+      return try JSONDecoder().decode(API.Result<StudyBoard>.self, from: bytes).data
+    }
+  }
+
   func classroomStream() async throws -> ClassroomStream {
     guard let session else { throw Failure.unavailable }
     return try await session.perform { token in

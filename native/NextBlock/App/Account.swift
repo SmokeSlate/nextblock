@@ -220,8 +220,10 @@ struct API {
   func request(_ route: String, _ method: String = "GET", _ body: [String: Any]? = nil) async throws
     -> Data
   {
-    guard let url = URL(string: Self.origin + "api/v1/" + route) else { throw Failure.invalid }
-    var req = URLRequest(url: url, timeoutInterval: 30)
+    let studyBeta = Bundle.main.bundleIdentifier == "fyi.nextblock.studybeta" && route == "study"
+    let origin = studyBeta ? "https://beta.nextblock.fyi/" : Self.origin
+    guard let url = URL(string: origin + "api/v1/" + route) else { throw Failure.invalid }
+    var req = URLRequest(url: url, timeoutInterval: route == "study" ? 100 : 30)
     req.httpMethod = method
     req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
     if let body {
