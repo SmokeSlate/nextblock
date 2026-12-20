@@ -4,12 +4,12 @@ permissions:
   contents: read
 jobs:
   node:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     strategy:
       matrix:
         node: [22, 24]
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
@@ -17,18 +17,18 @@ jobs:
       - run: npm run check
       - run: npm run test:unit
   performance:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     outputs:
       report: ${{ steps.benchmark.outputs.report }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm ci --ignore-scripts
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
         if: github.event_name == 'pull_request'
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -44,7 +44,7 @@ jobs:
       !cancelled() && github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.actor != 'dependabot[bot]'
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     permissions:
       pull-requests: write
     concurrency: performance-comment-${{ github.event.pull_request.number }}
@@ -71,17 +71,17 @@ jobs:
               await github.rest.issues.createComment({...params, body});
             }
   native-core:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
       - run: dotnet run --project native/WickCentral.Core.Smoke/WickCentral.Core.Smoke.csproj
   docker:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     steps:
-      - uses: actions/checkout@v4
+      - uses: useblacksmith/checkout@v1
       - run: docker compose -f compose.demo.yml config --quiet
       - run: docker compose -f compose.demo.yml up --build -d --wait
       - run: curl --fail http://localhost:3000/healthz
