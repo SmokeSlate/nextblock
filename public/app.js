@@ -1363,7 +1363,8 @@ function markDismissed(ids) {
   const bell=$('.noticeBell');
   if(bell)bell.outerHTML=alertsButton();
   const dialog=$('#app > dialog[open]:has(.streamView)');
-  if ($('.coursePage .streamView')) render(true);
+  const inline = $('.coursePage .streamView');
+  if (inline) inline.outerHTML = streamPanel('stream', data.courses.indexOf(currentCourse()), true);
   if(!dialog)return;
   const list=dialog.querySelector('.streamList'), top=list.scrollTop;
   const tab=dialog.dataset.streamTab, course=dialog.dataset.streamCourse;
@@ -1651,10 +1652,13 @@ function classRows(list = data.courses) {
   );
 }
 let workDay, workMinute;
+function matchesWorkFilter(t) {
+  return filter === 'All' || (filter === 'Done') === t.done;
+}
 function work() {
   workDay = schoolDate();
   workMinute = schoolMinutes();
-  const list = data.work.filter((t) => filter === 'All' || (filter === 'Done') === t.done);
+  const list = data.work.filter(matchesWorkFilter);
   const body = groupedWork(list);
   return (
     title('Work', line(segment({ Open: 'Open', All: 'All', Done: 'Done' }, filter, 'filter') + add())) +
@@ -1707,12 +1711,15 @@ function classMeetings(c) {
     .slice(0, 4);
 }
 let classQuery = '', classTab = 'work';
+function saveClassView() {
+  history.replaceState({...history.state, classView: {classQuery, classTab, filter}}, '');
+}
 function classResults(c) {
   workDay = schoolDate();
   workMinute = schoolMinutes();
   const term = classQuery.trim().toLowerCase();
   const list = data.work.filter(t => t.course === c.id &&
-    (filter === 'All' || (filter === 'Done') === t.done) && t.title.toLowerCase().includes(term));
+    matchesWorkFilter(t) && t.title.toLowerCase().includes(term));
   return groupedWork(list, true) || empty(term ? 'No matching work.' : 'No work in this view.');
 }
 function course() {
@@ -2632,10 +2639,11 @@ async function navigate(target, day = date) {
   if (target !== 'settings' && (settingsHash() || (notificationPage() && (notificationPage() !== target || (day !== schoolDate() && !['course','classes'].includes(target)))))) {
     history.replaceState({}, '', location.pathname);
   }
-  classQuery = '';
-  classTab = 'work';
+  const view = target === 'course' ? history.state?.classView : null;
+  classQuery = view?.classQuery ?? '';
+  classTab = view?.classTab ?? 'work';
+  filter = view?.filter ?? 'Open';
   page = target;
-  filter = 'Open';
   lastError = '';
   if (accountChanged) {
     accountChanged = false;
@@ -2867,12 +2875,16 @@ app.addEventListener('click', (e) => {
   }
   if (a === 'classTab') {
     classTab = k;
+    saveClassView();
     return render(true);
   }
   if (a === 'filter') {
     if (filter === k) return;
     filter = k;
-    if (page === 'course') return render(true);
+    if (page === 'course') {
+      saveClassView();
+      return render(true);
+    }
     render();
     return revealSelection('.pagehead .switch .on', '.workarea .split > .stack > .panel');
   }
@@ -2905,6 +2917,7 @@ app.addEventListener('input', ({ target }) => {
   if (target.closest('.deadline')) return updateDeadline(target.form);
   if (target.id === 'classQuery') {
     classQuery = target.value;
+    saveClassView();
     const c = currentCourse();
     if (c) $('.classResults').innerHTML = classResults(c);
     return;

@@ -137,7 +137,23 @@ try {
   await p.click('[data-action="classTab:stream"]');
   assert.equal(await post.count(),1);
   await post.getByText(/science lab tomorrow/).waitFor();
+  await p.click('.coursePage [data-action="add"]');
+  await p.fill('#taskname','Keep this draft');
+  const beforeDismissal = await p.waitForSelector('.coursePage .streamView');
+  await p.evaluate(() => {
+    const channel = new BroadcastChannel('nextblock-account');
+    channel.postMessage({type:'dismissPosts',user:'demo-user',ids:[]});
+    channel.close();
+  });
+  await p.waitForFunction(node => !node.isConnected, beforeDismissal);
+  assert.equal(await p.inputValue('#taskname'),'Keep this draft');
+  await p.keyboard.press('Escape');
+  await p.locator('.coursePage [data-action^="day:"]').first().click();
+  await p.waitForSelector('.dashboard.kit');
+  await p.goBack();
+  await p.waitForSelector('.coursePage .streamView');
   await p.click('[data-action="classTab:work"]');
+  await p.waitForSelector('[data-action="filter:All"][aria-pressed=true]');
   assert.equal(await p.inputValue('#classQuery'),'no matches here');
   await p.click('.workarea [data-action="go:classes"]');
   await p.waitForSelector('.boardcard');
