@@ -79,12 +79,12 @@ gh auth login
 node scripts/publish.mjs
 ```
 
-The script creates **`SmokeSlate/wickcentral` with `--private`**, pushes the source, and verifies that GitHub reports the repository as private. It refuses to replace an existing repository, publish under a different signed-in account, or proceed with tracked runtime databases, `.env`, private keys, or credentials files.
+The script creates **`SmokeSlate/nextblock` with `--private`**, pushes the source, and verifies that GitHub reports the repository as private. It refuses to replace an existing repository, publish under a different signed-in account, or proceed with tracked runtime databases, `.env`, private keys, or credentials files.
 
 To use another new repository name:
 
 ```sh
-node scripts/publish.mjs wickcentral-app
+node scripts/publish.mjs nextblock-app
 ```
 
 Review the staged files before running any publish script. The script creates a repository in your account; it is not a simulation.

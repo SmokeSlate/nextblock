@@ -1,5 +1,5 @@
 [Unit]
-Description=WickCentral SQLite primary access for the standby PC edge
+Description=Next Block SQLite primary access for the standby PC edge
 After=network-online.target tailscaled.service docker.service
 Wants=network-online.target
 

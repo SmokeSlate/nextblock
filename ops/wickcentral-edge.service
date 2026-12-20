@@ -1,5 +1,5 @@
 [Unit]
-Description=WickCentral native edge load balancer
+Description=Next Block native edge load balancer
 After=network-online.target tailscaled.service
 Wants=network-online.target
 

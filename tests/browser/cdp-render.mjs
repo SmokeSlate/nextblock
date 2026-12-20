@@ -25,7 +25,7 @@ await call('Page.addScriptToEvaluateOnNewDocument',{source:`{
  };
 }`});
 await call('Page.reload');await pause(250);
-// Ignore errors emitted by whatever page occupied this reusable CDP tab before WickCentral loaded.
+// Ignore errors emitted by whatever page occupied this reusable CDP tab before Next Block loaded.
 exceptions.length=0;
 await mkdir(out,{recursive:true});
 for(const [view,selector] of [['planner','.assignment-summary'],['help','.help-grid'],['settings','#classroom-sync']]){

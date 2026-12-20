@@ -9,6 +9,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <ApplicationTitle>Next Block</ApplicationTitle>
+    <AssemblyTitle>Next Block</AssemblyTitle>
+    <Product>Next Block</Product>
     <ApplicationId>gg.smke.wickcentral</ApplicationId>
     <ApplicationDisplayVersion>2.0.2</ApplicationDisplayVersion>
     <ApplicationVersion>27</ApplicationVersion>

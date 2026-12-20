@@ -26,7 +26,7 @@ async def main():
                 else:
                     await route.fulfill(status=404, body='Offline fixture: no external requests')
             await page.route('**/*', handle)
-            await page.set_content('<html lang="en"><head><base href="https://fictional.example/"></head><body><header><a class="brand">W<span>WickCentral</span></a><span>FICTIONAL UI TEST · NO LIVE CONNECTIONS</span></header><main id="main"></main><div id="notice" role="status" hidden></div></body></html>')
+            await page.set_content('<html lang="en"><head><base href="https://fictional.example/"></head><body><header><a class="brand"><span class="brand-mark" aria-hidden="true"></span><span>Next Block</span></a><span>FICTIONAL UI TEST · NO LIVE CONNECTIONS</span></header><main id="main"></main><div id="notice" role="status" hidden></div></body></html>')
             await page.add_style_tag(content=(ROOT / 'public/automation.css').read_text())
             await page.add_script_tag(content=(ROOT / 'public/automation.js').read_text(), type='module')
             await page.wait_for_selector('#prefs')
