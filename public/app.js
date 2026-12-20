@@ -12,7 +12,7 @@ import {
   minutes,
   weekday,
   startOfWeek,
-} from './core/schedule.js';
+} from './core/schedule.js?v=72';
 
 import { settingsHash, currentSection, settingsMenu, bindMenu, mountSection } from './settings.js';
 
@@ -721,8 +721,9 @@ async function refresh(initial = false, remember = false) {
     }
     if (deferTaskRefresh()) return;
     const previousPosts = data?.stream?.data;
-    const newAlerts = previousPosts && !data.stream.error && next.stream?.data.filter(post =>
-      !post.dismissed && !previousPosts.some(old => old.id === post.id));
+    const previousIds = previousPosts && !data.stream.error && new Set(previousPosts.map(post => post.id));
+    const newAlerts = previousIds && next.stream?.data.filter(post =>
+      !post.dismissed && !previousIds.has(post.id));
     data = next;
     void refreshOffline(active,next);
     render(!initial);
@@ -1324,11 +1325,13 @@ function alertsButton() {
   return button(icon('bell') + (count ? '<b>' + (count>99?'99+':count) + '</b>' : ''), 'notices',
     'square noticeBell' + (notices.some(n => n.severity === 'urgent') ? ' urgent' : ''), 'Alerts, '+count);
 }
+const postTime = new Intl.DateTimeFormat('en-US', {
+  timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',
+});
 function postCard(post) {
   const course = data.courses.find(c => c.id===post.courseId);
-  const when = new Date(post.postedAt).toLocaleString('en-US',{
-    timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',
-  });
+  const timestamp = Date.parse(post.postedAt);
+  const when = Number.isFinite(timestamp) ? postTime.format(timestamp) : 'Invalid Date';
   const dismiss = !post.dismissed && data.stream.canDismiss
     ? button(icon('x','tiny')+' Dismiss','dismissPost:'+post.id,'btn flat dismissPost','Dismiss '+(post.title||course?.name||'alert'))
     : '';

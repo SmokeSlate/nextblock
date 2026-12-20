@@ -33,6 +33,13 @@ test('New York school date and clock independent of server timezone',()=>{assert
 test('day arithmetic remains date-only across daylight saving transitions',()=>{assert.equal(addDays('2026-11-01',1),'2026-11-02');assert.equal(addDays('2027-03-14',1),'2027-03-15');});
 test('ICS times convert summer and winter offsets correctly',()=>{assert.equal(zonedInstant('2026-09-08','08:10').toISOString(),'2026-09-08T12:10:00.000Z');assert.equal(zonedInstant('2026-12-08','08:10').toISOString(),'2026-12-08T13:10:00.000Z');});
 test('nonexistent daylight-saving clock time is rejected',()=>assert.throws(()=>zonedInstant('2027-03-14','02:30'),/does not exist/));
+test('calendar imports keep independent clocks across time zones and DST',()=>{
+ for(const [zone,hour] of [['America/New_York',13],['Asia/Tokyo',23],['America/New_York',13]]){
+  assert.equal(zonedInstant('2026-12-08','08:10',zone).getUTCHours(),hour);
+ }
+ assert.throws(()=>zonedInstant('2026-12-08','08:10','Invalid/Zone'),RangeError);
+ assert.equal(zonedInstant('2026-09-08','08:10').getUTCHours(),12);
+});
 test('invalid dates and 24-hour times are rejected',()=>{assert.equal(validDate('2026-02-30'),false);assert.equal(validDate('2026-2-02'),false);assert.equal(validDate('2028-02-29'),true);assert.throws(()=>minutes('25:30'));assert.equal(timeLabel('12:05'),'12:05 PM');});
 test('block suggestions require explicit unambiguous labels',()=>{assert.equal(guessBlock({name:'English Block A'}),'A');assert.equal(guessBlock({section:'Period: C'}),'C');assert.equal(guessBlock({name:'A History of Art'}),null);assert.equal(guessBlock({name:'Block A',section:'Block B'}),null);});
 test('overlapping or invalid custom periods are validation errors, not server errors',()=>{for(const slots of [[{start:'09:00',end:'10:00',label:'A',type:'class'},{start:'09:45',end:'11:00',label:'B',type:'class'}],[{start:'99:00',end:'10:00',label:'A',type:'class'}]])assert.throws(()=>exception({date:'2026-09-08',kind:'special',label:'Special',slots}),e=>e.status===400);});
