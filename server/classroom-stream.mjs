@@ -1,3 +1,4 @@
+import {attachments} from './materials.mjs';
 import {createHash} from 'node:crypto';
 import {transaction} from './db.mjs';
 import {HttpError} from './validation.mjs';
@@ -5,7 +6,7 @@ import {HttpError} from './validation.mjs';
 const kinds=['announcement','material','assignment'];
 const week=7*86400000;
 
-function sanitizePosts(rows,courseId,kind,previous,now){
+function sanitizePosts(rows,courseId,kind,previous,now,provider){
  if(!Array.isArray(rows)||rows.length>(kind==='assignment'?15:500))return null;
  const seen=new Set(),posts=[];
  for(const row of rows){
@@ -16,17 +17,17 @@ function sanitizePosts(rows,courseId,kind,previous,now){
   const id=createHash('sha256').update(JSON.stringify([courseId,kind,row.id])).digest('base64url');
   const title=String(row.title||'').trim().slice(0,500);
   const body=String(row.body||'').trim().slice(0,10000);
-  const url=typeof row.url==='string'&&row.url.length<=2048&&row.url.startsWith('https://classroom.google.com/')?row.url:null;
+  const url=typeof row.url==='string'&&row.url.length<=2048&&(provider==='canvas'&&row.url.startsWith('https://')||row.url.startsWith('https://classroom.google.com/'))?row.url:null;
   // An edit updates the text without making the same alert new again.
   const dismissed=previous.find(p=>p.id===id)?.dismissed ?? (created < now-week);
-  posts.push({id,courseId,kind,title,body,url,postedAt:new Date(created).toISOString(),dismissed});
+  posts.push({id,courseId,kind,title,body,url,attachments:attachments(row.attachments),postedAt:new Date(created).toISOString(),dismissed});
  }
  return posts;
 }
 
 // Course replacement cascades into this table. Restore only retained courses in
 // the same transaction. An empty feed clears old posts; an omitted feed is a failed read.
-export function preserveStreams(db,userId,streams,now){
+export function preserveStreams(db,userId,streams,now,provider='classroom'){
  const before=db.prepare('SELECT * FROM classroom_streams WHERE user_id=?').all(userId);
  const incoming=new Map();
  if(Array.isArray(streams)&&streams.length<=250){
@@ -38,7 +39,7 @@ export function preserveStreams(db,userId,streams,now){
    const stream=incoming.get(courseId);
    for(const kind of kinds){
     const previous=before.find(row=>row.course_id===courseId&&row.kind===kind);
-    const posts=sanitizePosts(stream?.[kind],courseId,kind,JSON.parse(previous?.posts||'[]'),now);
+    const posts=sanitizePosts(stream?.[kind],courseId,kind,JSON.parse(previous?.posts||'[]'),now,provider);
     if(posts||previous)write.run(userId,courseId,kind,posts?JSON.stringify(posts):previous.posts,Number(!!posts));
    }
   }
@@ -47,7 +48,7 @@ export function preserveStreams(db,userId,streams,now){
 
 function visibleFeeds(db,userId){
  return db.prepare(`SELECT s.* FROM classroom_streams s JOIN courses c
-  ON c.user_id=s.user_id AND c.id=s.course_id AND c.source='classroom'
+  ON c.user_id=s.user_id AND c.id=s.course_id
   LEFT JOIN course_preferences p ON p.user_id=s.user_id AND p.canonical_id=s.course_id
   WHERE s.user_id=? AND p.disposition IS NULL`).all(userId);
 }

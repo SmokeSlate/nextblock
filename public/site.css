@@ -4509,3 +4509,9 @@ a {
   #app #study .studySources .btn {padding:8px 10px;gap:5px;font-size:13px}
   #study .examMeta {flex-wrap:wrap}
 }
+
+#app a.resourceLink {display:flex;align-items:center;gap:9px;padding:10px 12px;margin:6px 0;background:var(--mint);border-radius:10px;font-size:14px;text-decoration:none;overflow-wrap:anywhere}
+#app a.resourceLink:hover span {text-decoration:underline}
+#app .studySteps a.resourceLink {margin:0 0 8px 34px}
+#app .studySources a.resourceLink {border:0}
+#app .description a {overflow-wrap:anywhere}

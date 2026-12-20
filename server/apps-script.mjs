@@ -1,3 +1,4 @@
+import {attachments} from './materials.mjs';
 import {createHmac,randomUUID} from 'node:crypto';
 import {HttpError,object,text} from './validation.mjs';
 import {defaultSettings,hasSchoolEmailIdentity,transaction} from './db.mjs';
@@ -100,7 +101,7 @@ function classroomSnapshot(payload){
  if(!Array.isArray(source.courses)||!Array.isArray(source.assignments)||(source.complete===false&&!source.failedCourseIds?.length))throw new HttpError(503,'Incomplete Classroom import. Retry sync.');
  const courses=limited(source.courses,250,'course'),assignments=limited(source.assignments,5000,'assignment');
  const ids=new Set(),cleanCourses=courses.map(value=>{const c=object(value),id=text(String(c.id||''),200);if(ids.has(id))throw new HttpError(400,'Duplicate Classroom course');ids.add(id);return{id,name:text(String(c.name||'Untitled course'),200),section:text(String(c.section||''),200,true),room:text(String(c.room||''),100,true),url:classroomUrl(c.url)};});
- const seen=new Set(),cleanAssignments=assignments.map(value=>{const a=object(value),courseId=text(String(a.courseId||''),200),id=text(String(a.id||''),200),key=courseId+'\n'+id;if(!ids.has(courseId)||seen.has(key))throw new HttpError(400,'Invalid Classroom assignment relationship');seen.add(key);let dueAt=null;if(a.dueAt!==null&&a.dueAt!==undefined&&a.dueAt!==''){const parsed=new Date(a.dueAt);if(!Number.isFinite(parsed.getTime()))throw new HttpError(400,'Invalid Classroom due date');dueAt=parsed.toISOString();}return{courseId,id,title:text(String(a.title||'Untitled assignment'),500),description:text(String(a.description||''),10000,true),dueAt,url:classroomUrl(a.url),state:text(String(a.state||'NEW'),80),late:!!a.late};});
+ const seen=new Set(),cleanAssignments=assignments.map(value=>{const a=object(value),courseId=text(String(a.courseId||''),200),id=text(String(a.id||''),200),key=courseId+'\n'+id;if(!ids.has(courseId)||seen.has(key))throw new HttpError(400,'Invalid Classroom assignment relationship');seen.add(key);let dueAt=null;if(a.dueAt!==null&&a.dueAt!==undefined&&a.dueAt!==''){const parsed=new Date(a.dueAt);if(!Number.isFinite(parsed.getTime()))throw new HttpError(400,'Invalid Classroom due date');dueAt=parsed.toISOString();}return{courseId,id,attachments:attachments(a.attachments),title:text(String(a.title||'Untitled assignment'),500),description:text(String(a.description||''),10000,true),dueAt,url:classroomUrl(a.url),state:text(String(a.state||'NEW'),80),late:!!a.late};});
  return {courses:cleanCourses.map(c=>({...c,externalId:c.id})),assignments:cleanAssignments,warnings:limited(source.warnings||[],100,'warning').map(x=>text(String(x),500,true))};
 }
 
@@ -118,10 +119,10 @@ export async function importAppsScriptCycle(db,env,payload,{now=Date.now()}={}){
  if(ids.size){
   if(snapshot.courses.filter(c=>ids.has(c.id)).length!==ids.size)throw new HttpError(400,'Unknown failed course');
   snapshot.assignments=snapshot.assignments.filter(a=>!ids.has(a.courseId));
-  const previous=db.prepare(`SELECT a.course_id AS courseId,a.id,a.title,a.description,a.due_at AS dueAt,a.url,a.state,a.late
+  const previous=db.prepare(`SELECT a.course_id AS courseId,a.id,a.title,a.description,a.due_at AS dueAt,a.url,a.state,a.late,(SELECT files FROM assignment_files f WHERE f.user_id=a.user_id AND f.course_id=a.course_id AND f.assignment_id=a.id) files
    FROM assignments a JOIN courses c ON c.id=a.course_id AND c.user_id=a.user_id
    WHERE a.user_id=? AND a.course_id=? AND c.source='classroom'`);
-  for(const id of ids)snapshot.assignments.push(...previous.all(user.id,id));
+  for(const id of ids)snapshot.assignments.push(...previous.all(user.id,id).map(a=>({...a,attachments:JSON.parse(a.files||"[]")})));
  }
  snapshot.streams=payload.classroom?.streams;
  const report=replaceAcademicSnapshot(db,user.id,'classroom',snapshot,{now});

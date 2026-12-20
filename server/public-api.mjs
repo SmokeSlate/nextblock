@@ -152,7 +152,7 @@ export async function apiV1Route({db,env,req,res,url,json,user,scope}){
   const courses=courseViews(db,userId).courses.map(c=>({...c,name:settings.courseNames?.[c.id]||c.name}));
   courses.push(...(settings.manualClasses||[]));
   const input={courses,canvasPosts:id=>canvasStudyPosts(db,env,userId,id),assignments:assignmentViews(db,userId),tasks:listTasks(db,userId),
-    posts:command?.action==='match'?readStream(db,userId,{history:true}).data:[]};
+    posts:readStream(db,userId,{history:true}).data};
   return json(res,{data:await study(db,userId,input,command,env)});
  }
  enforceScope(scope,path,method);

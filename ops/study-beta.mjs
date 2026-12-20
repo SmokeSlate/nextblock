@@ -97,7 +97,7 @@ async function serve(req,res) {
     };
     const [courses,assignments,tasks,posts] = await Promise.all([
       list('courses'),list('assignments?status=all'),list('tasks'),
-      bearer || command?.action === 'match' ? get('stream').then(r=>r.data) : []
+      get('stream').then(r=>r.data)
     ]);
     const data = await study(db,user.id,{courses,assignments,tasks,posts},command,model);
     db.prepare('UPDATE study_plans SET seen=unixepoch() WHERE user_id=?').run(user.id);

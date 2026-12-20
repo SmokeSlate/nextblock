@@ -1,4 +1,4 @@
-/* WICKCENTRAL_RUNTIME:2.0.5 */
+/* WICKCENTRAL_RUNTIME:2.0.6 */
 /** Hosted Next Block runtime. Loaded only after the bootstrap verifies its HMAC signature. */
 // The bootstrap verifies this file with the project's shared HMAC key before running it.
 // Existing installations cache both URLs in Script Properties. Move them together
@@ -69,7 +69,7 @@ function classroomSnapshot_() {
       submissions.forEach(function(item) { own[String(item.courseWorkId)] = item; });
       work.forEach(function(item) {
         var submission = own[String(item.id)] || {};
-        assignments.push({courseId: String(course.id), id: String(item.id), title: item.title || 'Untitled assignment', description: item.description || '', dueAt: classroomDueAt_(item), url: safeClassroomUrl_(item.alternateLink), state: submission.state || 'NEW', late: submission.late === true});
+        assignments.push({courseId: String(course.id), id: String(item.id), title: item.title || 'Untitled assignment', description: item.description || '', attachments: classroomAttachments_(item), dueAt: classroomDueAt_(item), url: safeClassroomUrl_(item.alternateLink), state: submission.state || 'NEW', late: submission.late === true});
       });
     } catch (error) {
       failedCourseIds.push(String(course.id));
@@ -103,6 +103,19 @@ function classroomSnapshot_() {
   return snapshot;
 }
 
+function classroomAttachments_(item) {
+  return (item.materials || []).slice(0, 50).map(function(material) {
+    var file = material.driveFile && material.driveFile.driveFile;
+    var video = material.youtubeVideo;
+    var entry = file || video || material.form || material.link || {};
+    var url = entry.alternateLink || entry.formUrl || entry.url ||
+      (file && file.id ? 'https://drive.google.com/open?id=' + encodeURIComponent(file.id) :
+       video && video.id ? 'https://www.youtube.com/watch?v=' + encodeURIComponent(video.id) : '');
+    return {title: String(entry.title || '').slice(0,250), url: url,
+      kind: file ? 'Drive' : video ? 'Video' : material.form ? 'Form' : 'Link'};
+  }).filter(function(entry) { return /^https?:\/\//i.test(entry.url) && entry.url.length <= 2048; });
+}
+
 function streamPosts_(items, kind) {
   return items.filter(function(item) {
     return item.id && item.creationTime && (!item.state || item.state === 'PUBLISHED');
@@ -112,7 +125,7 @@ function streamPosts_(items, kind) {
     return {
       id: String(item.id), title: String(item.title || '').slice(0,500),
       body: String(item.text || item.description || '').slice(0,10000),
-      postedAt: item.creationTime, url: safeClassroomUrl_(item.alternateLink)
+      attachments: classroomAttachments_(item), postedAt: item.creationTime, url: safeClassroomUrl_(item.alternateLink)
     };
   });
 }

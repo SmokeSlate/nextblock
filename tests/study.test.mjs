@@ -48,18 +48,30 @@ test('model sees only class material and returns only links from matching source
   t.mock.method(globalThis,'fetch',async (_,options)=>{
     assert.ok(!options.body.includes('Private'));
     assert.ok(options.body.includes('Focus on mitochondria'));
-    return Response.json({choices:[{message:{content:'{"indices":[0,1,99]}'}}]});
+    return Response.json({choices:[{message:{content:'{"tasks":[["Diagram mitochondria",60,[0,1,99]],["Invalid",5,[100]]]}'}}]});
   });
   const result=await matchMaterials({courseId:'bio',source:'a',title:'Cells'},
     {posts,assignments:[{...exam,description:'Focus on mitochondria'}]}, {llamaUrl:'http://localhost'});
-  assert.deepEqual(result.map(m=>m.url),[posts[0].url,null]);
+  assert.equal(result.sessions.length,1);
+  assert.equal(result.sessions[0].minutes,40);
+  assert.equal(result.sessions[0].sources.length,2);
+  assert.deepEqual(result.materials.map(m=>m.url),[posts[0].url,null]);
 });
 
 test('cumulative searches keep the entire course even when AI selects only one post',async t=>{
   const posts = ['Lab notes','Unit 2 slides','Midterm Prep','Review worksheet'].map(title=>({title,courseId:'bio'}));
-  t.mock.method(globalThis,'fetch',async ()=>Response.json({choices:[{message:{content:'{"indices":[0]}'}}]}));
-  const result=await matchMaterials({courseId:'bio',title:'Science exam · All units'},
+  t.mock.method(globalThis,'fetch',async ()=>Response.json({choices:[{message:{content:'{"tasks":[["Review notes",10,[0]]]}'}}]}));
+  const {materials:result}=await matchMaterials({courseId:'bio',title:'Science exam · All units'},
     {posts,assignments:[]},{llamaUrl:'http://localhost'});
   assert.deepEqual(result.map(m=>m.title),['Midterm Prep','Review worksheet','Unit 2 slides','Lab notes']);
   assert.ok(result.every(m=>!('body' in m)));
+});
+
+test('short deadlines spread source-specific tasks across available days without AI',()=>{
+  const posts=['Osmosis worksheet','Transport slides','Cell notes','Microscope practice','Lab packet'].map(title=>({courseId:'bio',title}));
+  const state={manual:[{id:'manual',title:'All units',course:'bio',date:addDays(today,2),kind:'Test'}],entries:{}};
+  const {steps,materials}=plan({...input,posts},state).exams[0];
+  assert.equal(new Set(steps.map(s=>s.date)).size,2);
+  assert.equal(steps.length,5);
+  for(const step of steps) assert.ok(step.title.includes(materials.find(m=>m.id===step.sources[0]).title));
 });

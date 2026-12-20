@@ -1323,6 +1323,27 @@ function alertsButton() {
 const postTime = new Intl.DateTimeFormat('en-US', {
   timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',
 });
+function clickableText(value) {
+  return String(value||'').split(/(https?:\/\/[^\s<>"']+)/ig).map((part,i)=>{
+    if (!(i%2)) return esc(part);
+    let raw=part.replace(/[.,;:!?]+$/,'');
+    while (raw.endsWith(')') && raw.split(')').length>raw.split('(').length) raw=raw.slice(0,-1);
+    try {
+      const url=new URL(raw);
+      if (!url.username && !url.password && ['https:','http:'].includes(url.protocol))
+        return '<a rel="noopener noreferrer" target="_blank" href="'+esc(url.href)+'">'+esc(raw)+'</a>'+esc(part.slice(raw.length));
+    } catch {}
+    return esc(part);
+  }).join('');
+}
+function resourceLinks(files=[]) {
+  return files.map(file=>{
+    let url;
+    try { url=new URL(file.url); } catch { return ''; }
+    if (url.username||url.password||!['https:','http:'].includes(url.protocol)) return '';
+    return `<a class="resourceLink" target="_blank" rel="noopener noreferrer" href="${esc(url.href)}">${icon('link','tiny')}<span class="grow">${esc(file.title||url.hostname)}</span>${icon('external','tiny')}</a>`;
+  }).join('');
+}
 function postCard(post) {
   const course = data.courses.find(c => c.id===post.courseId);
   const timestamp = Date.parse(post.postedAt);
@@ -1334,8 +1355,8 @@ function postCard(post) {
   return `<article class="streamPost">
     <header>${tag(streamTypes[post.kind])}<b>${esc(course?.name||'Classroom')}</b><small>${esc(when)}</small></header>
     ${post.title?h(esc(post.title),3):''}
-    ${post.body?D('description',esc(post.body)):(!post.title?small('View the attachment in Classroom.'):'')}
-    ${row(external(original,'Open in Classroom'),dismiss)}
+    ${post.body?D('description',clickableText(post.body)):''}${resourceLinks(post.attachments)}
+    ${row(external(original,course?.source==='canvas'?'Open in Canvas':'Open in Classroom'),dismiss)}
   </article>`;
 }
 function streamPanel(tab, classIndex, inline = false) {
@@ -1343,7 +1364,7 @@ function streamPanel(tab, classIndex, inline = false) {
   const history = tab==='stream';
   const posts = (history ? classroomPosts() : classroomAlerts()).filter(p=>!course||p.courseId===course.id);
   const school = history ? '' : campusNotices().map(notice=>panel(stack(
-    tag(esc(notice.severity)) + h(esc(notice.title),3) + D('description',esc(notice.body)) +
+    tag(esc(notice.severity)) + h(esc(notice.title),3) + D('description',clickableText(notice.body)) +
     small(pretty(notice.start_date)+' – '+pretty(notice.end_date)),10
   ))).join('');
   const controls = course ? btn(icon('left','tiny')+' Class details','class:'+classIndex,'flat') :
@@ -1696,9 +1717,11 @@ function examPlan(exam,draft) {
   const remaining=exam.steps.reduce((sum,s)=>sum+(s.done?0:s.minutes||0),0);
   const index=indexOfCourse(exam.courseId);
   const course=index<0?esc(exam.course):button(esc(exam.course)+icon('chevron','tiny'),'class:'+index,'examLink');
+  const sources=new Map(exam.materials.map(m=>[m.id,m]));
   const sessions=exam.steps.map(s=>`<label class="studyStep">
     <input type="checkbox" data-step="${esc(s.id)}" ${s.done?'checked':''}>
-    <span>${esc(s.title)}</span>${s.date?`<small>${studyDay(s.date)}<span>${s.minutes} min</span></small>`:''}</label>`).join('');
+    <span>${esc(s.title)}</span>${s.date?`<small>${studyDay(s.date)}<span>${s.minutes} min</span></small>`:''}</label>
+    ${resourceLinks((s.sources||[]).map(id=>sources.get(id)).filter(Boolean).flatMap(m=>[m,...(m.attachments||[])]))}`).join('');
   return `<article data-exam="${esc(exam.id)}">
     <header tabindex="-1" class="paint examHero" style="${examColor(exam)}">
       <div class="examMeta"><b>${exam.kind}</b>${course}</div>
@@ -1715,12 +1738,11 @@ function examPlan(exam,draft) {
   </article>`;
 }
 function examSources(exam) {
-  const links=exam.materials.map(m=>m.url
-    ? `<a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${icon('link','tiny')}<span class="grow">${esc(m.title)}</span>${icon('external','tiny')}</a>`
-    : `<p>${esc(m.title)}</p>`).join('');
+  const links=exam.materials.map(m=>(m.url?resourceLinks([m]):'<p>'+clickableText(m.title)+'</p>')+
+    resourceLinks(m.attachments)).join('');
   return `<section class="panel studySources">
       ${head('Materials',studyBtn('match',icon(exam.matched?'sync':'search','tiny')+(exam.matched?'Refresh':'Find with AI'),'btn'))}
-      ${small('Search synced posts and assignments for this class with local AI.')}
+      ${small('Use local AI to build study sessions from class materials.')}
       ${links || (exam.matched?'<p>No matches found.</p>':'')}
     </section>
     ${studyBtn('remove',icon('trash','tiny')+' Remove study plan','removePlan')}`;
@@ -2581,7 +2603,7 @@ function detail(kind, k, n) {
       body =
         tag(t.done ? 'Done' : 'Open') +
         D('', '<b>' + courseName(t.course) + '</b>' + sub(due(t))) +
-        D('description', esc(t.description)) +
+        D('description', clickableText(t.description)) + resourceLinks(t.attachments) +
         external(t.url) +
         '<form id="estimate" data-index="' +
         k +

@@ -1,3 +1,4 @@
+import {attachments} from './materials.mjs';
 import {createHash} from 'node:crypto';
 import {replaceAcademicSnapshot} from './academic-store.mjs';
 import {HttpError} from './validation.mjs';
@@ -89,7 +90,18 @@ export async function connectCanvasAccessToken(db,env,userId,{accessToken},{fetc
 }
 
 function courseRecord(origin,value){const external=bounded(value?.id,200);if(!external)return null;const id=courseId(origin,external),url=sameOriginUrl(value.html_url||`/courses/${encodeURIComponent(external)}`,origin).href;return {id,externalId:external,name:bounded(value.name||value.course_code,200,'Untitled Canvas course'),section:bounded(value.course_code,200),room:'',url};}
-function assignmentRecord(origin,course,value){const external=bounded(value?.id,200);if(!external)return null;const submission=value.submission||{},types=Array.isArray(value.submission_types)?value.submission_types:[];let state='NEW';if(submission.excused)state='EXCUSED';else if(submission.workflow_state==='graded')state='RETURNED';else if(['submitted','pending_review'].includes(submission.workflow_state))state='TURNED_IN';return {courseId:course.id,id:external,title:bounded(value.name,500,'Untitled assignment'),description:plainText(value.description,origin),dueAt:safeDate(value.due_at),url:sameOriginUrl(value.html_url||`/courses/${encodeURIComponent(course.externalId)}/assignments/${encodeURIComponent(external)}`,origin).href,state,late:!!submission.late,manualCompletionAllowed:types.length===0||types.some(type=>['none','not_graded','on_paper'].includes(type))};}
+function canvasFiles(value,origin) {
+ const files=(Array.isArray(value.attachments)?value.attachments:[]).map(f=>({
+  title:f.display_name||f.filename,url:f.html_url||f.url,kind:'File'
+ }));
+ const html=String(value.description||value.message||value.body||'');
+ for(const match of html.matchAll(/<a\b[^>]*?\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>]+))[^>]*>([\s\S]*?)<\/a\s*>/gi)){
+  const url=decodeEntities(match[1]||match[2]||match[3]||'').trim();
+  if(url) files.push({url,title:decodeEntities(match[4].replace(/<[^>]*>/g,'')),kind:/\/files\//.test(url)?'File':'Link'});
+ }
+ return attachments(files,'',origin);
+}
+function assignmentRecord(origin,course,value){const external=bounded(value?.id,200);if(!external)return null;const submission=value.submission||{},types=Array.isArray(value.submission_types)?value.submission_types:[];let state='NEW';if(submission.excused)state='EXCUSED';else if(submission.workflow_state==='graded')state='RETURNED';else if(['submitted','pending_review'].includes(submission.workflow_state))state='TURNED_IN';return {courseId:course.id,id:external,title:bounded(value.name,500,'Untitled assignment'),description:plainText(value.description,origin),attachments:canvasFiles(value,origin),dueAt:safeDate(value.due_at),url:sameOriginUrl(value.html_url||`/courses/${encodeURIComponent(course.externalId)}/assignments/${encodeURIComponent(external)}`,origin).href,state,late:!!submission.late,manualCompletionAllowed:types.length===0||types.some(type=>['none','not_graded','on_paper'].includes(type))};}
 
 export async function syncCanvas(db,env,userId,{fetcher=fetch,now=Date.now()}={}){
  const initial=db.prepare('SELECT connection_revision,failure_count FROM canvas_connections WHERE user_id=? AND revoked_at IS NULL').get(userId);
@@ -99,8 +111,24 @@ export async function syncCanvas(db,env,userId,{fetcher=fetch,now=Date.now()}={}
   const url=new URL('/api/v1/courses',origin);url.searchParams.set('enrollment_type','student');url.searchParams.set('enrollment_state','active');url.searchParams.set('per_page','100');
   const rawCourses=await pages(fetcher,url,{token,origin,label:'Canvas courses'}),courses=rawCourses.map(x=>courseRecord(origin,x)).filter(Boolean),assignments=[];
   for(const course of courses){const aurl=new URL(`/api/v1/courses/${encodeURIComponent(course.externalId)}/assignments`,origin);aurl.searchParams.set('include[]','submission');aurl.searchParams.set('override_assignment_dates','true');aurl.searchParams.set('order_by','due_at');aurl.searchParams.set('per_page','100');const values=await pages(fetcher,aurl,{token,origin,label:`Canvas assignments for ${course.name}`});for(const value of values){const item=assignmentRecord(origin,course,value);if(item)assignments.push(item);}}
+  const streams=[];
+  if (env.canvasStudy || secret.kind!=='oauth') {
+   for (const course of courses) {
+    const root='/courses/'+encodeURIComponent(course.externalId)+'/discussion_topics';
+    const endpoint=new URL('/api/v1'+root+'?only_announcements=true&per_page=100',origin);
+    try {
+     const rows=await pages(fetcher,endpoint,{token,origin,label:'Canvas announcements'});
+     const announcement=rows.filter(a=>a.id && a.published!==false && !a.locked_for_user &&
+       Date.parse(a.posted_at||a.created_at)<=now).slice(0,500).map(a=>({
+      id:String(a.id),title:a.title,body:plainText(a.message,origin),postedAt:a.posted_at||a.created_at,
+      url:new URL(root+'/'+encodeURIComponent(a.id),origin).href,attachments:canvasFiles(a,origin)
+     }));
+     streams.push({courseId:course.id,announcement});
+    } catch { /* Optional announcements can be disabled independently of assignments. */ }
+   }
+  }
   const current=db.prepare('SELECT connection_revision,credentials,revoked_at FROM canvas_connections WHERE user_id=?').get(userId);if(!current?.credentials||current.revoked_at||current.connection_revision!==revision)throw new HttpError(409,'Canvas connection changed during sync');
-  const report=replaceAcademicSnapshot(db,userId,'canvas',{courses,assignments,warnings:[]},{now});db.prepare("UPDATE canvas_connections SET last_sync=?,sync_error=NULL,sync_state='idle',next_attempt_at=?,failure_count=0 WHERE user_id=? AND connection_revision=? AND revoked_at IS NULL").run(now,now+SUCCESS_INTERVAL,userId,revision);return report;
+  const report=replaceAcademicSnapshot(db,userId,'canvas',{courses,assignments,streams,warnings:[]},{now});db.prepare("UPDATE canvas_connections SET last_sync=?,sync_error=NULL,sync_state='idle',next_attempt_at=?,failure_count=0 WHERE user_id=? AND connection_revision=? AND revoked_at IS NULL").run(now,now+SUCCESS_INTERVAL,userId,revision);return report;
  }catch(error){
   if(initial){const failures=initial.failure_count+1,blocked=error?.status===401,delay=RETRY_DELAYS[Math.min(failures-1,RETRY_DELAYS.length-1)];
    db.prepare('UPDATE canvas_connections SET sync_state=?,next_attempt_at=?,failure_count=?,sync_error=? WHERE user_id=? AND connection_revision=? AND revoked_at IS NULL').run(blocked?'blocked':'retry',blocked?null:now+delay,failures,bounded(error.message,800),userId,initial.connection_revision);}
@@ -162,7 +190,7 @@ export async function canvasStudyPosts(db,env,userId,id,{fetcher=fetch,now=Date.
         const path = item.html_url || (item.filename ? root+'/files/'+encodeURIComponent(item.id) : root+'/modules');
         let url;
         try { url = sameOriginUrl(path,origin).href; } catch { continue; }
-        posts.push({courseId:id,title,url,body:plainText(item.message || item.body,origin)});
+        posts.push({courseId:id,title,url,attachments:canvasFiles(item,origin),body:plainText(item.message || item.body,origin)});
       }
     }
   }

@@ -13,7 +13,7 @@ import {readStream,dismissStream} from '../server/classroom-stream.mjs';
 import {setCourseDisposition} from '../server/academic-store.mjs';
 
 test('Classroom imports published posts and keeps assignment sync working without optional grants',()=>{
- const posted={id:'123',creationTime:new Date(NOW).toISOString(),state:'PUBLISHED',alternateLink:'https://classroom.google.com/c/abc'};
+ const posted={materials:[{driveFile:{driveFile:{id:'file',title:'Drawing'}}},{form:{formUrl:'https://forms.gle/sample'}},{youtubeVideo:{id:'lesson'}},{link:{url:'javascript:bad'}}],id:'123',creationTime:new Date(NOW).toISOString(),state:'PUBLISHED',alternateLink:'https://classroom.google.com/c/abc'};
  const courses={
   list:()=>({courses:[{id:'a',name:'Art'}]}),
   CourseWork:{list:()=>({courseWork:[{...posted,title:'Sketch'}]}),StudentSubmissions:{list:()=>({})}},
@@ -23,6 +23,10 @@ test('Classroom imports published posts and keeps assignment sync working withou
  const context={Classroom:{Courses:courses}};
  vm.runInNewContext(appsScriptRuntime('q'.repeat(48)).source,context);
  const snapshot=context.classroomSnapshot_(),feed=snapshot.streams[0];
+ for(const item of [snapshot.assignments[0],feed.announcement[0],feed.material[0],feed.assignment[0]]) {
+  assert.deepEqual(Array.from(item.attachments,a=>a.kind),['Drive','Form','Video']);
+  assert.equal(item.attachments[0].url,'https://drive.google.com/open?id=file');
+ }
  assert.equal(feed.announcement.length,1);
  assert.equal(feed.announcement[0].body,'Meet outdoors');
  assert.equal(feed.material[0].body,'Reference drawings');
@@ -43,10 +47,11 @@ test('Classroom alerts stay private and dismissed across replacements, edits and
   await importAppsScriptCycle(db,env,payload,{now:NOW});
  };
  const posts=()=>readStream(db,'demo-user').data;
- const post={id:'1',body:'New',postedAt:new Date(NOW-60000).toISOString(),url:'https://notclassroom.invalid/'};
+ const post={id:'1',body:'New https://example.org/notes.',attachments:[{url:'https://example.org/file',title:'PDF'},{url:'javascript:bad'}],postedAt:new Date(NOW-60000).toISOString(),url:'https://notclassroom.invalid/'};
  await sync({announcement:[post],assignment:[{...post,postedAt:'2025-01-01T00:00:00Z'}],material:[]});
  assert.equal(posts().length,2);
  assert.equal(posts()[0].url,null);
+ assert.deepEqual(posts()[0].attachments.map(a=>a.url),['https://example.org/file']);
  assert.equal(posts()[1].dismissed,true);
  assert.equal(posts()[0].dismissed,false);
  const first=posts()[0].id;
