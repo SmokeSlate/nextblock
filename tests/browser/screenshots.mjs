@@ -63,17 +63,35 @@ async function capture(browser, origin, device, viewport) {
       await page.locator(selector).dispatchEvent('click');
       if (key === 'work') {
         const study = page.locator('#study');
-        await study.locator('summary').first().click();
+        await study.locator('.examList h2').waitFor();
+        await shot(page,'work-overview','#study .workList');
+        await study.locator('.pagehead [data-study=new]').click();
         const form = study.locator('[data-command="add"]');
-        await form.locator('[name="title"]').fill('Biology ' + device);
+        const topic=mobile?'Cell structure':'Data structures';
+        if (mobile) await form.locator('[name=course]').selectOption({label:'Honors Chemistry'});
+        await form.locator('[name="title"]').fill(topic);
+        await shot(page,'work-create','#study .examEditor');
         await form.locator('[name="date"]').fill(new Date(Date.now()+5*86400000).toISOString().slice(0,10));
         await form.locator('button').click();
-        const exam = study.locator('[data-exam]').filter({hasText:'Biology ' + device});
-        await exam.locator('summary').click();
-        await exam.locator('[name="title"]').fill('Draw a cell');
+        const exam = study.locator('[data-exam]').filter({hasText:topic});
+        await exam.locator('.examHero').waitFor();
+        const subtask=mobile?'Draw a cell':'Trace a binary search';
+        await exam.locator('[name="title"]').fill(subtask);
         await exam.locator('[data-command="step"] button').click();
-        await exam.getByText('Draw a cell').locator('input').check();
+        await exam.getByRole('checkbox',{name:subtask}).check();
         await exam.locator('input[checked]').waitFor();
+        await study.locator('[data-study=work]').click();
+        assert.ok(await study.locator('.workList').isVisible());
+        await study.locator('[data-study=plans]').click();
+        assert.ok(await exam.locator('input[checked]').isChecked());
+        if (!mobile) {
+          await exam.locator('.examLink').click();
+          await page.locator('.classHero').waitFor();
+          await page.goBack();
+          await exam.locator('input[checked]').waitFor();
+        }
+        assert.ok(await study.locator('.studySources').isVisible());
+        assert.ok(await study.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
       }
       await shot(page, key, selector + '[aria-current="page"]');
     }

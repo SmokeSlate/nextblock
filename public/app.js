@@ -1653,73 +1653,210 @@ function classRows(list = data.courses) {
   );
 }
 let workDay, workMinute;
-function bindStudy(root, account) {
-  const button = (label, action) => `<button class="btn" type="button" data-study="${action}">${label}</button>`;
-  const date = `<input type="date" name="date" min="${schoolDate()}" value="${schoolDate()}" aria-label="Assessment date" required>`;
-  async function update(command) {
-    if (!root || root.inert) return;
-    const opened = new Set([...root.querySelectorAll('details[open]')].map(d => d.dataset.exam));
-    root.inert = true;
-    root.setAttribute('aria-busy','true');
-    try {
-      const {data:board} = await account.request('study', command ? 'POST' : 'GET', command, 95000);
-      if (!root.isConnected) return;
-      root.innerHTML = head('Tests & quizzes', tag(String(board.exams.length))) +
-        `<details><summary>Add a test or quiz</summary>${board.courses.length ?
-          `<form class="stack" data-command="add">
-            <select name="course" aria-label="Class">${board.courses.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>
-            <select name="kind" aria-label="Type"><option>Test</option><option>Quiz</option></select>
-            <input name="title" maxlength="200" required placeholder="Topic" aria-label="Topic">${date}
-            <button class="btn primary">Save and plan</button></form>` : small('Add a class in Settings first.')}</details>` +
-        (board.exams.map(exam => {
-          const next = exam.steps.find(s => !s.done && s.date);
-          return `<details data-exam="${esc(exam.id)}" ${opened.has(exam.id)?'open':''}>
-            <summary><strong>${esc(exam.title)}</strong> · ${esc(exam.kind)}
-            ${small(esc(exam.course) + ' · ' + (exam.date ? dayName(exam.date) : 'Set date'))}
-            ${next ? small(dayName(next.date)+' · '+esc(next.title)+' · '+next.minutes+' min') : ''}</summary>
-            <div class="stack">
-            ${exam.date?'':`<form data-command="date">${date}<button class="btn">Plan studying</button></form>`}
-            ${exam.steps.map(s=>`<label><input type="checkbox" data-step="${esc(s.id)}" ${s.done?'checked':''}>
-              ${esc(s.title)} ${s.date ? ' · '+dayName(s.date)+' · '+s.minutes+' min':''}</label>`).join('')}
-            <form data-command="step"><input name="title" maxlength="200" required aria-label="New subtask" placeholder="New subtask"><button class="btn">Add</button></form>
-            ${exam.materials.map(m=>m.url ? `<a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${esc(m.title)}</a>` : small(esc(m.title))).join('')}
-            ${exam.matched && !exam.materials.length?small('No matching posts found.'):''}
-            ${small('AI checks synced posts and assignments for this class on the server.')}
-            ${button(exam.matched?'Refresh with AI':'Find materials with AI','match')}
-            ${button('Remove from study plan','remove')}</div></details>`;
-        }).join('') || small('No upcoming tests or quizzes.'));
-    } catch {
-      if (!command) root.innerHTML = small('Study plans unavailable.') + button('Retry','retry');
-      else {
-        if (command.action === 'check') {
-          const box = root.querySelector('[data-step][disabled]');
-          if (box) box.checked = !box.checked;
-        }
-        notify('Could not update the study plan. Try again.');
-      }
-    } finally {
-      root.inert = false;
-      root.removeAttribute('aria-busy');
-      root.querySelectorAll('[data-step]').forEach(box => box.disabled = false);
+const studyViews = new WeakMap();
+const studyBtn = (a,html,cls='',extra='') =>
+  `<button type="button" data-study="${a}" class="${cls}" ${extra}>${html}</button>`;
+function studyDay(date, inline=false) {
+  if (date===schoolDate()) return inline?'today':'Today';
+  if (date===addDays(schoolDate(),1)) return inline?'tomorrow':'Tomorrow';
+  return pretty(date,{month:'short',day:'numeric'});
+}
+const studyDate = d => `<input class="field" type="date" name="date" aria-label="Assessment date" min="${schoolDate()}" value="${d}" required>`;
+const examColor = exam => paint(data.courses[indexOfCourse(exam.courseId)]?.block);
+function examList(exams, selected) {
+  return head('Tests & quizzes',exams.length?tag(String(exams.length)):'') +
+    (exams.map(e=>{
+      const next=e.steps.find(s=>!s.done && s.date);
+      const left=e.steps.filter(s=>!s.done).length;
+      const day=e.date?`<span>${pretty(e.date,{month:'short'})}</span>${Number(e.date.slice(-2))}`:icon('calendar');
+      const note=next?'Study '+studyDay(next.date,true)+' · '+next.minutes+' min':!e.date?'Choose date':left?left+' left':'Complete';
+      return studyBtn('select',`<span class="examDate paint" style="${examColor(e)}">${day}</span>
+        <span class="grow"><strong>${esc(e.title)}</strong><small>${esc(e.course)} · ${e.kind}</small>
+        <span class="examNext">${icon(left?'clock':'check','tiny')} ${note}</span></span>${icon('chevron','tiny')}`,
+        'examChoice',`data-id="${esc(e.id)}" aria-pressed="${selected===e.id}"`);
+    }).join('')||`<div class="studyEmpty">${icon('book')}<strong>No upcoming tests</strong>
+      <small>Tests and quizzes from assignments appear here.</small>${studyBtn('new','Add a test or quiz','btn')}</div>`);
+}
+function examEditor(courses,draft) {
+  const options=courses.map(c=>`<option value="${esc(c.id)}" ${draft.course===c.id?'selected':''}>${esc(c.name)}</option>`).join('');
+  return `<section class="panel examEditor">
+    ${head('New assessment',studyBtn('cancel',icon('x'),'square','aria-label="Close"'))}
+    ${courses.length?`<form data-command="add">
+      <fieldset><legend>Type</legend>${['Test','Quiz'].map(k=>`<label><input type="radio" name="kind" value="${k}" ${(draft.kind||'Test')===k?'checked':''}>${k}</label>`).join('')}</fieldset>
+      <label>Topic<input class="field" name="title" maxlength="200" required placeholder="e.g. Cell structure" value="${esc(draft.title)}"></label>
+      <label>Class<select class="field" name="course">${options}</select></label>
+      <label>Date${studyDate(draft.date||addDays(schoolDate(),7))}</label>
+      <footer>${small('Your plan takes other assignments and tests into account.')}
+        <button class="btn primary">Create study plan ${icon('arrow','tiny')}</button></footer></form>`:
+        small('Add a class in Settings to start planning.')}
+  </section>`;
+}
+function examPlan(exam,draft) {
+  const done=exam.steps.filter(s=>s.done).length;
+  const remaining=exam.steps.reduce((sum,s)=>sum+(s.done?0:s.minutes||0),0);
+  const index=indexOfCourse(exam.courseId);
+  const course=index<0?esc(exam.course):button(esc(exam.course)+icon('chevron','tiny'),'class:'+index,'examLink');
+  const sessions=exam.steps.map(s=>`<label class="studyStep">
+    <input type="checkbox" data-step="${esc(s.id)}" ${s.done?'checked':''}>
+    <span>${esc(s.title)}</span>${s.date?`<small>${studyDay(s.date)}<span>${s.minutes} min</span></small>`:''}</label>`).join('');
+  return `<article data-exam="${esc(exam.id)}">
+    <header tabindex="-1" class="paint examHero" style="${examColor(exam)}">
+      <div class="examMeta"><b>${exam.kind}</b>${course}</div>
+      <h2>${esc(exam.title)}</h2>
+      <div class="examWhen">${icon('calendar','tiny')} ${exam.date?dayName(exam.date):'Date needed'}</div>${orbit}
+    </header>
+    <section class="panel studySteps">
+      ${head('Study plan',small(remaining?remaining+' min left':exam.steps.length && done===exam.steps.length?'Complete':''))}
+      ${exam.date?'':`<form data-command="date">${studyDate(draft.date||schoolDate())}<button class="btn primary">Set date</button></form>`}
+      ${exam.steps.length?`<div class="studyMeter"><progress max="${exam.steps.length}" value="${done}" aria-label="Study progress"></progress><small>${done} of ${exam.steps.length} done</small></div>`:''}
+      ${sessions}
+      <form data-command="step">${icon('plus','tiny')}<input name="title" required maxlength="200" aria-label="New subtask" placeholder="Add a subtask" value="${esc(draft.step)}"><button class="btn">Add</button></form>
+    </section>
+  </article>`;
+}
+function examSources(exam) {
+  const links=exam.materials.map(m=>m.url
+    ? `<a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${icon('link','tiny')}<span class="grow">${esc(m.title)}</span>${icon('external','tiny')}</a>`
+    : `<p>${esc(m.title)}</p>`).join('');
+  return `<section class="panel studySources">
+      ${head('Materials',studyBtn('match',icon(exam.matched?'sync':'search','tiny')+(exam.matched?'Refresh':'Find with AI'),'btn'))}
+      ${small('Search synced posts and assignments for this class with local AI.')}
+      ${links || (exam.matched?'<p>No matches found.</p>':'')}
+    </section>
+    ${studyBtn('remove',icon('trash','tiny')+' Remove study plan','removePlan')}`;
+}
+function bindStudy(root,account) {
+  if (!root || !account) return;
+  const state=studyViews.get(account)||{mode:'work',draft:{},steps:{}};
+  studyViews.set(account,state);
+  const list=root.querySelector('.examList'), detail=root.querySelector('.examDetail');
+  const message=root.querySelector('[role=status]');
+  const resources=root.querySelector('.examResources');
+  function draw() {
+    const exams=state.board?.exams||[];
+    const active=exams.find(e=>e.id===state.id)||exams[0];
+    state.id=active?.id;
+    const planning=state.mode!=='work';
+    root.dataset.mode=state.mode;
+    root.querySelector('[data-study=work]').setAttribute('aria-pressed',!planning);
+    const tab=root.querySelector('[data-study=plans]');
+    tab.setAttribute('aria-pressed',planning);
+    tab.querySelector('span').textContent=exams.length||'';
+    if (!state.board) {
+      detail.textContent=message.textContent?'Study plans unavailable.':'Loading study plan…';
+      return;
+    }
+    list.innerHTML=examList(exams,state.mode==='plans'?state.id:null);
+    resources.innerHTML=state.mode==='plans' && active?examSources(active):'';
+    if (!planning) {
+      detail.replaceChildren();
+      return;
+    }
+    if (state.mode==='new'||!active) {
+      detail.innerHTML=examEditor(state.board.courses,state.draft);
+    } else {
+      const picker=exams.length>1?`<select class="field examPicker" aria-label="Choose assessment">
+        ${exams.map(e=>`<option value="${esc(e.id)}" ${e===active?'selected':''}>${esc(e.title)} · ${e.date?studyDay(e.date):'Set date'}</option>`).join('')}</select>`:'';
+      detail.innerHTML=picker+examPlan(active,state.steps[active.id]||{});
     }
   }
-  if (!root) return;
-  const examId = el => el.closest('[data-exam]')?.dataset.exam;
-  root.onsubmit = e => {
+  function show(mode,id) {
+    state.mode=mode;
+    if (id) state.id=id;
+    draw();
+    root.closest('.workarea').scrollTop=0;
+    if (mode==='new') detail.querySelector('[name=title]')?.focus();
+    else if (id) detail.querySelector('.examHero')?.focus({preventScroll:true});
+  }
+  async function update(command) {
+    if (state.pending) return;
+    const focusKey=document.activeElement?.dataset.step;
+    state.pending=true;
+    if (command) {
+      detail.inert=true;
+      resources.inert=true;
+      if (command.action==='match') resources.querySelector('button').textContent='Searching…';
+    }
+    root.setAttribute('aria-busy','true');
+    message.textContent=command?.action==='match'?'Searching class materials…':'';
+    try {
+      const result=await account.request('study',command?'POST':'GET',command,95000);
+      const previous=state.board;
+      state.board=result.data;
+      if (command?.action==='add') {
+        state.id=state.board.exams.find(e=>!previous.exams.some(old=>old.id===e.id) && e.title===command.title.trim() && e.courseId===command.course)?.id;
+        state.mode='plans';
+        state.draft={};
+      }
+      if (command?.action==='remove') {
+        delete state.steps[command.id];
+        if (!state.board.exams.length) state.mode='work';
+      }
+      if (command?.action==='step' && state.steps[command.id]?.step===command.title)
+        delete state.steps[command.id].step;
+      if (!root.isConnected) return;
+      message.textContent='';
+      draw();
+      detail.inert=false;
+      if (focusKey) detail.querySelector('[data-step="'+CSS.escape(focusKey)+'"]')?.focus({preventScroll:true});
+      if (command?.action==='step') detail.querySelector('[data-command=step] input')?.focus({preventScroll:true});
+      if (['add','remove'].includes(command?.action)) root.closest('.workarea').scrollTop=0;
+    } catch {
+      if (!root.isConnected) return;
+      if (state.board) draw();
+      else {
+        list.textContent='Study plans unavailable.';
+        detail.textContent='Study plans unavailable.';
+      }
+      message.innerHTML=(command?'Could not save your changes. ':'Could not refresh study plans. ')+studyBtn('retry','Reload');
+    } finally {
+      state.pending=false;
+      detail.inert=resources.inert=false;
+      root.removeAttribute('aria-busy');
+      if (!root.isConnected && page==='work' && client===account) render(true);
+    }
+  }
+  root.oninput=({target})=>{
+    const action=target.form?.dataset.command;
+    if (!action) return;
+    if (action==='add') state.draft[target.name]=target.value;
+    else (state.steps[state.id]??={})[action]=target.value;
+  };
+  root.onsubmit=e=>{
     e.preventDefault();
     e.stopPropagation();
-    update({action:e.target.dataset.command,id:examId(e.target),...Object.fromEntries(new FormData(e.target))});
+    const action=e.target.dataset.command;
+    if (!action || state.pending) return;
+    const fields=Object.fromEntries(new FormData(e.target));
+    if (fields.title!==undefined && !fields.title.trim()) {
+      e.target.elements.title.focus();
+      return;
+    }
+    update({action,id:state.id,...fields});
   };
-  root.onchange = ({target}) => {
+  root.onchange=({target})=>{
+    if (target.matches('.examPicker')) return show('plans',target.value);
     if (!target.dataset.step) return;
-    target.disabled = true;
-    update({action:'check',id:examId(target),step:target.dataset.step,done:String(target.checked)});
+    if (state.pending) { target.checked=!target.checked; return; }
+    update({action:'check',id:state.id,step:target.dataset.step,done:String(target.checked)});
   };
-  root.onclick = ({target}) => {
-    const action = target.dataset.study;
-    if (!action || (action==='remove' && !confirm('Remove this assessment and its plan?'))) return;
-    update(action === 'retry' ? undefined : {action,id:examId(target)});
+  root.onclick=e=>{
+    const target=e.target.closest('[data-study]');
+    if (!target) return;
+    const action=target.dataset.study;
+    if (action==='retry') return update();
+    if (state.pending && detail.inert && !['plans','work'].includes(action)) return;
+    if (action==='select') return show('plans',target.dataset.id);
+    if (action==='cancel') {
+      state.draft={};
+      return show(state.board?.exams.length ? (state.previous||'work') : 'work');
+    }
+    if (action==='new' && state.mode!=='new') state.previous=state.mode;
+    if (['plans','work','new'].includes(action)) return show(action);
+    if (action==='remove' && !confirm('Remove this plan and its subtasks? The assignment stays in Work.')) return;
+    update({action,id:state.id});
   };
+  draw();
   update();
 }
 
@@ -1727,21 +1864,26 @@ function matchesWorkFilter(t) {
   return filter === 'All' || (filter === 'Done') === t.done;
 }
 function work() {
-  workDay = schoolDate();
-  workMinute = schoolMinutes();
-  const list = data.work.filter(matchesWorkFilter);
-  const body = groupedWork(list);
-  return (
-    title('Work', line(segment({ Open: 'Open', All: 'All', Done: 'Done' }, filter, 'filter') + add())) +
-    D(
-      'split',
-      stack(
-        panel('<section id="study" class="stack">Loading study plans...</section>') + (body || empty('Nothing here.')),
-        15,
-      ) + panel(head('Classes') + classRows()),
-    )
-  );
+  workDay=schoolDate();
+  workMinute=schoolMinutes();
+  const body=groupedWork(data.work.filter(matchesWorkFilter));
+  const filters=segment({Open:'Open',All:'All',Done:'Done'},filter,'filter');
+  return `<section id="study" data-mode="work">
+    ${title('Work',line(studyBtn('new',icon('plus','tiny')+' Test or quiz','btn')+add()))}
+    <div class="workTools">
+      <div class="workTabs" role="group" aria-label="Work view">${studyBtn('work','Assignments')}${studyBtn('plans','Study plan <span></span>')}</div>
+      ${filters}
+    </div>
+    <div role="status"></div>
+    <div class="workColumns">
+      <div class="workList stack">${body||empty('Nothing here.')}</div>
+      <div class="examDetail">Loading study plan…</div>
+      <aside class="stack"><section class="panel examList">Loading tests…</section><div class="examResources"></div>
+        ${panel(head('Classes')+classRows(),'workClasses')}</aside>
+    </div>
+  </section>`;
 }
+
 function groupedWork(list, inClass = false) {
   let body = '';
   if (!inClass && prefs.workLayout === 'List') body = panel(workRows(list));
@@ -2516,7 +2658,7 @@ function showPage(previous, previousDate) {
   const sections = {
     day: '.kitGrid > .featured, .kitBlocks, .kitOther, .homeHero, .homePeriods, .noSchool, .dayGrid > .stack > :not(.gridweek), .dailySide > *, .dashAside > *',
     week: '.weekDay, .workarea > .stack > .twocol',
-    work: '.workarea .split > .stack > .panel, .workarea .split > .panel',
+    work: '.workList > .panel, .examList, .examDetail',
     course: '.classHero, .coursePage .split',
     classes: '.boardcard, .workarea .split > .panel',
     lunch: '.lunchDay > *, .lunchWeek',
@@ -2958,7 +3100,7 @@ app.addEventListener('click', (e) => {
       return render(true);
     }
     render();
-    return revealSelection('.pagehead .switch .on', '.workarea .split > .stack > .panel');
+    return revealSelection('#study .switch .on', '.workList > .panel');
   }
   if (a === 'toggle') {
     const task = data.work[k];

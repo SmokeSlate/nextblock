@@ -4386,37 +4386,6 @@ a {
   }
 }
 
-#app #study summary small {
-  display: block;
-  margin: 5px 0 0 18px;
-  font-weight: 400;
-}
-#app #study details {
-  overflow-wrap: anywhere;
-}
-#app #study details + details {
-  border-top: 1px solid var(--line);
-  padding-top: 12px;
-}
-#app #study details > .stack {
-  padding-top: 14px;
-}
-#app #study form:not(.stack), #app #study label {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-#app #study :is(input:not([type=checkbox]), select) {
-  min-width: 0;
-  width: 100%;
-  padding: 10px;
-  font: inherit;
-  color: inherit;
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-}
-#app #study[aria-busy] { opacity: .65; }
 #app .classHero {
   position: relative;
   overflow: hidden;
@@ -4434,3 +4403,109 @@ a {
 #app .coursePage .bar {flex-wrap:wrap}
 #app .coursePage .streamList {overflow:visible;margin:0;padding:0}
 #app .coursePage .error:empty {display:none}
+
+/* Work and study share the class colors and desktop split. */
+#app #study {width:100%; min-width:0}
+#study .workTools, #study .workTabs, #study .examChoice, #study .examNext,
+#study .examMeta, #study .examWhen, #study .studyMeter, #study .studyStep,
+#study .studySteps form, #study .studySources a, #study .removePlan,
+#study .examEditor footer {display:flex;align-items:center;gap:10px}
+#study .workTools {justify-content:space-between; margin:18px 0 22px; border-bottom:1px solid var(--line)}
+#study .workTabs {gap:26px}
+#study .workTabs button {position:relative;padding:16px 1px;font-size:16px;color:var(--dim)}
+#study .workTabs [aria-pressed=true] {color:var(--accent);font-weight:600}
+#study .workTabs [aria-pressed=true]::after {content:"";position:absolute;inset:auto 0 -1px;height:3px;background:var(--accent);border-radius:4px}
+#study .workTabs span:not(:empty) {font-size:12px;background:var(--mint);padding:3px 7px;border-radius:8px;margin-left:5px}
+#study .workTools .switch {margin-bottom:8px}
+#study .workColumns {display:grid;grid-template-columns:minmax(0,1.95fr) minmax(320px,1fr);gap:var(--gap);align-items:start}
+#study .workColumns > * {min-width:0}
+#app #study .workList, #app #study .examDetail article {display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+#app #study[data-mode=work] .examDetail,
+#app #study:not([data-mode=work]) :is(.workList,.workTools .switch,.workClasses) {display:none}
+#study .examPicker, #study .examResources:empty {display:none}
+#study .examResources {display:grid;gap:14px}
+#app #study .pagehead > .flex {width:auto;justify-content:flex-end}
+#app #study .pagehead {align-items:center;margin-bottom:0}
+#app #study .studySources .panehead {flex-wrap:wrap;gap:8px}
+#app #study .studySources .btn {padding:9px 12px;white-space:nowrap}
+#study .studySources small {line-height:1.55}
+#study .studySources p {margin:12px 0 0}
+#study .studySources a {overflow-wrap:anywhere}
+#study .examResources .removePlan {justify-self:start;margin-left:8px}
+#study .examList:has(.examChoice) {max-height:min(65vh,640px);overflow-y:auto;scrollbar-width:thin}
+#study:has(.examEditor) .studyEmpty .btn {display:none}
+#study .examList .panehead, #study .workClasses .panehead {margin-bottom:10px}
+#app #study .examList, #app #study .workClasses {display:block}
+#study .examChoice {text-align:left;width:calc(100% + 20px);margin:0 -10px;border-radius:13px;padding:14px 10px;gap:14px}
+#study .examChoice + .examChoice {margin-top:3px}
+#study .examChoice:is([aria-pressed=true],:hover) {background:var(--mint)}
+#study .examChoice strong, #study .examChoice small {display:block;overflow-wrap:anywhere}
+#study .examChoice strong {font-size:17px;line-height:1.25;margin-bottom:3px}
+#study .examDate {border-radius:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none;width:54px;height:62px;font-size:24px;line-height:1.15}
+#study .examDate span {font-size:11px;letter-spacing:.9px;font-weight:650;text-transform:uppercase}
+#study .examNext {font-size:13px;gap:5px;margin-top:6px;color:var(--accent)}
+#study .studyEmpty {display:grid;justify-items:center;text-align:center;gap:8px;padding:18px 10px}
+#study .studyEmpty small {max-width:26ch;margin-bottom:8px}
+#study .studyEmpty > svg {width:40px;height:40px;padding:9px;background:var(--mint);border-radius:13px;color:var(--accent)}
+#study .examHero {position:relative;overflow:hidden;border-radius:22px;padding:26px 25% 26px 28px}
+#app #study .examHero h2 {margin:12px 0 9px;font:normal clamp(30px,3vw,44px)/1.08 var(--head);letter-spacing:-1.1px}
+#study .examHero .orbit {width:18%;opacity:.55}
+#study .examMeta, #study .examWhen {font-size:14px;gap:8px}
+#study .examMeta b {background:color-mix(in srgb,var(--card) 64%,transparent);padding:4px 9px;border-radius:8px;font-size:12px}
+#study .examLink {text-align:left;overflow-wrap:anywhere}
+#study .examLink:hover, #study .removePlan:hover {text-decoration:underline}
+#study .studyMeter {margin:10px 0 14px;gap:16px;white-space:nowrap}
+#study .studyMeter progress {flex:1;min-width:0;height:6px;accent-color:var(--accent)}
+#study .studyStep {padding:15px 0;cursor:pointer;border-top:1px solid var(--line);gap:14px}
+#study .studyStep > span {flex:1;min-width:0;font-size:16px}
+#study .studyStep small {display:flex;align-items:center;gap:14px}
+#study .studyStep small span {background:var(--mint);padding:4px 9px;border-radius:8px;color:var(--accent);min-width:61px;text-align:center}
+#app #study .studyStep input {appearance:none;flex:none;width:21px;height:21px;margin:0;border-radius:7px;border:1.5px solid color-mix(in srgb,var(--ink) 42%,transparent);cursor:pointer}
+#app #study .studyStep input:checked {background:var(--accent);border-color:transparent}
+#study .studyStep input:checked::after {content:"";display:block;width:9px;height:5px;border:solid var(--card);border-width:0 0 2px 2px;transform:translate(4px,5px) rotate(-45deg)}
+#study .studyStep input:checked + span {text-decoration:line-through;color:var(--dim)}
+#study .studySteps form {margin-top:9px;background:color-mix(in srgb,var(--paper) 70%,var(--card));border-radius:12px;padding:6px 6px 6px 13px;border:1px solid var(--line)}
+#study .studySteps form:focus-within {border-color:var(--accent)}
+#study .studySteps form input {flex:1;min-width:0;width:100%;background:none;outline:none;border:0;font-size:16px}
+#study .studySteps form .btn {min-height:34px;padding:6px 14px;background:var(--card)}
+#study .studySources a {margin-top:12px;border-top:1px solid var(--line);padding-top:12px;text-decoration:none}
+#study .studySources a:hover {text-decoration:underline}
+#study .studySources > small {display:block;margin-top:6px}
+#study .removePlan {color:var(--dim);font-size:13px;justify-self:end;padding:6px}
+#study .examEditor form {display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:22px;margin-top:20px}
+#study .examEditor fieldset, #study .examEditor form > label:first-of-type, #study .examEditor footer {grid-column:1/-1}
+#study .examEditor fieldset {border:0;padding:0;margin:0;display:flex;gap:10px}
+#study .examEditor fieldset label {display:flex;align-items:center;gap:7px;border-radius:10px;padding:9px 17px 9px 12px;border:1px solid var(--line);cursor:pointer}
+#study .examEditor fieldset label:has(:checked) {background:var(--mint);color:var(--accent);border-color:var(--accent)}
+#study .examEditor input[type=radio] {accent-color:var(--accent)}
+#study .examEditor legend {margin-bottom:7px}
+#study .examEditor .field {display:block;min-width:0;width:100%;margin-top:7px;font-size:16px}
+#study .examEditor footer {border-top:1px solid var(--line);padding-top:18px;justify-content:space-between}
+#study .examEditor footer small {max-width:36ch}
+#study [role=status]:not(:empty) {padding:12px 16px;background:var(--mint);border-radius:12px;margin-bottom:14px}
+#study [role=status] button {text-decoration:underline}
+#study[aria-busy=true] .examDetail form button {opacity:.6;cursor:wait}
+@media(max-width:900px) {
+  #study .workColumns {grid-template-columns:minmax(0,1fr)}
+  #app #study:not([data-mode=work]) .examList, #app #study:not([data-mode=work]) aside:has(.examResources:empty) {display:none}
+  #study .workColumns {gap:16px}
+  #study .examPicker {display:block;width:100%;margin-bottom:12px;font-size:16px}
+  #study .examHero {padding:20px 22% 20px 19px}
+  #study .examHero .orbit {right:3%}
+}
+@media(max-width:590px) {
+  #app #study .pagehead {display:flex;align-items:center;justify-content:space-between;gap:8px}
+  #app #study .pagehead .flex {gap:6px}
+  #app #study .pagehead .btn {padding:10px;font-size:13px;gap:4px}
+  #study .workTools {align-items:stretch;flex-direction:column;gap:14px;margin:8px 0 16px;border-bottom:0}
+  #study .workTabs {border-bottom:1px solid var(--line)}
+  #study .workTools .switch {align-self:start;margin:0}
+  #study .studyStep {display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px;padding:12px 0}
+  #study .studyStep small {grid-column:2;gap:9px}
+  #study .studyStep small span {padding:0;background:none;min-width:0}
+  #study .examEditor form {grid-template-columns:minmax(0,1fr);gap:16px}
+  #study .examEditor footer {flex-direction:column;align-items:stretch}
+  #study .examEditor footer .btn {justify-content:center}
+  #app #study .studySources .btn {padding:8px 10px;gap:5px;font-size:13px}
+  #study .examMeta {flex-wrap:wrap}
+}
