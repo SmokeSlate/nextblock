@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 
-test('successful callback notifies WickCentral and closes its script-opened window',()=>{
+test('successful callback notifies Next Block and closes its script-opened window',()=>{
  const source=readFileSync(new URL('../public/pairing-complete.js',import.meta.url),'utf8'),timers=[],messages=[];let stored='',closed=0,click;
  class Channel{postMessage(value){messages.push(value);}close(){}}
  const button={hidden:true,addEventListener:(type,fn)=>{if(type==='click')click=fn;}},page={dataset:{pairingResult:'success',message:'Synced.'}};

@@ -3,7 +3,7 @@ import {spawnSync} from 'node:child_process';
 import {existsSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 process.chdir(fileURLToPath(new URL('..',import.meta.url)));
-const owner='SmokeSlate',name=process.argv[2]||'wickcentral';
+const owner='SmokeSlate',name=process.argv[2]||'nextblock';
 if(!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,80}$/.test(name))throw new Error('Invalid repository name');
 function run(program,args,{optional=false,capture=false}={}){const r=spawnSync(program,args,{encoding:'utf8',stdio:capture?'pipe':'inherit',shell:false});if(r.error||r.status!==0){if(optional)return null;throw new Error(r.error?.code==='ENOENT'?`${program} is not installed. See README.md.`:`${program} ${args[0]} failed. No public repository was created.`);}return capture?r.stdout.trim():true;}
 run('gh',['auth','status']);const login=run('gh',['api','user','--jq','.login'],{capture:true});

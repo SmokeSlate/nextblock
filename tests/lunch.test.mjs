@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {openDatabase} from '../server/db.mjs';
 import {parseSouthWeek,fetchSouthLunch,fetchSouthLunchHistory,upsertLunchRange,syncSouthLunch,backfillSouthLunch} from '../server/lunch.mjs';
-import {importFeed} from '../server/feeds.mjs';
+import {importFeed,syncFeeds} from '../server/feeds.mjs';
 import {lunchView} from '../server/lunch-ai.mjs';
 import {defaultConfig} from '../public/core/schedule.js';
 import {parseNorthMenuLines,structureNorthMenu,northHighlightItems,adjacentMenuDate,isClosedMenu} from '../public/core/lunch-menu.js';
@@ -24,12 +24,17 @@ test('South dining adapter keeps foods and holidays but drops station headings',
  ]);
 });
 
+test('unconfigured campus feeds skip network requests even during backfill',async()=>{
+ const result=await syncFeeds(null,{},{backfill:true});
+ assert.deepEqual(result,{school:{skipped:true},lunch:{skipped:true},'lunch-south':{skipped:true}});
+});
+
 test('South dining fetch is bounded to requested school weeks',async()=>{
  const urls=[];
  const fetchFn=async url=>{urls.push(url);return{ok:true,json:async()=>payload};};
- const result=await fetchSouthLunch({now:new Date('2026-09-09T12:00:00Z'),weeks:2,fetchFn});
+ const result=await fetchSouthLunch({now:new Date('2026-09-09T12:00:00Z'),weeks:2,fetchFn,baseUrl:'https://menus.example/school/demo/menu-type/lunch/'});
  assert.equal(urls.length,2);
- assert.match(urls[0],/south\/menu-type\/lunch\/2026\/09\/07\/$/);
+ assert.equal(urls[0],'https://menus.example/school/demo/menu-type/lunch/2026/09/07/');
  assert.match(urls[1],/2026\/09\/14\/$/);
  assert.equal(result.start,'2026-09-07');
  assert.equal(result.end,'2026-09-20');

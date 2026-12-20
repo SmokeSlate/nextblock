@@ -2,9 +2,9 @@
 
 The original WickCentral was used as inspiration (https://apps.apple.com/us/app/wickcentral/id6760505647), its implementation of the schedule was checked to confirm that this projects implementation was correct.
 
-The seven-day block rotation and weekday bell-time baseline were taken from the North Planner with details taken from WickCentral. The lunch calendar URL were gotten from the North Campus website (https://north.example).
+The seven-day rotation and bell times come from a school planner, with additional details from WickCentral. The campus labels and school domains in this repository are placeholders.
 
-North Campus and Google Classroom names identify the services being supported, not a sponsorship or official affiliation. The [bundled review calendar](config/north-2026-27-review.ics) uses [North's published 2026–27 dates](https://north.example/calendar). The [planner import](docs/PLANNER_IMPORT.md) documents the published schedule. No school PDF, school logo asset, user-uploaded photo, or font file is redistributed in this archive. App icons are original vector/polygon artwork, and interface icons are inline SVG paths.
+The project has no official affiliation with either school or Google Classroom. The [bundled calendar](config/north-2026-27-review.ics) contains school-year dates for review. The [planner import guide](docs/PLANNER_IMPORT.md) explains how the schedule was added. App icons are original artwork. Interface icons use inline SVG paths.
 
 There are no third-party JavaScript runtime packages. Node, SQLite, Docker base images and the optional Caddy proxy retain their own upstream licensing. The optional Python/Chromium rendering test requires separately installed developer tools and does not bundle their distributions.
 

@@ -47,6 +47,8 @@ APPS_SCRIPT_WEB_APP_URL=https://script.google.com/macros/s/DEPLOYMENT_ID/exec
 # https://script.google.com/a/macros/YOUR_SCHOOL_DOMAIN/s/DEPLOYMENT_ID/exec
 APPS_SCRIPT_SHARED_SECRET=generated-by-setup
 ALLOWED_GOOGLE_DOMAINS=north.example,south.example
+LUNCH_ICS_URL=
+SOUTH_LUNCH_URL=
 ADMIN_EMAILS=your-school-email@north.example
 CLOUDFLARE_TUNNEL_TOKEN=your-named-tunnel-token
 AUTOMATION_ENABLED=true
@@ -55,6 +57,10 @@ VAPID_PRIVATE_KEY=generated-by-setup
 VAPID_SUBJECT=https://schedule.your-domain.example/
 SCHOOL_ICS_URL=
 ```
+
+North and South are sample campus names. Replace the example domains with your own in the private `.env` file. Set `LUNCH_ICS_URL` to the North iCalendar feed and `SOUTH_LUNCH_URL` to the South weekly menu endpoint ending in `/menu-type/lunch`. The app appends `/YYYY/MM/DD/` for each Monday. Leave either URL blank to skip that feed.
+
+Existing deployments should back up the database and map the old school keys in `lunch.school` to `north` and `south` before syncing. Update clients that filter menus by school.
 
 Register the provider callbacks in the [deployment guide](DEPLOY.md). For Classroom and Google Calendar, follow [the Apps Script setup](docs/APPS_SCRIPT_SETUP.md). Install the pinned native llama.cpp binary and model, then start Docker:
 
@@ -122,7 +128,23 @@ npm run check
 npm test
 ```
 
-The server and Node tests use built-in Node modules.
+`npm test` runs the Node tests followed by the performance checks.
+Run `npm run test:perf` to run only the benchmarks. Each check verifies the
+result, warms up with 20 runs, then measures the median of 151 runs.
+
+| Operation | Time limit |
+| --- | ---: |
+| First 25 of 1,200 assignments | 2 ms |
+| Upcoming or completed assignments, 25 per page | 4 ms each |
+| First 25 of 500 tasks | 1 ms |
+| Calculate a week of classes | 0.5 ms |
+| Search 360 lunch menus across two schools | 6 ms |
+| Parse 100 iCalendar events | 6 ms |
+
+On pull requests, CI runs the same benchmarks against the base commit and the
+proposed merge on one runner. A slowdown also fails if it exceeds both 50%
+and 0.25 ms. Every run writes a table to the Actions summary. For same-repository
+PRs other than Dependabot, CI also updates one comment on the PR.
 
 The Apps Script bridge needs a real school account for end-to-end authorization testing. Local tests cover signatures, expiry, replay protection, pairing, account migration, Classroom replacement, and calendar plan generation.
 

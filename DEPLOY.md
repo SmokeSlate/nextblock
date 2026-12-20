@@ -26,6 +26,8 @@ GOOGLE_OAUTH_CLIENT_SECRET=your-google-web-client-secret
 APPS_SCRIPT_WEB_APP_URL=https://script.google.com/macros/s/DEPLOYMENT_ID/exec
 APPS_SCRIPT_SHARED_SECRET=keep-the-generated-value
 ALLOWED_GOOGLE_DOMAINS=north.example,south.example
+LUNCH_ICS_URL=
+SOUTH_LUNCH_URL=
 ADMIN_EMAILS=your-school-email@north.example
 CLOUDFLARE_TUNNEL_TOKEN=your-named-tunnel-token
 AUTOMATION_ENABLED=true
@@ -37,6 +39,10 @@ LLAMA_CPP_URL=http://127.0.0.1:11435
 LLAMA_CPP_MODEL=qwen3-4b-q4_k_m
 DEMO_MODE=false
 ```
+
+North and South are sample campus names. Replace the example domains with your own in the private `.env` file. Set `LUNCH_ICS_URL` to the North iCalendar feed and `SOUTH_LUNCH_URL` to the South weekly menu endpoint ending in `/menu-type/lunch`. The app appends `/YYYY/MM/DD/` for each Monday. Leave either URL blank to skip that feed.
+
+Existing deployments should back up the database and map the old school keys in `lunch.school` to `north` and `south` before syncing. Update clients that filter menus by school.
 
 Do not commit `.env` or paste its secrets into chat.
 

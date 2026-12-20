@@ -23,7 +23,7 @@ export function createEdgeProxy({backends,host='127.0.0.1',port=3012,probePath='
  if(endpoints.length===2&&endpoints[0].origin===endpoints[1].origin)throw new Error('WC backends must be distinct');
  const states=endpoints.map((url,index)=>({index,url,ready:false,checked:-Infinity,inflight:0,pending:null,controller:null,agent:new http.Agent({keepAlive:false,maxSockets:128})}));
  let closing=false,nextTie=0;
- function unavailable(res){if(res.headersSent){res.destroy();return;}res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'no-store','Retry-After':'2'});res.end('{"error":"WickCentral is temporarily unavailable. Please retry."}');}
+ function unavailable(res){if(res.headersSent){res.destroy();return;}res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'no-store','Retry-After':'2'});res.end('{"error":"Next Block is temporarily unavailable. Please retry."}');}
  function probe(state){
   if(state.pending)return state.pending;
   state.pending=new Promise(resolve=>{
