@@ -150,6 +150,7 @@ const defaults = {
 };
 const appleApp = navigator.userAgent.includes('NextBlock/Apple');
 const storageName = appleApp ? 'this app' : 'this browser';
+// Keep the original storage keys so upgrades retain saved themes and preferences.
 const prefKey = 'nextblock.beta.preferences';
 const libraryKey = 'nextblock.beta.themes.v1';
 const themeKeys = ['color', 'mode', 'compact', 'lightRail', 'modern', 'blockStyle', 'vivid'];
@@ -346,24 +347,8 @@ accountChannel?.addEventListener('message', ({ data: event }) => {
     } else refresh();
   }
 });
-function manageLink(section, label, symbol, compact = false) {
-  if (section !== 'admin')
-    return `<a class="manageLink" href="#settings/${section}">${icon(symbol)}${label}${icon('chevron')}</a>`;
-  const href = section === 'admin' || section === 'classes'
-    ? '/manage#' + section
-    : '/manage?section=' + section + '#settings';
-  return `<a class="manageLink ${compact ? 'btn flat' : ''}" href="${href}" target="_blank" rel="noopener noreferrer">${icon(symbol)}<span>${label}</span>${icon('external', 'tiny')}</a>`;
-}
-function accountTools() {
-  return panel(stack(
-    head('Account tools') +
-    manageLink('connections', 'Connections & calendar', 'link') +
-    manageLink('classes', 'Class links & visibility', 'book') +
-    manageLink('devices', 'Install app & notifications', 'bell') +
-    manageLink('developer', 'Access tokens & OAuth apps', 'settings') +
-    manageLink('privacy', 'Privacy, exports & account', 'shield') +
-    (data.person.admin ? manageLink('admin', 'Administration', 'shield') : '') +
-    small('Next Block ' + APP_VERSION + (client.csrf ? '' : ' · Full account access requires school sign-in.')), 4));
+function adminLink() {
+  return `<a class="manageLink btn flat" href="/manage#admin" target="_blank" rel="noopener noreferrer">${icon('shield')}<span>Administration</span>${icon('external', 'tiny')}</a>`;
 }
 function manualRow(entry) {
   const blocks = BLOCKS.map(b => `<option value="${b}" ${entry.block === b ? 'selected' : ''}>Block ${b}</option>`).join('');
@@ -779,7 +764,7 @@ function rail() {
   <section id="profileMenu" popover aria-label="Account options">
     <div class="profileName"><b>${esc(name)}</b>${data.person.email && name !== data.person.email ? sub(esc(data.person.email)) : ''}</div>
     ${btn(icon('users') + 'Profile settings', 'section:profile', 'flat')}
-    ${data.person.admin ? manageLink('admin', 'Administration', 'shield', true) : ''}
+    ${data.person.admin ? adminLink() : ''}
     ${btn(icon('link') + 'Connections', 'connections', 'flat')}
     ${btn(icon('settings') + 'Appearance', 'appearance', 'flat')}
     ${btn(icon('sync') + 'Refresh data', 'refresh', 'flat')}
@@ -2112,16 +2097,6 @@ function settingsSection(id) {
         15,
       ),
     );
-  if (id === 'all') {
-    return (
-      title('Settings', btn('Reset appearance', 'reset')) +
-      D(
-        'split settings',
-        stack(appearance() + views() + widgets() + blockSettings()) +
-          stack(accountTools() + account() + colorList() + tileColors()),
-      )
-    );
-  }
   const local = {
     profile: () => account() + guideLinks,
     appearance: () => appearance() + btn('Reset appearance', 'reset', 'flat'),
@@ -2132,7 +2107,6 @@ function settingsSection(id) {
   return local[id]?.() || '';
 }
 function settings() {
-
   const id = currentSection();
   const restricted = !['profile','appearance','colors'].includes(id);
   const remote = client.csrf
@@ -2259,30 +2233,6 @@ function detail(kind, k, n) {
   if (kind === 'notices') {
     heading = n!==undefined ? esc(data.courses[n].name) : 'Updates';
     body = streamPanel(k,n);
-  } else if (kind === 'connections') {
-    const person = data.person;
-    heading = 'Connections';
-    const status = person.syncStale ? 'Sync delayed' : person.bridgeConnected ? 'Connected' : 'Not connected';
-    body = stack(
-      D(
-        'connection',
-        h('Next Block', 3) + sub(esc(person.email)) + tag(client.csrf ? 'School account' : 'Personal token'),
-      ) +
-        D(
-          'connection',
-          row(h('Google Classroom', 3), tag(status)) +
-            sub(
-              person.syncError
-                ? esc(person.syncError)
-                : person.lastSync
-                  ? 'Last sync ' + new Date(person.lastSync).toLocaleString()
-                  : 'Apps Script',
-            ),
-        ) +
-        D('connection', h('Canvas', 3) + sub('Connect, replace your token or run a sync.')) +
-        manageLink('connections', 'Manage connections', 'link'),
-      16,
-    );
   } else if (kind === 'layouts') {
     heading = 'Day layout';
     body = D(
@@ -2747,9 +2697,6 @@ app.addEventListener('click', (e) => {
   }
   if (a === 'section') return openSection(k);
   if (['appearance', 'connections'].includes(a)) return openSection(a);
-  if (a === 'appearance')
-    return navigate('settings').then(() => $('.appearance')?.scrollIntoView({ block: 'nearest' }));
-  if (a === 'connections') return detail('connections');
   if (a === 'logout') {
     if (pendingTasks(data?.person.id).length && !confirm('Sign out and discard unsynced task edits?')) return;
     return signOut();

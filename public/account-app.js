@@ -105,7 +105,6 @@ function applyTheme(theme=data?.settings?.theme||'system'){if(embedded)return;
 function applyPwaBranding(){
  const appName=data?.pwa?.appName||data?.settings?.appName||'Next Block',revision=encodeURIComponent(`${appName}:${data?.pwa?.revision||'default'}`);
  // The host page owns the tab title when these forms are used in Settings.
- if(!embedded&&!accountSite)document.title=appName;
  const manifest=document.querySelector('link[rel="manifest"]');if(manifest){manifest.href=`/manifest.webmanifest?v=${revision}`;manifest.crossOrigin='use-credentials';}
  if(favicon){
   const hasCustomIcon=data?.pwa?.hasCustomIcon;
@@ -211,7 +210,8 @@ async function start(){
 function renderLogin(message){
  return management.login(message);
 }
-function frame(body){
+function frame(body,controls=''){
+ if(offline&&controls)body=controls+body;
  if(data.pending)body='<div class="banner" role="status">'+data.pending+(data.pending===1?' task change':' task changes')+' saved on this device, waiting to sync. '+h(data.failure||'')+'</div>'+body;
  return management.frame(body,data,tab,offline);
 }

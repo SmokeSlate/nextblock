@@ -358,7 +358,6 @@ test('first-party settings only builds the active section and exposes clearPaper
     themeThumb: () => '<i></i>',
     myThemes: () => '',
     accountFields: () => '',
-    accountTools: () => '',
     settingsMenu: () => '<nav></nav>',
     guideLinks: '',
     storageName: 'this browser',

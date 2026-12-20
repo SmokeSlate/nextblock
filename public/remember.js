@@ -1,5 +1,6 @@
 // Personal tokens stay on this device. IndexedDB can store a non-extractable
 // CryptoKey without converting either the key or token to a Web Storage string.
+// The original database name keeps existing device sign-ins available.
 const key = 'nextblock.beta.login';
 const lifetime = 30 * 86400000;
 function store(action) {

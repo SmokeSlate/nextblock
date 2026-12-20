@@ -37,7 +37,9 @@ try {
   await p.check('#offline-tasks');
   await p.waitForFunction(async()=>!!(await (await caches.match('/__wickcentral_private_snapshot__')).json()).taskOwner);
   await context.setOffline(true);
-  await p.goto(origin+'/?offline#reminders');
+  await p.goto(origin+'/?offline#today');
+  await p.waitForSelector('.daybook');
+  await p.click('a[href="#reminders"]');
   await p.click('[data-action="new-task"]');
   await p.fill('#task-title','Offline draft');
   await p.click('#task-form [type=submit]');
