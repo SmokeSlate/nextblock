@@ -81,11 +81,3 @@ window.addEventListener('storage', (event) => {
 window.addEventListener('pageshow', (event) => {
   if (event.persisted) sync();
 });
-
-export function takeLegacyToken() {
-  try {
-    const previous = sessionStorage.getItem('nextblock.beta.session');
-    sessionStorage.removeItem('nextblock.beta.session');
-    if (!version()) return previous;
-  } catch {}
-}

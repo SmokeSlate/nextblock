@@ -1,6 +1,6 @@
 # Next Block 2.0.0 in production
 
-For day-to-day use, see the [student guide](STUDENT_GUIDE.md). The directory name `beta` identifies the main web client. The former beta hostname redirects to production.
+For day-to-day use, see the [student guide](STUDENT_GUIDE.md). The dashboard lives in `public/`. Use the `beta` Git branch to test changes before merging them into the default branch. The former beta hostname redirects to production.
 
 ## Production routing
 
@@ -12,7 +12,7 @@ On the primary host, cloudflared still uses loopback ports 3005 and 3015. The sy
 
 See [SQLite standby and legacy routing](SQLITE_PRIMARY.md) for the backup checks and failover procedure.
 
-The live container retains its existing operational name, database volume and backup job. The December 15 release directory on the primary host is `/opt/wickcentral-ha/nextblock-2.0.0-20261215`. It holds the protected migration snapshot, deployment script and receipt. Use the main backend image for future releases. Ship the matching server, public, beta, Google Apps Script and font assets together. Do not start a second sync worker against the primary database.
+The live container retains its existing operational name, database volume and backup job. The December 15 release directory on the primary host is `/opt/wickcentral-ha/nextblock-2.0.0-20261215`. It holds the protected migration snapshot, deployment script and receipt. Use the main backend image for future releases. Ship the matching server, public, Google Apps Script and font assets together. Do not start a second sync worker against the primary database.
 
 ## Sign-in and administration
 
@@ -63,4 +63,4 @@ Both layouts put assignments below the schedule on narrow screens. Upcoming star
 
 ## Checks
 
-Run `npm test` and `npm run check`. With Playwright and Chromium available, run `node tests/browser/next-block-primary.mjs` to check school sign-in, admin permissions, same-origin writes and sign-out on an isolated demo database. Set `BETA_CHROME` to the local Chrome executable if needed. The management and beta browser suites exercise the separate development server and must use a local fixture, not the redirected beta URL.
+Run `npm test` and `npm run check`. With Playwright and Chromium available, run `node tests/browser/next-block-primary.mjs` to check school sign-in, admin permissions, same-origin writes and sign-out on an isolated demo database. Set `CHROMIUM` to the local Chrome executable if needed. Run `node tests/browser/offline-tasks.mjs` to check offline edits and sign-out.

@@ -30,7 +30,6 @@ function assignmentTiming(assignment) {
 }
 
 const api = document.documentElement.dataset.apiOrigin + '/api/v1/';
-export const firstParty = document.documentElement.hasAttribute('data-first-party');
 export async function siteSession() {
   const response = await fetch('/api/site/session', { cache: 'no-store', redirect: 'error' });
   if (response.status === 401) return null;
@@ -38,26 +37,6 @@ export async function siteSession() {
   return response.json();
 }
 export { siteLogout } from './core/device.js';
-export async function auth(route, binding, signal) {
-  const res = await fetch('/auth/' + route, {
-    method: 'POST',
-    credentials: 'same-origin',
-    cache: 'no-store',
-    redirect: 'error',
-    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000),
-    headers: { 'X-Next-Block': 'beta', ...(binding ? { 'X-Binding': binding } : {}) },
-  });
-  if (!res.ok) {
-    const message =
-      {
-        401: 'Sign-in expired. Please sign in again.',
-        403: 'Sign-in was cancelled or blocked. Please try again.',
-        429: 'Too many sign-in attempts. Wait a minute and try again.',
-      }[res.status] || 'Could not reach Next Block. Try again in a moment.';
-    throw Object.assign(new Error(message), { status: res.status });
-  }
-  return res.status === 200 ? res.json() : null;
-}
 export const monday = (date) => addDays(date, -((weekday(date) + 6) % 7));
 function taskRow(t, dueTime = t.due_time) {
   return {
@@ -96,31 +75,18 @@ export class Account {
 
   #token;
   #timePrefix;
-  #renewing;
-  #until;
   #lifetime = new AbortController();
   constructor(token) {
-    if (firstParty && token?.csrf) {
+    if (token?.csrf) {
       this.csrf = token.csrf;
-      return;
-    }
-    if (token?.binding) {
-      this.binding = token.binding;
-      this.#accept(token);
       return;
     }
     if (!/^wc_pat_[A-Za-z0-9_-]{43}$/.test(token))
       throw Error('Enter the full personal token starting with wc_pat_.');
     this.#token = token;
   }
-  #accept(session) {
-    if (!session || session.binding !== this.binding || !/^wc_oat_[A-Za-z0-9_-]{43}$/.test(session.access))
-      throw Object.assign(new Error('Sign-in expired. Please sign in again.'), { status: 401 });
-    this.#token = session.access;
-    this.#until = Date.now() + session.expiresIn;
-  }
   async remember() {
-    if (this.binding || !this.#token || this.remembered) return;
+    if (!this.#token || this.remembered) return;
     await rememberToken(this.#token, this.#lifetime.signal);
     this.remembered = true;
     loginChanged();
@@ -130,14 +96,6 @@ export class Account {
     this.#token = '';
   }
   async request(route, method = 'GET', data, timeout = 20000) {
-    if (this.binding && Date.now() >= this.#until - 45000) {
-      this.#renewing ??= auth('session', this.binding, this.#lifetime.signal)
-        .then((session) => this.#accept(session))
-        .finally(() => {
-          this.#renewing = null;
-        });
-      await this.#renewing;
-    }
     const headers = this.csrf ? { 'X-CSRF-Token': this.csrf } : { Authorization: 'Bearer ' + this.#token };
     if (data) headers['Content-Type'] = 'application/json';
     const res = await fetch((this.csrf ? '/api/site/v1/' : api) + route, {
@@ -152,7 +110,7 @@ export class Account {
     });
     if (!res.ok) {
       const messages = {
-        401: this.binding || this.csrf
+        401: this.csrf
           ? 'Your connection expired. Sign in again.'
           : 'The token is invalid, expired, or revoked. Connect again with a valid token.',
         403: 'Your account does not allow this action.',

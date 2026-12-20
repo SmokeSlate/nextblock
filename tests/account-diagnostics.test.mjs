@@ -9,7 +9,7 @@ import {createApp} from '../server/app.mjs';
 import {hash} from '../server/security.mjs';
 
 const NOW=Date.parse('2026-10-07T16:00:00Z');
-const env=()=>({demo:false,beta:false,secure:false,key:randomBytes(32),origin:'http://localhost:0',domains:['example.invalid'],admins:['student@example.invalid'],verifiedStudents:[],appsScriptUrl:'https://script.google.com/macros/s/example/exec',appsScriptSecret:'s'.repeat(48),schoolFeed:'',lunchFeed:''});
+const env=()=>({demo:false,secure:false,key:randomBytes(32),origin:'http://localhost:0',domains:['example.invalid'],admins:['student@example.invalid'],verifiedStudents:[],appsScriptUrl:'https://script.google.com/macros/s/example/exec',appsScriptSecret:'s'.repeat(48),schoolFeed:'',lunchFeed:''});
 
 function connectedFixture(t){
  const db=openDatabase(':memory:');seedDemo(db);t.after(()=>db.close());

@@ -25,8 +25,7 @@
     "native:macos:app": "bash native/NextBlock/build.sh mac",
     "native:android:app": "dotnet build native/WickCentral.App/WickCentral.App.csproj -p:TargetFrameworksOverride=net8.0-android",
     "native:ios:app": "bash native/NextBlock/build.sh simulator",
-    "native:app:smoke": "dotnet run --project native/WickCentral.Core.Smoke/WickCentral.Core.Smoke.csproj",
-    "design:preview": "node beta/server.mjs"
+    "native:app:smoke": "dotnet run --project native/WickCentral.Core.Smoke/WickCentral.Core.Smoke.csproj"
   },
   "dependencies": {
     "web-push": "^3.6.7"

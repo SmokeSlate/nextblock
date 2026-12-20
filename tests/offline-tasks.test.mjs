@@ -28,7 +28,7 @@ test('a lost response retries with the same UUID before dependent edits',async t
  const {id}=await queueTask('student','POST',null,{title:'Draft'});
  await queueTask('student','PATCH',id,{done:true});
  const requests=[];
- const lost=await syncTasks('student',[],async(method,key,fields)=>{
+ const lost=await syncTasks('student',[],async(_method,_key,fields)=>{
   requests.push(fields.client_id);
   throw new TypeError('offline');
  });
@@ -100,7 +100,7 @@ test('a second dashboard sees edits acknowledged while it waited for the sync lo
  const {id}=await queueTask('student','POST',null,{title:'Draft'});
  await queueTask('student','PATCH',id,{done:true});
  await queueTask('student','DELETE','old');
- const sync=()=>syncTasks('student',[{id:'old'}],async(method,id,fields)=>({id,...fields}));
+ const sync=()=>syncTasks('student',[{id:'old'}],async(_method,id,fields)=>({id,...fields}));
  const [first,second]=await Promise.all([sync(),sync()]);
  for(const state of [first,second]){
   assert.equal(state.pending,0);

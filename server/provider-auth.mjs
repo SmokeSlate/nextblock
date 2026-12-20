@@ -12,7 +12,7 @@ const callback=(env,provider)=>provider==='canvas'?canvasCallback(env):env.origi
 
 export function loginProviders(env){return {google:!env.demo&&!!env.googleOAuth,canvas:!env.demo&&!!env.canvasOAuth};}
 
-export function loginReturn(value,origin){
+function loginReturn(value,origin){
  if(!value)return '/';
  if(value==='/#settings')return value;
  if(!value.startsWith('/')||value.length>4096)throw new HttpError(400,'Invalid sign-in return page');

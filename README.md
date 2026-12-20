@@ -12,7 +12,7 @@ Use Node 22.16 or newer. Install the dependencies before running the demo.
 
 ```sh
 npm ci --ignore-scripts --omit=dev
-NEXT_BLOCK_SITE=true npm run demo
+npm run demo
 ```
 
 Open [http://localhost:3000](http://localhost:3000). See [local preview](docs/NEXT_BLOCK_PREVIEW.md) for PowerShell instructions.

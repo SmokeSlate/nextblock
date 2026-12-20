@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 
-const source = readFileSync(new URL('../beta/app.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
 function section(start, end) {
   const offset = source.indexOf(start);
   const limit = source.indexOf(end, offset);
@@ -58,7 +58,7 @@ test('Work redraws when a deadline passes and leaves open dialogs alone', () => 
   assert.deepEqual(renders, [true]);
 });
 
-test('beta work dates retain the short default and custom heading formats', () => {
+test('work dates retain the short default and custom heading formats', () => {
   const pretty = runInNewContext(section('const dueDateFormat', 'const dayName') + 'pretty');
   assert.equal(pretty('2026-09-22'), 'Tue, Sep 22');
   assert.equal(pretty('2026-09-22', { weekday: 'long' }), 'Tuesday');

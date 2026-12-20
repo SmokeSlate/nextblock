@@ -247,7 +247,7 @@ test('API v1 lunch endpoint reads past menus by start, end, and school ranges',a
 });
 
 test('a delegated admin cannot access courses with settings alone',async t=>{
- const {db,call}=await fixture(t);
+ const {call}=await fixture(t);
  const issue=async scopes=>(await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Limited',scopes}})).json()).token;
  const bearer=await issue(['settings:write']);
  const path='/api/v1/settings';

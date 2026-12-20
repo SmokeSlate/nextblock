@@ -21,7 +21,7 @@ export function config(v){object(v); const out={schoolName:text(v.schoolName,100
  if(!Array.isArray(v.resourceLinks)||v.resourceLinks.length>12)fail('Use at most 12 resource links');
  out.resourceLinks=v.resourceLinks.map(l=>({title:text(l.title,80),url:httpsUrl(l.url)}));return out;
 }
-export function httpsUrl(s){text(s,2048);let u;try{u=new URL(s);}catch{fail('Invalid URL');}if(u.protocol!=='https:'||u.username||u.password)fail('Use an HTTPS URL without credentials');return u.href;}
+function httpsUrl(s){text(s,2048);let u;try{u=new URL(s);}catch{fail('Invalid URL');}if(u.protocol!=='https:'||u.username||u.password)fail('Use an HTTPS URL without credentials');return u.href;}
 export function exception(v){object(v);const out={date:date(v.date),label:text(v.label,200),kind:v.kind};
  if(!['closed','special'].includes(v.kind))fail('Invalid exception kind');
  for(const k of ['countsForRotation','instructional'])if(v[k]!==undefined)out[k]=boolean(v[k]);
@@ -51,8 +51,6 @@ export function settings(v,{partialBlocks=false}={}){object(v);const out={};
  if(v.density!==undefined){if(!['comfortable','compact'].includes(v.density))fail('Invalid display density');out.density=v.density;}
  if(v.palette!==undefined){if(!['evergreen','rose-sage','dusk-gold'].includes(v.palette))fail('Invalid color palette');out.palette=v.palette;}
  for(const key of ['offlineSchedule','automaticBugReports','fullAssignmentPage'])if(v[key]!==undefined)out[key]=boolean(v[key]);
- if(v.setupVersion!==undefined){if(!Number.isInteger(v.setupVersion)||v.setupVersion<0||v.setupVersion>1)fail('Invalid setup version');out.setupVersion=v.setupVersion;}
- if(v.setupStage!==undefined){if(!['profile','classes','schedule'].includes(v.setupStage))fail('Invalid setup stage');out.setupStage=v.setupStage;}
  for(const key of ['blockNames','rooms'])if(v[key]!==undefined){
   object(v[key]);out[key]={};
   for(const b of BLOCKS)if(!partialBlocks||Object.hasOwn(v[key],b))out[key][b]=text(v[key][b]||'',100,true);

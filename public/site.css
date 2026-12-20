@@ -419,14 +419,6 @@ a {
     animation: periodElapsed var(--remaining) linear forwards;
   }
 }
-#app .dot {
-  background: var(--warm);
-  height: 7px;
-  width: 7px;
-  border-radius: 50%;
-  display: inline-block;
-  flex: none;
-}
 #app .badge,
 #app .paint {
   --strength: 54%;
@@ -618,9 +610,6 @@ a {
   padding: 16px 19px;
   line-height: 1.55;
 }
-#app .dim {
-  color: var(--dim);
-}
 #app .color {
   width: 26px;
   height: 26px;
@@ -638,10 +627,6 @@ a {
 }
 #app .field:focus {
   outline: 2px solid var(--accent);
-}
-#app .narrow {
-  max-width: 760px;
-  margin: auto;
 }
 #app .boardcard {
   border-radius: 15px;
@@ -1518,9 +1503,6 @@ a {
 }
 #app .workarea > * {
   max-width: 1410px;
-}
-#app .workarea > .narrow {
-  max-width: 790px;
 }
 #app .pagehead {
   flex-wrap: wrap;

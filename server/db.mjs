@@ -4,7 +4,7 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {initAutomation} from './automation/store.mjs';
 import {defaultConfig} from '../public/core/schedule.js';
-export const defaultSettings=()=>({grade:'',lunchVariant:'',lunchOrderDays:{},theme:'system',density:'comfortable',appName:'Next Block',offlineSchedule:false,automaticBugReports:true,setupVersion:0,setupStage:'profile',blockNames:{},rooms:{},courseBlocks:{}});
+export const defaultSettings=()=>({grade:'',lunchVariant:'',lunchOrderDays:{},theme:'system',density:'comfortable',appName:'Next Block',offlineSchedule:false,automaticBugReports:true,blockNames:{},rooms:{},courseBlocks:{}});
 export function openDatabase(file){
  if(file!==':memory:')mkdirSync(path.dirname(file),{recursive:true,mode:0o700});
  const db=new DatabaseSync(file);db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');

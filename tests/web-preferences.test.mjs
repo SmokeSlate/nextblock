@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 
-const source = readFileSync(new URL('../beta/app.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
 
 function section(start, end) {
   const offset = source.indexOf(start);
@@ -151,7 +151,6 @@ test('in-place schedule, layout, and motion preferences persist without tearing 
     prefs,
     inPlacePrefs: mod.inPlacePrefs,
     page: 'settings',
-    firstParty: true,
     savingSettings: false,
     writePending: false,
     currentSection: () => 'schedule',
@@ -236,7 +235,6 @@ test('first-party appearance updates refresh only settingsContent without rebuil
     prefs,
     inPlacePrefs: mod.inPlacePrefs,
     page: 'settings',
-    firstParty: true,
     savingSettings: false,
     writePending: false,
     currentSection: () => 'appearance',
@@ -270,14 +268,12 @@ test('first-party appearance updates refresh only settingsContent without rebuil
   assert.deepEqual(compactInput.classList.added, ['switched']);
 });
 
-test('systemDark and theme storage events do not wipe unrelated settings sections or dirty standalone forms', () => {
+test('systemDark and theme storage events do not wipe unrelated settings sections', () => {
   const listeners = new Map();
   let renderCount = 0;
   let sectionRefreshCount = 0;
   let themeCount = 0;
   let sectionId = 'profile';
-  let firstParty = true;
-  let dirty = false;
 
   const storageCode = section("window.addEventListener('storage'", 'function settingsSection');
   const darkCode = section("systemDark.addEventListener('change'", 'function tick()');
@@ -296,12 +292,8 @@ test('systemDark and theme storage events do not wipe unrelated settings section
     data: {},
     page: 'settings',
     prefs: { mode: 'System' },
-    get firstParty() {
-      return firstParty;
-    },
     currentSection: () => sectionId,
     $: () => null,
-    hasDirtySettingsForm: () => dirty,
     refreshSettingsSection() {
       if (!['appearance', 'colors'].includes(sectionId)) return false;
       sectionRefreshCount++;
@@ -329,18 +321,6 @@ test('systemDark and theme storage events do not wipe unrelated settings section
   assert.equal(renderCount, 0);
   assert.equal(sectionRefreshCount, 2);
 
-  // Standalone settings with dirty form: avoids wiping unsaved edits while still applying theme().
-  firstParty = false;
-  dirty = true;
-  listeners.get('window:storage')({ key: 'nextblock.beta.themes.v1' });
-  listeners.get('dark:change')();
-  assert.equal(renderCount, 0);
-  assert.equal(themeCount, 2);
-
-  // Standalone settings with clean form: re-renders to refresh light/dark picker and saved themes.
-  dirty = false;
-  listeners.get('dark:change')();
-  assert.equal(renderCount, 1);
 });
 
 test('first-party settings only builds the active section and exposes clearPaper only for custom backgrounds', () => {
@@ -358,7 +338,6 @@ test('first-party settings only builds the active section and exposes clearPaper
     tileKeys: mod.tileKeys,
     layouts: ['Tile Kit'],
     prefs,
-    firstParty: true,
     client: { csrf: 'token' },
     data: { person: { name: 'Alex', email: 'alex@example.invalid' }, updated: new Date(), presentation: { nameForBlock: (b) => 'Block ' + b } },
     currentSection: () => current,
@@ -423,58 +402,6 @@ test('first-party settings only builds the active section and exposes clearPaper
   prefs.paperLight = '#d8e8ff';
   const withCustom = settingsSection('appearance');
   assert.equal(withCustom.includes('data-action="clearPaper"'), true);
-});
-
-test('hasDirtySettingsForm detects focus, edited fields, and manual class row changes', () => {
-  const code = section('function hasDirtySettingsForm()', "window.addEventListener('storage'") + '; hasDirtySettingsForm';
-  let active = null;
-  let forms = [];
-  let savedManual = [{ id: 'manual:1' }];
-  const hasDirty = runInNewContext(code, {
-    app: { querySelectorAll: () => forms },
-    document: { get activeElement() { return active; } },
-    data: { settings: { get manualClasses() { return savedManual; } } },
-  });
-
-  const makeForm = ({ id, elements = [], rows = [] }) => ({
-    id,
-    elements,
-    contains(el) {
-      return el === this || elements.includes(el);
-    },
-    querySelectorAll: () => rows,
-  });
-
-  const nameInput = { tagName: 'INPUT', value: 'Alex', defaultValue: 'Alex' };
-  const gradeSelect = {
-    tagName: 'SELECT',
-    value: '10',
-    options: [
-      { value: '', defaultSelected: false },
-      { value: '10', defaultSelected: true },
-      { value: '11', defaultSelected: false },
-    ],
-  };
-  const accountForm = makeForm({ id: 'accountSettings', elements: [nameInput, gradeSelect] });
-  const blockForm = makeForm({ id: 'blockSettings', rows: [{ dataset: { manualId: 'manual:1' } }] });
-  forms = [accountForm, blockForm];
-
-  assert.equal(hasDirty(), false);
-
-  active = nameInput;
-  assert.equal(hasDirty(), true);
-  active = null;
-
-  nameInput.value = 'Jordan';
-  assert.equal(hasDirty(), true);
-  nameInput.value = 'Alex';
-
-  gradeSelect.value = '11';
-  assert.equal(hasDirty(), true);
-  gradeSelect.value = '10';
-
-  forms = [accountForm, makeForm({ id: 'blockSettings', rows: [{ dataset: { manualId: 'manual:1' } }, { dataset: { manualId: 'manual:2' } }] })];
-  assert.equal(hasDirty(), true);
 });
 
 test('readableShade memoizes repeated lookups and bounds cache size', () => {

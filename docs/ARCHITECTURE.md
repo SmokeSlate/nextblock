@@ -17,7 +17,7 @@ Central Apps Script web app
         `---- dedicated Google Calendar writes
 ```
 
-The production origin is `https://nextblock.fyi`. The main interface lives in `beta/`. The server publishes the privacy policy and terms from `docs/site/` via `beta/guides.mjs`. The remaining documentation stays outside the public route table.
+The production origin is `https://nextblock.fyi`. The main interface lives in `public/`. The server publishes the privacy policy and terms from `docs/site/` via `server/guides.mjs`. The remaining documentation stays outside the public route table.
 
 `server/app.mjs` is the browser and HTTP boundary. `server/provider-auth.mjs` owns Google and Canvas sign-in, provider callbacks, and identity linking. `server/apps-script.mjs` owns bridge pairing, snapshot validation, and import. `server/db.mjs` owns the schema. `server/security.mjs` handles encryption, cookies, request limits, and constant-time secret comparison. `public/core/schedule.js` is shared by browser schedule rendering and server calendar generation.
 

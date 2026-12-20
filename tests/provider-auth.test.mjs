@@ -20,7 +20,7 @@ const session=response=>cookie(response,'wickcentral_session');
 
 async function fixture(t,options={}){
  const db=openDatabase(':memory:');
- const env=environment({APP_ORIGIN:'http://127.0.0.1',TOKEN_ENCRYPTION_KEY:randomBytes(32).toString('base64'),DEMO_MODE:'false',BETA_MODE:'false',ALLOWED_GOOGLE_DOMAINS:'example.invalid',ADMIN_EMAILS:options.admin||'',VERIFIED_STUDENT_EMAILS:options.admin||'',CANVAS_ORIGIN:canvasOrigin,CANVAS_OAUTH_CLIENT_ID:'canvas-key',CANVAS_OAUTH_CLIENT_SECRET:'canvas-secret',GOOGLE_OAUTH_CLIENT_ID:'google-key',GOOGLE_OAUTH_CLIENT_SECRET:'google-secret',APPS_SCRIPT_WEB_APP_URL:'https://script.google.com/macros/s/deployment/exec',APPS_SCRIPT_SHARED_SECRET:'s'.repeat(48),BACKGROUND_SYNC:'false'});
+ const env=environment({APP_ORIGIN:'http://127.0.0.1',TOKEN_ENCRYPTION_KEY:randomBytes(32).toString('base64'),DEMO_MODE:'false',ALLOWED_GOOGLE_DOMAINS:'example.invalid',ADMIN_EMAILS:options.admin||'',VERIFIED_STUDENT_EMAILS:options.admin||'',CANVAS_ORIGIN:canvasOrigin,CANVAS_OAUTH_CLIENT_ID:'canvas-key',CANVAS_OAUTH_CLIENT_SECRET:'canvas-secret',GOOGLE_OAUTH_CLIENT_ID:'google-key',GOOGLE_OAUTH_CLIENT_SECRET:'google-secret',APPS_SCRIPT_WEB_APP_URL:'https://script.google.com/macros/s/deployment/exec',APPS_SCRIPT_SHARED_SECRET:'s'.repeat(48),BACKGROUND_SYNC:'false'});
  const oauth={google:new Map(),canvas:new Map()},requests=[];
  const providerFetch=async(url,{body,headers,redirect})=>{
   requests.push([url.href,body?.get('grant_type')||headers?.Authorization]);assert.equal(redirect,'error');

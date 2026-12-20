@@ -1,7 +1,7 @@
 import {addDays,schoolDate,validDate,weekday} from '../public/core/schedule.js';
 import {getConfig,transaction} from './db.mjs';
 
-export const SOUTH_LUNCH_API='https://api.south.example/menu/api/weeks/school/south/menu-type/lunch';
+const SOUTH_LUNCH_API='https://api.south.example';
 const southSyncLocks=new WeakMap();
 
 export function parseSouthWeek(payload,{start=null,end=null}={}){
@@ -41,10 +41,6 @@ export function upsertLunchRange(db,school,rows,start,end,updatedAt=Date.now(),{
  const upsert=db.prepare('INSERT INTO lunch(school,date,items,updated_at) VALUES(?,?,?,?) ON CONFLICT(school,date) DO UPDATE SET items=excluded.items,updated_at=excluded.updated_at WHERE lunch.items!=excluded.items');
  for(const [date,items] of valid)upsert.run(school,date,JSON.stringify(items),updatedAt);
  return valid.size;
-}
-
-export function replaceLunchRange(db,school,rows,start,end,updatedAt=Date.now(),options={}){
- return transaction(db,()=>upsertLunchRange(db,school,rows,start,end,updatedAt,options));
 }
 
 async function fetchSouthWeek(monday,{fetchFn=fetch,baseUrl=SOUTH_LUNCH_API}={}){

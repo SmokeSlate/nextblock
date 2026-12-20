@@ -28,13 +28,12 @@ async function runBackground({aiOnly=false}={}){
   if(env.background&&!aiOnly){if(now-lastFeeds>15*60000){lastFeeds=now;await syncFeeds(db,env);}await notifications.tick();await nativePush.tick();}
   if(env.aiBackground){
    await formatNextLunchMonth(db,env,{now});
-   if(aiOnly&&env.beta)await formatNextLunchMonth(db,env,{now:Date.now()});
   }
  }catch(error){diagnostics.recordServerError(error,{operation:aiOnly?'background-ai':'background-sync'});}finally{busy=false;}
 }
 const timer=setInterval(()=>void runBackground(),60000);timer.unref();
 const initialTimer=setTimeout(()=>void runBackground({aiOnly:true}),1000);initialTimer.unref();
 let closing=false;
-async function close(){if(closing)return;closing=true;clearInterval(timer);clearTimeout(initialTimer);await Promise.all([new Promise(resolve=>server.close(resolve)),worker.stop(),canvas.stop()]);while(busy)await new Promise(r=>setTimeout(r,50));db.close();process.exit(0);}
+async function close(){if(closing)return;closing=true;clearInterval(timer);clearTimeout(initialTimer);worker.stop();await Promise.all([new Promise(resolve=>server.close(resolve)),canvas.stop()]);while(busy)await new Promise(r=>setTimeout(r,50));db.close();process.exit(0);}
 process.on('SIGTERM',()=>{void close();});process.on('SIGINT',()=>{void close();});
 process.on('unhandledRejection',error=>diagnostics.recordServerError(error,{operation:'unhandled-rejection'}));

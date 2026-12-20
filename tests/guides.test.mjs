@@ -9,7 +9,7 @@ import { seedDemo } from '../server/demo.mjs';
 test('Next Block publishes only the policies, without a session',async t=>{
   const db=openDatabase(':memory:');
   seedDemo(db);
-  const server=createApp(db,{demo:true,nextBlock:true,origin:'https://nextblock.fyi',
+  const server=createApp(db,{demo:true,origin:'https://nextblock.fyi',
     key:randomBytes(32),domains:['example.invalid'],admins:[],verifiedStudents:[],canvasReady:false,automation:false});
   server.listen(0,'127.0.0.1');
   await once(server,'listening');

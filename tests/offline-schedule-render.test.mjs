@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {schedulePresentation} from '../public/core/schedule-presentation.js';
 
-const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+const source=readFileSync(new URL('../public/account-app.js',import.meta.url),'utf8');
 const helpers=source.slice(source.indexOf('const visibleCourses='),source.indexOf('const disabled='));
 
-test('classic schedule builds one block index per bootstrap and refreshes names and rooms',()=>{
+test('offline schedule builds one block index per bootstrap and refreshes names and rooms',()=>{
  let builds=0;
  const render=new Function('schedulePresentation',`
   let data;

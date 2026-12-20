@@ -113,18 +113,37 @@ test('Apps Script removes one-shot setup triggers before running the full sync',
  vm.createContext(context);vm.runInContext(readFileSync(new URL('../google-apps-script/Code.gs',import.meta.url),'utf8'),context);let installed=0,synced=0;context.installSyncTrigger_=()=>installed++;context.syncWickCentral=force=>{assert.equal(force,true);synced++;return{ok:true};};
  assert.deepEqual(context.syncWickCentralOnce(),{ok:true});assert.equal(installed,1);assert.equal(synced,1);assert.deepEqual(triggers,[recurring]);assert.equal(values.SYNC_QUEUED_AT,undefined);
 });
-test('Apps Script replaces an old schedule with exactly one one-minute trigger',()=>{const values={},old={getHandlerFunction:()=> 'syncWickCentral',getUniqueId:()=> 'old'},other={getHandlerFunction:()=> 'somethingElse',getUniqueId:()=> 'other'};let triggers=[old,other],minutes=0,created=0;const properties={getProperty:key=>values[key]||null,setProperty:(key,value)=>values[key]=value,setProperties:value=>Object.assign(values,value),deleteProperty:key=>delete values[key]};const context={PropertiesService:{getUserProperties:()=>properties},ScriptApp:{getProjectTriggers:()=>triggers,newTrigger:handler=>{assert.equal(handler,'syncWickCentral');return{timeBased:()=>({everyMinutes:value=>{minutes=value;return{create:()=>{created++;const trigger={getHandlerFunction:()=>handler,getUniqueId:()=> 'new'};triggers.push(trigger);return trigger;}};}})};},deleteTrigger:trigger=>triggers=triggers.filter(item=>item!==trigger)}};vm.createContext(context);vm.runInContext(readFileSync(new URL('../google-apps-script/Code.gs',import.meta.url),'utf8'),context);context.installSyncTrigger_();assert.equal(minutes,1);assert.equal(created,1);assert.equal(values.SYNC_TRIGGER_MINUTES,'1');assert.equal(values.SYNC_TRIGGER_ID,'new');assert.deepEqual(triggers.map(trigger=>trigger.getUniqueId()).sort(),['new','other']);context.installSyncTrigger_();assert.equal(created,1);});
-test('Apps Script replaces a recurring trigger created by an older bootstrap',()=>{
- const values={SYNC_TRIGGER_MINUTES:'1',SYNC_TRIGGER_SCHEMA:'1'},old={getHandlerFunction:()=> 'syncWickCentral',getUniqueId:()=> 'old'};let triggers=[old],created=0;
- const properties={getProperty:key=>values[key]||null,setProperty:(key,value)=>values[key]=value,setProperties:value=>Object.assign(values,value),deleteProperty:key=>delete values[key]};
- const context={PropertiesService:{getUserProperties:()=>properties},ScriptApp:{
-  getProjectTriggers:()=>triggers,
-  newTrigger:handler=>({timeBased:()=>({everyMinutes:()=>({create:()=>{created++;const trigger={getHandlerFunction:()=>handler,getUniqueId:()=> 'new'};triggers.push(trigger);return trigger;}})})}),
-  deleteTrigger:trigger=>{triggers=triggers.filter(item=>item!==trigger);}
- }};
- vm.createContext(context);vm.runInContext(readFileSync(new URL('../google-apps-script/Code.gs',import.meta.url),'utf8'),context);
- context.installSyncTrigger_();
- assert.equal(created,1);assert.equal(values.SYNC_TRIGGER_SCHEMA,'9');assert.deepEqual(triggers.map(trigger=>trigger.getUniqueId()),['new']);
+test('Apps Script upgrades missing and outdated trigger settings once',()=>{
+ for(const values of [{},{SYNC_TRIGGER_MINUTES:'1',SYNC_TRIGGER_SCHEMA:'1'}]){
+  const trigger=(handler,id)=>({getHandlerFunction:()=>handler,getUniqueId:()=>id});
+  let triggers=[trigger('syncWickCentral','old'),trigger('somethingElse','other')],created=0;
+  const properties={
+   getProperty:key=>values[key]||null,setProperty:(key,value)=>values[key]=value,
+   setProperties:value=>Object.assign(values,value),deleteProperty:key=>delete values[key]
+  };
+  const context={PropertiesService:{getUserProperties:()=>properties},ScriptApp:{
+   getProjectTriggers:()=>triggers,
+   newTrigger:handler=>({timeBased:()=>({everyMinutes:minutes=>({create:()=>{
+    assert.equal(handler,'syncWickCentral');
+    assert.equal(minutes,1);
+    created++;
+    const replacement=trigger(handler,'new');
+    triggers.push(replacement);
+    return replacement;
+   }})})}),
+   deleteTrigger:item=>{triggers=triggers.filter(t=>t!==item);}
+  }};
+  vm.createContext(context);
+  vm.runInContext(readFileSync(new URL('../google-apps-script/Code.gs',import.meta.url),'utf8'),context);
+  context.installSyncTrigger_();
+  assert.equal(created,1);
+  assert.equal(values.SYNC_TRIGGER_MINUTES,'1');
+  assert.equal(values.SYNC_TRIGGER_SCHEMA,'9');
+  assert.equal(values.SYNC_TRIGGER_ID,'new');
+  assert.deepEqual(triggers.map(t=>t.getUniqueId()).sort(),['new','other']);
+  context.installSyncTrigger_();
+  assert.equal(created,1);
+ }
 });
 test('Apps Script preserves the existing recurring trigger when replacement creation fails',()=>{
  const values={SYNC_TRIGGER_MINUTES:'1',SYNC_TRIGGER_SCHEMA:'6'},old={getHandlerFunction:()=> 'syncWickCentral',getUniqueId:()=> 'old'};let triggers=[old],deleted=0;
@@ -169,7 +188,6 @@ test('hosted runtime retries transient Google read failures',()=>{
  const rows=context.paged_(()=>{calls++;if(calls===1)throw new Error('Service unavailable: Classroom backend');return{courses:[{id:'1'}]};},'courses');
  assert.equal(calls,2);assert.equal(rows.length,1);assert.equal(rows[0].id,'1');assert.deepEqual(sleeps,[500]);
 });
-test('hosted Apps Script runtime is versioned and signed with the bridge secret',()=>{const secret='s'.repeat(48),runtime=appsScriptRuntime(secret);assert.match(runtime.source,new RegExp('^/\\* WICKCENTRAL_RUNTIME:'+runtime.version.replaceAll('.','\\.')+' \\*/'));assert.equal(runtime.signature,createHmac('sha256',secret).update(runtime.source).digest('hex'));assert.match(runtime.source,/function runSyncCycle_\(\)/);});
 function setup(t){const db=openDatabase(':memory:');seedDemo(db);t.after(()=>db.close());return{db,env:{origin:'https://wick.example',secure:true,key:randomBytes(32),domains:['example.invalid'],verifiedStudents:[],admins:[],appsScriptUrl:'https://script.google.com/macros/s/deployment/exec',appsScriptSecret:'s'.repeat(48),automation:true,llamaModel:'qwen3-4b-q4_k_m'}};}
 function request(env,kind,payload,{nonce='n'.repeat(32),timestamp=NOW,signature}={}){const raw=JSON.stringify({version:1,timestamp,nonce,kind,payload}),signed=signature??createHmac('sha256',env.appsScriptSecret).update(raw).digest('hex'),req=Readable.from([raw]);req.headers={'content-type':'application/json','x-wickcentral-signature':signed};return req;}
 async function pair(db,env,googleProfile={}){const start=beginAppsScriptPairing(db,env),payload=await authenticateAppsScriptRequest(db,env,request(env,'pair',{state:start.state,email:'student@example.invalid',name:'Alex Student',...googleProfile}), 'pair',{now:NOW});const result=pairAppsScriptUser(db,env,payload);return{start,result};}

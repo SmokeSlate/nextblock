@@ -1,4 +1,4 @@
-export const OFFLINE_SNAPSHOT_VERSION=1;
+const OFFLINE_SNAPSHOT_VERSION=1;
 export const OFFLINE_SNAPSHOT_MAX_AGE=24*60*60*1000;
 
 const object=value=>value&&typeof value==='object'&&!Array.isArray(value);
@@ -17,7 +17,7 @@ export function createOfflineSnapshot({data,includeTasks=false,blockNames={},roo
   config:data.config,
   exceptions:data.exceptions,
   settings:{
-   grade:text(settings.grade),lunchVariant:text(settings.lunchVariant),lunchOrderDays:{...(settings.lunchOrderDays||{})},theme:text(settings.theme||'system'),palette:text(settings.palette||'evergreen'),density:settings.density==='compact'?'compact':'comfortable',appName:text(settings.appName||'Next Block'),offlineSchedule:true,fullAssignmentPage:settings.fullAssignmentPage??!!data.beta,
+   grade:text(settings.grade),lunchVariant:text(settings.lunchVariant),lunchOrderDays:{...(settings.lunchOrderDays||{})},theme:text(settings.theme||'system'),palette:text(settings.palette||'evergreen'),density:settings.density==='compact'?'compact':'comfortable',appName:text(settings.appName||'Next Block'),offlineSchedule:true,fullAssignmentPage:!!settings.fullAssignmentPage,
    blockNames:{...blockNames},rooms:{...rooms},courseBlocks:{},automaticBugReports:false
   },
   firstName:text(data.user?.name).trim().split(/\s+/)[0]||'Student',
@@ -26,7 +26,7 @@ export function createOfflineSnapshot({data,includeTasks=false,blockNames={},roo
    course_name:text(item.course_name),source:item.source==='canvas'?'canvas':'classroom',course_visibility:'visible',manual_completion_allowed:false,manual_completed_at:null,completion_url:item.completion_url?text(item.completion_url):null
   })),
   lunch:(data.lunch||[]).map(menu=>({school:text(menu.school),date:text(menu.date),items:Array.isArray(menu.items)?menu.items.map(text):[],summary:text(menu.summary),updated_at:Number(menu.updated_at)||0})),
-  demo:!!data.demo,beta:!!data.beta,serverNow:data.demo?text(data.serverNow):''
+  demo:!!data.demo,serverNow:data.demo?text(data.serverNow):''
  };
 }
 
@@ -37,7 +37,7 @@ export function restoreOfflineSnapshot(snapshot,{now=Date.now()}={}){
   config:snapshot.config,exceptions:snapshot.exceptions,settings:snapshot.settings,
   user:{id:'offline',name:text(snapshot.firstName)||'Student',studentVerified:false,admin:false},
   courses:[],assignments:snapshot.assignments,taskOwner:snapshot.taskOwner,tasks:Array.isArray(snapshot.tasks)?snapshot.tasks:[],lunch:snapshot.lunch,announcements:[],feedStatus:[],removedCourses:[],
-  demo:!!snapshot.demo,beta:!!snapshot.beta,serverNow:text(snapshot.serverNow),savedAt:snapshot.savedAt
+  demo:!!snapshot.demo,serverNow:text(snapshot.serverNow),savedAt:snapshot.savedAt
  };
 }
 
@@ -75,7 +75,7 @@ export async function queueTask(owner, method, id, fields) {
   return change;
  });
 }
-export function applyChanges(tasks, changes) {
+function applyChanges(tasks, changes) {
  const rows = new Map(tasks.map(task => [task.id, task]));
  for (const {id, method, fields, created} of changes) {
   if (method === 'DELETE') rows.delete(id);

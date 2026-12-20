@@ -25,11 +25,11 @@ function schoolInstant(date,time){
  return new Date(schoolTimes.get(key));
 }
 export function desiredEvents(db,env,userId,{now=Date.now(),days=60}={}){
- const user=db.prepare('SELECT * FROM users WHERE id=?').get(userId);if(!user)throw new HttpError(404,'Account not found');
+ const user=db.prepare('SELECT settings FROM users WHERE id=?').get(userId);if(!user)throw new HttpError(404,'Account not found');
  const p=profile(db,env,userId),config=getConfig(db),settings=JSON.parse(user.settings),courses=calendarCourses(db,userId),problems=readiness(config,settings,p.prefs,courses);
  if(problems.length)throw new HttpError(409,problems.join(' '));
  const today=schoolDate(new Date(now)),start=addDays(today,-7),end=addDays(today,Math.max(1,Math.min(days,90))),exceptions=getExceptions(db);
- const presentation=schedulePresentation(settings,courses),menus=new Map(db.prepare("SELECT date,items,updated_at FROM lunch WHERE school='north' AND date>=? AND date<=?").all(start,end).map(r=>[r.date,r]));
+ const presentation=schedulePresentation(settings,courses),menus=new Map(db.prepare("SELECT date,items FROM lunch WHERE school='north' AND date>=? AND date<=?").all(start,end).map(r=>[r.date,r]));
  const events=[];
  const add=(uid,category,date,summary,begin,finish,description='',location='')=>events.push({uid,category,date,body:{summary,description,location,start:calendarTime(begin,date),end:calendarTime(finish,date,1),transparency:category==='assignment'?'transparent':'opaque'}});
  for(let date=start;date<=end;date=addDays(date,1)){
@@ -54,25 +54,24 @@ export function desiredEvents(db,env,userId,{now=Date.now(),days=60}={}){
   }
  }
  const unique=new Set();for(const e of events){if(unique.has(e.uid))throw new HttpError(409,'Duplicate logical event id; no calendar changes were saved.');unique.add(e.uid);}
- return {events,start,end};
+ return {events,start,end,ownerTag:p.owner_tag};
 }
 export function reconcileLocal(db,env,userId,options={}){
  // Generate the complete window before changing any stored events. A source/config failure cannot wipe it.
- const {events,start,end}=desiredEvents(db,env,userId,options),now=options.now||Date.now(),p=profile(db,env,userId),wanted=new Set(events.map(e=>e.uid));let changed=0;
+ const {events,start,end,ownerTag}=desiredEvents(db,env,userId,options),now=options.now||Date.now(),wanted=new Set(events.map(e=>e.uid));let changed=0;
  transaction(db,()=>{
   const lookup=db.prepare('SELECT fingerprint,status,category,epoch,sequence FROM auto_events WHERE user_id=? AND uid=?');
-  const upsert=db.prepare(`INSERT INTO auto_events(user_id,uid,category,date,body,fingerprint,sequence,changed_at,status,epoch,google_id,remote_hash,last_verified) VALUES(?,?,?,?,?,?,?,?,'confirmed',?,?,NULL,0)
-    ON CONFLICT(user_id,uid) DO UPDATE SET category=excluded.category,date=excluded.date,body=excluded.body,fingerprint=excluded.fingerprint,sequence=excluded.sequence,changed_at=excluded.changed_at,status=excluded.status,epoch=excluded.epoch,google_id=excluded.google_id,remote_hash=NULL,last_verified=0`);
+  const upsert=db.prepare(`INSERT INTO auto_events(user_id,uid,category,date,body,fingerprint,sequence,changed_at,status,epoch,google_id) VALUES(?,?,?,?,?,?,?,?,'confirmed',?,?)
+    ON CONFLICT(user_id,uid) DO UPDATE SET category=excluded.category,date=excluded.date,body=excluded.body,fingerprint=excluded.fingerprint,sequence=excluded.sequence,changed_at=excluded.changed_at,status=excluded.status,epoch=excluded.epoch,google_id=excluded.google_id`);
   for(const e of events){
    const body=JSON.stringify(e.body),fingerprint=hash('confirmed|'+body),old=lookup.get(userId,e.uid);
    if(old?.fingerprint===fingerprint&&old.status==='confirmed'&&old.category===e.category)continue;
-   const epoch=(old?.epoch||0)+(old?.status==='cancelled'?1:0),googleId='ac'+hash(p.owner_tag+'|'+e.uid+'|'+epoch);
+   const epoch=(old?.epoch||0)+(old?.status==='cancelled'?1:0),googleId='ac'+hash(ownerTag+'|'+e.uid+'|'+epoch);
    upsert.run(userId,e.uid,e.category,e.date,body,fingerprint,(old?.sequence??-1)+1,now,epoch,googleId);changed++;
   }
-  for(const old of db.prepare("SELECT uid,google_id,body FROM auto_events WHERE user_id=? AND status='confirmed' AND date>=? AND date<=?").all(userId,start,end)){
+  for(const old of db.prepare("SELECT uid,body FROM auto_events WHERE user_id=? AND status='confirmed' AND date>=? AND date<=?").all(userId,start,end)){
    if(wanted.has(old.uid))continue;
-   db.prepare('INSERT OR IGNORE INTO auto_deletions VALUES(?,?)').run(userId,old.google_id);
-   db.prepare("UPDATE auto_events SET status='cancelled',fingerprint=?,sequence=sequence+1,changed_at=?,remote_hash=NULL WHERE user_id=? AND uid=?").run(hash('cancelled|'+old.body),now,userId,old.uid);changed++;
+   db.prepare("UPDATE auto_events SET status='cancelled',fingerprint=?,sequence=sequence+1,changed_at=? WHERE user_id=? AND uid=?").run(hash('cancelled|'+old.body),now,userId,old.uid);changed++;
   }
  });return {events:events.length,changed,start,end};
 }

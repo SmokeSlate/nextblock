@@ -1,9 +1,9 @@
-export const APPS_SCRIPT_VERIFY_GRACE=5*60*1000;
-export const APPS_SCRIPT_STALE_AFTER=15*60*1000;
+const APPS_SCRIPT_VERIFY_GRACE=5*60*1000;
+const APPS_SCRIPT_STALE_AFTER=15*60*1000;
 
 const unhealthy=new Set(['error','silent','stale']);
 
-export function appsScriptHealthState(connection,{now=Date.now()}={}){
+function appsScriptHealthState(connection,{now=Date.now()}={}){
  if(connection.revoked_at)return 'revoked';
  const pairedAt=Number(connection.paired_at||connection.last_seen||0),lastSuccess=Number(connection.last_success||0),lastSeen=Number(connection.last_seen||0);
  if(connection.health_state==='error'&&lastSeen>lastSuccess)return 'error';

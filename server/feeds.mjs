@@ -13,7 +13,7 @@ export function publicAddress(ip){
  if(net.isIP(ip)===6){const s=ip.toLowerCase();return /^[23]/.test(s)&&!s.startsWith('2001:db8:');}
  return false;
 }
-export async function fetchFeed(url,redirects=0){
+async function fetchFeed(url,redirects=0){
  const u=new URL(url);if(u.protocol!=='https:'||u.username||u.password||u.port&&u.port!=='443')throw new HttpError(400,'Feeds must be public HTTPS URLs on port 443');
  const records=await dns.lookup(u.hostname,{all:true});if(!records.length||records.some(r=>!publicAddress(r.address)))throw new HttpError(400,'Feed address is not a public internet host');
  // Pin the validated DNS address to the TLS request; prevents DNS rebinding.

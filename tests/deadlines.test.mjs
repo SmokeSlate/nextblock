@@ -1,21 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {mkdtempSync, cpSync, rmSync} from 'node:fs';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
-import {pathToFileURL} from 'node:url';
-import {assets} from '../beta/assets.mjs';
-
-test('a malformed deadline does not block the beta schedule and other work', async t => {
-  const root = mkdtempSync(join(tmpdir(), 'beta-deadlines-'));
-  t.after(() => {delete globalThis.window; delete globalThis.document; rmSync(root, {recursive:true,force:true});});
-  for (const [route, file] of Object.entries(assets)) {
-    if (route.startsWith('/core/') || ['/api.js','/remember.js'].includes(route))
-      cpSync(new URL('../'+file,import.meta.url),join(root, route));
-  }
+test('a malformed deadline does not block the schedule and other work', async t => {
+  t.after(() => {delete globalThis.window; delete globalThis.document;});
   globalThis.window = new EventTarget();
   globalThis.document = {documentElement:{dataset:{},hasAttribute:()=>true}};
-  const {Account} = await import(pathToFileURL(join(root,'api.js')));
+  const {Account} = await import('../public/api.js');
   const account = new Account({csrf:'test'});
   account.request = async route => ({data: route.startsWith('schedule?') ? [{date:'2026-09-22'}] : {}});
   account.list = async route => {
