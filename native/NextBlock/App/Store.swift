@@ -66,6 +66,17 @@ final class Store {
 
   private var pendingProfileDestination: Sheet?
 
+  func showSection(_ section: SectionID) {
+    if isPhone, section == .settings || section == .search {
+      open(section == .settings ? .settings : .search)
+      return
+    }
+    pendingProfileDestination = nil
+    if case .profile? = sheet { sheet = nil }
+    phonePath.removeAll()
+    page = section
+  }
+
   func open(_ item: Sheet) {
     if isPhone, case .profile? = sheet {
       pendingProfileDestination = item

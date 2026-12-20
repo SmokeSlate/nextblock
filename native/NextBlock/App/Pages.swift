@@ -259,7 +259,7 @@ struct ThemedForm<Content: View>: View {
       }
       .scrollContentBackground(.hidden)
       .background(look.paper(scheme).ignoresSafeArea())
-      .tint(scheme == .dark ? look.accent.mix(with: .white, by: 0.36) : look.accent)
+      .tint(look.formTint(scheme))
     } else {
       Form { content }
     }

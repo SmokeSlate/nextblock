@@ -1,17 +1,18 @@
 #if os(iOS)
   import SwiftUI
 
+  private func dueLabel(_ key: String, today: String, tomorrow: String) -> String {
+    if key == today { return "Today" }
+    if key == tomorrow { return "Tomorrow" }
+    return School.instant(key).map { School.format($0, "EEE, MMM d") } ?? "No date"
+  }
+
   extension Array where Element == Work {
     func dueGroups(now: Date) -> [(String, [Work])] {
       let keyed = Dictionary(grouping: self) { item in item.deadline.map(School.key) ?? "~" }
+      let today = School.key(now), tomorrow = School.key(School.add(now, 1))
       return keyed.keys.sorted().map { key in
-        let day = School.instant(key)
-        let label =
-          key == School.key(now)
-          ? "Today"
-          : key == School.key(School.add(now, 1))
-            ? "Tomorrow" : (day.map { School.format($0, "EEE, MMM d") } ?? "No date")
-        return (label, keyed[key] ?? [])
+        (dueLabel(key, today: today, tomorrow: tomorrow), keyed[key] ?? [])
       }
     }
     var minutes: Int { compactMap(\.estimate_minutes).reduce(0, +) }
@@ -86,13 +87,7 @@
         guard let rows = keyed[key] else { return nil }
         let items = filter == "All" ? rows : rows.filter { $0.finished == (filter == "Done") }
         guard !items.isEmpty else { return nil }
-        let day = School.instant(key)
-        let label =
-          key == today
-          ? "Today"
-          : key == tomorrow
-            ? "Tomorrow" : (day.map { School.format($0, "EEE, MMM d") } ?? "No date")
-        return (label, items)
+        return (dueLabel(key, today: today, tomorrow: tomorrow), items)
       }
     }
     var body: some View {

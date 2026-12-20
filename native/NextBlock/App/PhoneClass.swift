@@ -110,8 +110,7 @@
           ForEach(meetings) { meeting in
             Button {
               s.choose(meeting.start)
-              s.page = .day
-              s.phonePath.removeAll()
+              s.showSection(.day)
             } label: {
               HStack {
                 Label(School.format(meeting.start, "EEE, MMM d"), systemImage: "calendar")

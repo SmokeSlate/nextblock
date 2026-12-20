@@ -266,6 +266,13 @@ struct AppChecks {
     print("Encrypted cache, offline retry, rejected edits and deadline order passed.")
 
     let store = Store(remember: false)
+    store.page = .classes
+    store.phonePath = [PhoneRoute(item: .settings), PhoneRoute(item: .appearance)]
+    store.showSection(.day)
+    precondition(store.page == .day && store.phonePath.isEmpty)
+    store.phonePath = [PhoneRoute(item: .course(Course(id: "lit", name: "Literature")))]
+    store.showSection(.day)
+    precondition(store.phonePath.isEmpty)
     store.sheet = .work(nil)
     let oldDraft = store.sheetID
     store.sheet = nil

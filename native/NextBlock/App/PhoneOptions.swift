@@ -150,7 +150,7 @@
         }.padding(18)
       }
       .background(paper.ignoresSafeArea())
-      .tint(scheme == .dark ? look.accent.mix(with: .white, by: 0.36) : look.accent)
+      .tint(look.formTint(scheme))
     }
 
     var settings: some View {

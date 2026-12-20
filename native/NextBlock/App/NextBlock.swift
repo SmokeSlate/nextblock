@@ -47,7 +47,7 @@ struct NextBlockApp: App {
         .task { await store.start() }
         .onOpenURL { url in
           if url.scheme == "nextblock" {
-            store.page = .day
+            store.showSection(.day)
             store.choose(.now)
           }
         }
@@ -74,12 +74,12 @@ struct NextBlockApp: App {
       }
       CommandMenu("Schedule") {
         Button("Today") {
-          store.page = .day
+          store.showSection(.day)
           store.choose(.now)
         }.keyboardShortcut("t")
         Button("Refresh") { Task { await store.reload() } }.keyboardShortcut("r")
         ForEach(SectionID.allCases.indices, id: \.self) { i in
-          Button(SectionID.allCases[i].rawValue) { store.page = SectionID.allCases[i] }
+          Button(SectionID.allCases[i].rawValue) { store.showSection(SectionID.allCases[i]) }
             .keyboardShortcut(KeyEquivalent(Character(String(i + 1))))
         }
       }
