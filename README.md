@@ -128,7 +128,15 @@ npm run check
 npm test
 ```
 
-`npm test` runs the Node tests followed by the performance checks.
+`npm test` runs the Node tests, benchmarks and browser screenshots. The browser
+test uses Playwright Chromium or installed Chrome. If neither is installed,
+run `npx playwright install chromium` once. Set `CHROMIUM` to use a specific executable.
+
+`npm run test:screenshots` captures the demo at 1440×900 and 390×844 in
+`test-results/screenshots/`. It checks that each view renders and both sizes
+cover the same pages. Review visual changes in the PR comment. Each update
+replaces the images on the dedicated `pr-screenshots/<number>` branch.
+
 Run `npm run test:perf` to run only the benchmarks. Each check verifies the
 result, warms up with 20 runs, then measures the median of 151 runs.
 

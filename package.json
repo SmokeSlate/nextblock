@@ -11,7 +11,7 @@
     "backup": "node --env-file-if-exists=.env scripts/backup.mjs",
     "start": "node --env-file-if-exists=.env server/index.mjs",
     "demo": "node scripts/demo.mjs",
-    "test": "npm run test:unit && npm run test:perf",
+    "test": "npm run test:unit && npm run test:perf && npm run test:screenshots",
     "test:unit": "node --test tests/*.test.mjs",
     "test:perf": "node tests/performance.bench.mjs",
     "check": "node scripts/check.mjs",
@@ -27,12 +27,14 @@
     "native:macos:app": "bash native/NextBlock/build.sh mac",
     "native:android:app": "dotnet build native/WickCentral.App/WickCentral.App.csproj -p:TargetFrameworksOverride=net8.0-android",
     "native:ios:app": "bash native/NextBlock/build.sh simulator",
-    "native:app:smoke": "dotnet run --project native/WickCentral.Core.Smoke/WickCentral.Core.Smoke.csproj"
+    "native:app:smoke": "dotnet run --project native/WickCentral.Core.Smoke/WickCentral.Core.Smoke.csproj",
+    "test:screenshots": "node tests/browser/screenshots.mjs"
   },
   "dependencies": {
     "web-push": "^3.6.7"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.11.4"
+    "@tauri-apps/cli": "^2.11.4",
+    "playwright": "^1.66.1"
   }
 }

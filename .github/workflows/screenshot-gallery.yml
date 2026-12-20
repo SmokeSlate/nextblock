@@ -1,0 +1,80 @@
+name: Show screenshots on PR
+on:
+  workflow_run:
+    workflows: [Browser screenshots]
+    types: [completed]
+permissions:
+  actions: read
+  contents: write
+  pull-requests: write
+jobs:
+  gallery:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    concurrency: gallery-${{ github.event.workflow_run.head_repository.id }}-${{ github.event.workflow_run.head_branch }}
+    steps:
+      # Only run code from the default branch. Fork PRs supply images only.
+      - uses: actions/download-artifact@v5
+        with:
+          name: screenshots
+          path: images
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - uses: actions/github-script@v7
+        env:
+          TOKEN: ${{ github.token }}
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+            const run = context.payload.workflow_run;
+            const head = run.head_repository.owner.login + ':' + run.head_branch;
+            const {data} = await github.rest.pulls.list({owner, repo, state:'open', head});
+            const pr = data.find(p => p.head.sha === run.head_sha && p.head.repo.id === run.head_repository.id);
+            if (!pr) return;
+
+            const fs = require('node:fs');
+            const {execFileSync} = require('node:child_process');
+            const cwd = fs.mkdtempSync(process.env.RUNNER_TEMP + '/gallery-');
+            const pages = new Set();
+            const files = fs.readdirSync('images');
+            if (!files.length || files.length > 200) throw Error('Unexpected screenshot count');
+            for (const file of files) {
+              const match = /^([a-z0-9-]{1,60})-(desktop|mobile)\.jpg$/.exec(file);
+              const path = 'images/' + file;
+              const stat = fs.lstatSync(path);
+              if (!match || !stat.isFile() || stat.size > 5000000) throw Error('Invalid screenshot');
+              const bytes = fs.readFileSync(path);
+              if (bytes.readUInt16BE() !== 0xffd8) throw Error('Expected JPEG');
+              fs.writeFileSync(cwd + '/' + file, bytes);
+              pages.add(match[1]);
+            }
+            if (pages.size * 2 !== files.length) throw Error('Missing screenshot pair');
+
+            // Publish a single parentless commit so old images do not accumulate in history.
+            const git = (...args) => execFileSync('git', args, {cwd, encoding:'utf8'}).trim();
+            git('init', '-q');
+            git('add', '--all');
+            git('-c','user.name=github-actions[bot]', '-c','user.email=41898282+github-actions[bot]@users.noreply.github.com',
+                'commit','-qm','Screenshots for PR #' + pr.number);
+            const sha = git('rev-parse', 'HEAD');
+            const auth = Buffer.from('x-access-token:' + process.env.TOKEN).toString('base64');
+            core.setSecret(auth);
+            git('-c','http.extraheader=AUTHORIZATION: basic ' + auth, 'push',
+                context.serverUrl + '/' + owner + '/' + repo + '.git', 'HEAD:refs/heads/pr-screenshots/' + pr.number, '--force');
+
+            const marker = '<!-- next-block-screenshots -->';
+            const root = `https://raw.githubusercontent.com/${owner}/${repo}/${sha}`;
+            const image = (key, size, width) =>
+              `<img alt="${key} ${size}" width="${width}" src="${root}/${key}-${size}.jpg">`;
+            const rows = [...pages].sort().map(key =>
+              `| ${key.replaceAll('-', ' ')} | ${image(key,'desktop',520)} | ${image(key,'mobile',160)} |`);
+            const body = [marker, `### ${pages.size} pages at ${run.head_sha.slice(0,7)} · [Download via Actions](${run.html_url})`,
+              '', '| Page | Desktop · 1440 × 900 | Mobile · 390 × 844 |', '|---|---|---|', ...rows].join('\n');
+            const params = {owner, repo, issue_number:pr.number};
+            const comments = await github.paginate(github.rest.issues.listComments, {...params, per_page:100});
+            const previous = comments.find(c => c.user.login === 'github-actions[bot]' && c.body?.startsWith(marker));
+            if (previous) {
+              await github.rest.issues.updateComment({owner, repo, comment_id:previous.id, body});
+            } else {
+              await github.rest.issues.createComment({...params, body});
+            }
