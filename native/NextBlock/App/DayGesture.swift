@@ -24,12 +24,12 @@ enum DayGesture: Hashable {
   extension View {
     func dayGestures(enabled: Bool = true, perform: @escaping (DayGesture) -> Void) -> some View {
       self
-        .simultaneousGesture(
+        .highPriorityGesture(
           DragGesture(minimumDistance: 25).onEnded { value in
             if let gesture = DayGesture.swipe(value.translation) { perform(gesture) }
           }, isEnabled: enabled
         )
-        .simultaneousGesture(
+        .highPriorityGesture(
           TapGesture(count: 3).onEnded { perform(.today) }, isEnabled: enabled
         )
     }
