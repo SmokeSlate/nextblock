@@ -453,7 +453,8 @@ async function schoolLogin() {
     [config.providers?.canvas, '/auth/canvas/start', 'Continue with Canvas'],
     [config.appsScriptReady, '/auth/apps-script', 'Connect Google Classroom'],
   ];
-  if (navigator.userAgent.includes('WickCentralTauri') && !config.demo) {
+  const beta = location.hostname === 'beta.nextblock.fyi';
+  if ((beta || navigator.userAgent.includes('WickCentralTauri')) && !config.demo) {
     box.replaceChildren();
     for (const [enabled,path,label] of choices) {
       if (!enabled) continue;
@@ -469,7 +470,7 @@ async function schoolLogin() {
         try {
           const {nativeSignIn}=await import('./core/native-login.js');
           await nativeSignIn(path.split('/')[2].replace('apps-script',''),{
-            modal,h:esc,openModal(title,body){
+            modal,h:esc,accountSite:beta ? 'https://nextblock.fyi' : undefined,openModal(title,body){
               modal.innerHTML='<h2>'+esc(title)+'</h2>'+body+'<button type="button" class="btn flat">Cancel</button>';
               modal.querySelector('button').onclick=()=>modal.close();
               modal.showModal();
@@ -1641,6 +1642,76 @@ function classRows(list = data.courses) {
   );
 }
 let workDay, workMinute;
+function bindStudy(root, account) {
+  const button = (label, action) => `<button class="btn" type="button" data-study="${action}">${label}</button>`;
+  const date = `<input type="date" name="date" min="${schoolDate()}" value="${schoolDate()}" aria-label="Assessment date" required>`;
+  async function update(command) {
+    if (!root || root.inert) return;
+    const opened = new Set([...root.querySelectorAll('details[open]')].map(d => d.dataset.exam));
+    root.inert = true;
+    root.setAttribute('aria-busy','true');
+    try {
+      const {data:board} = await account.request('study', command ? 'POST' : 'GET', command, 95000);
+      if (!root.isConnected) return;
+      root.innerHTML = head('Tests & quizzes', tag(String(board.exams.length))) +
+        `<details><summary>Add a test or quiz</summary>${board.courses.length ?
+          `<form class="stack" data-command="add">
+            <select name="course" aria-label="Class">${board.courses.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>
+            <select name="kind" aria-label="Type"><option>Test</option><option>Quiz</option></select>
+            <input name="title" maxlength="200" required placeholder="Topic" aria-label="Topic">${date}
+            <button class="btn primary">Save and plan</button></form>` : small('Add a class in Settings first.')}</details>` +
+        (board.exams.map(exam => {
+          const next = exam.steps.find(s => !s.done && s.date);
+          return `<details data-exam="${esc(exam.id)}" ${opened.has(exam.id)?'open':''}>
+            <summary><strong>${esc(exam.title)}</strong> · ${esc(exam.kind)}
+            ${small(esc(exam.course) + ' · ' + (exam.date ? dayName(exam.date) : 'Set date'))}
+            ${next ? small(dayName(next.date)+' · '+esc(next.title)+' · '+next.minutes+' min') : ''}</summary>
+            <div class="stack">
+            ${exam.date?'':`<form data-command="date">${date}<button class="btn">Plan studying</button></form>`}
+            ${exam.steps.map(s=>`<label><input type="checkbox" data-step="${esc(s.id)}" ${s.done?'checked':''}>
+              ${esc(s.title)} ${s.date ? ' · '+dayName(s.date)+' · '+s.minutes+' min':''}</label>`).join('')}
+            <form data-command="step"><input name="title" maxlength="200" required aria-label="New subtask" placeholder="New subtask"><button class="btn">Add</button></form>
+            ${exam.materials.map(m=>m.url ? `<a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${esc(m.title)}</a>` : small(esc(m.title))).join('')}
+            ${exam.matched && !exam.materials.length?small('No matching posts found.'):''}
+            ${small('AI checks synced posts and assignments for this class on the server.')}
+            ${button(exam.matched?'Refresh with AI':'Find materials with AI','match')}
+            ${button('Remove from study plan','remove')}</div></details>`;
+        }).join('') || small('No upcoming tests or quizzes.'));
+    } catch {
+      if (!command) root.innerHTML = small('Study plans unavailable.') + button('Retry','retry');
+      else {
+        if (command.action === 'check') {
+          const box = root.querySelector('[data-step][disabled]');
+          if (box) box.checked = !box.checked;
+        }
+        notify('Could not update the study plan. Try again.');
+      }
+    } finally {
+      root.inert = false;
+      root.removeAttribute('aria-busy');
+      root.querySelectorAll('[data-step]').forEach(box => box.disabled = false);
+    }
+  }
+  if (!root) return;
+  const examId = el => el.closest('[data-exam]')?.dataset.exam;
+  root.onsubmit = e => {
+    e.preventDefault();
+    e.stopPropagation();
+    update({action:e.target.dataset.command,id:examId(e.target),...Object.fromEntries(new FormData(e.target))});
+  };
+  root.onchange = ({target}) => {
+    if (!target.dataset.step) return;
+    target.disabled = true;
+    update({action:'check',id:examId(target),step:target.dataset.step,done:String(target.checked)});
+  };
+  root.onclick = ({target}) => {
+    const action = target.dataset.study;
+    if (!action || (action==='remove' && !confirm('Remove this assessment and its plan?'))) return;
+    update(action === 'retry' ? undefined : {action,id:examId(target)});
+  };
+  update();
+}
+
 function work() {
   workDay = schoolDate();
   workMinute = schoolMinutes();
@@ -1673,7 +1744,7 @@ function work() {
     D(
       'split',
       stack(
-        body || empty('Nothing here.'),
+        panel('<section id="study" class="stack">Loading study plans...</section>') + (body || empty('Nothing here.')),
         15,
       ) + panel(head('Classes') + classRows()),
     )
@@ -2459,6 +2530,7 @@ function render(keep = false) {
       esc(data.failure || ''), btn('Retry', 'refresh')), 'warning') : '') +
     content +
     '</main><dialog class="panel" aria-label="Details"></dialog>';
+  if (page === 'work') bindStudy($('#study'), client);
   if (page === 'settings') bindSettings();
   if (savingSettings) lockSettings(true);
   dateResize.disconnect();

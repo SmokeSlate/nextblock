@@ -61,6 +61,20 @@ async function capture(browser, origin, device, viewport) {
     for (const key of nav.filter(key => !['day','settings'].includes(key))) {
       const selector = `.iconrail [data-action="go:${key}"]`;
       await page.locator(selector).dispatchEvent('click');
+      if (key === 'work') {
+        const study = page.locator('#study');
+        await study.locator('summary').first().click();
+        const form = study.locator('[data-command="add"]');
+        await form.locator('[name="title"]').fill('Biology ' + device);
+        await form.locator('[name="date"]').fill(new Date(Date.now()+5*86400000).toISOString().slice(0,10));
+        await form.locator('button').click();
+        const exam = study.locator('[data-exam]').filter({hasText:'Biology ' + device});
+        await exam.locator('summary').click();
+        await exam.locator('[name="title"]').fill('Draw a cell');
+        await exam.locator('[data-command="step"] button').click();
+        await exam.getByText('Draw a cell').locator('input').check();
+        await exam.locator('input[checked]').waitFor();
+      }
       await shot(page, key, selector + '[aria-current="page"]');
     }
     await page.locator('[data-action="go:settings"]').dispatchEvent('click');

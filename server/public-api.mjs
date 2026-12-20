@@ -1,3 +1,4 @@
+import {study} from './study.mjs';
 import {randomUUID} from 'node:crypto';
 import {randomToken,hash,readJson} from './security.mjs';
 import {HttpError,text,date,object,settings as validateSettings} from './validation.mjs';
@@ -143,10 +144,20 @@ function scheduleDays(db,start,days,settings,presentation){
 
 export async function apiV1Route({db,env,req,res,url,json,user,scope}){
  const path=url.pathname,method=req.method||'GET',userId=user.id;
+ if(path==='/api/v1/study'&&['GET','POST'].includes(method)){
+  if(!['courses:read','assignments:read','tasks:write','stream:read'].every(key=>permits(scope,key)))throw new HttpError(403,'Study plans require courses, assignments, stream and task access');
+  const command=method==='POST'?object(await readJson(req)):null;
+  const settings=settingsFor(db,userId);
+  const courses=courseViews(db,userId).courses.map(c=>({...c,name:settings.courseNames?.[c.id]||c.name}));
+  courses.push(...(settings.manualClasses||[]));
+  const input={courses,assignments:assignmentViews(db,userId),tasks:listTasks(db,userId),
+    posts:command?.action==='match'?readStream(db,userId).data:[]};
+  return json(res,{data:await study(db,userId,input,command,env)});
+ }
  enforceScope(scope,path,method);
  if(path==='/api/v1/stream'&&method==='GET')return json(res,{...readStream(db,userId),canDismiss:permits(scope,'stream:write')});
  if(path==='/api/v1/stream'&&method==='PATCH')return json(res,dismissStream(db,userId,object(await readJson(req)).ids));
- if(path==='/api/v1'&&method==='GET')return json(res,{version:'v1',resources:['me','schedule','courses','assignments','tasks','lunch','stream','announcements','notifications','settings','calendar.ics'],openapi:env.origin+'/api/v1/openapi.json'});
+ if(path==='/api/v1'&&method==='GET')return json(res,{version:'v1',resources:['study','me','schedule','courses','assignments','tasks','lunch','stream','announcements','notifications','settings','calendar.ics'],openapi:env.origin+'/api/v1/openapi.json'});
  if(path==='/api/v1/me'&&method==='GET'){
   const data=publicUser(user,env);
   if(data.syncError&&!permits(scope,'courses:read'))data.syncError='School sync needs attention. Check Connections in Next Block.';

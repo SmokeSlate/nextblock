@@ -4385,3 +4385,35 @@ a {
     grid-column: 1 / -1;
   }
 }
+
+#app #study summary small {
+  display: block;
+  margin: 5px 0 0 18px;
+  font-weight: 400;
+}
+#app #study details {
+  overflow-wrap: anywhere;
+}
+#app #study details + details {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+#app #study details > .stack {
+  padding-top: 14px;
+}
+#app #study form:not(.stack), #app #study label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+#app #study :is(input:not([type=checkbox]), select) {
+  min-width: 0;
+  width: 100%;
+  padding: 10px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+#app #study[aria-busy] { opacity: .65; }

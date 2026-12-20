@@ -10,6 +10,7 @@ export function openDatabase(file){
  const db=new DatabaseSync(file);db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;');
  db.exec(`
  CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, google_sub TEXT UNIQUE NOT NULL, email TEXT NOT NULL, domain TEXT NOT NULL, name TEXT NOT NULL, photo_url TEXT NOT NULL DEFAULT '', settings TEXT NOT NULL, tokens TEXT, verified_at INTEGER, last_sync INTEGER, sync_error TEXT, created_at INTEGER NOT NULL, last_login INTEGER NOT NULL, account_status TEXT NOT NULL DEFAULT 'active', verification_override TEXT NOT NULL DEFAULT 'inherit', admin_note TEXT NOT NULL DEFAULT '', managed_at INTEGER, managed_by TEXT);
+ CREATE TABLE IF NOT EXISTS study_plans(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,state TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS user_pwa_icons(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,png_192 BLOB NOT NULL,png_512 BLOB NOT NULL,digest TEXT NOT NULL,updated_at INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,csrf TEXT NOT NULL,expires_at INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS api_tokens(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,name TEXT NOT NULL,token_hash TEXT UNIQUE NOT NULL,prefix TEXT NOT NULL,created_at INTEGER NOT NULL,last_used_at INTEGER,expires_at INTEGER NOT NULL,revoked_at INTEGER);

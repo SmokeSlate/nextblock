@@ -1,0 +1,20 @@
+[Unit]
+Description=Next Block study beta
+After=network.target docker.service
+
+[Service]
+WorkingDirectory=/opt/next-block-study/current
+ExecStart=/usr/local/bin/node ops/study-beta.mjs
+StateDirectory=next-block-study
+Environment=DATABASE_PATH=/var/lib/next-block-study/plans.sqlite
+Restart=on-failure
+DynamicUser=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_INET AF_UNIX
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
