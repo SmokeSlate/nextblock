@@ -12,7 +12,7 @@ import {HttpError,text,date,object,settings as validateSettings,config as valida
 import {publicUser,getConfig,getExceptions,audit,transaction,defaultSettings,hasSchoolEmailIdentity} from './db.mjs';
 import {importFeed,syncFeeds} from './feeds.mjs';
 import {scheduleIcal} from './ical.mjs';
-import {daySchedule,addDays,schoolDate,guessBlock} from '../public/core/schedule.js';
+import {addDays,schoolDate,guessBlock} from '../public/core/schedule.js';
 import {schedulePresentation} from '../public/core/schedule-presentation.js';
 import {createCanvasService} from './canvas.mjs';
 import {cleanSettings,assignmentViews,courseViews,mergeCourseNames,setAssignmentCompletion,setCourseDisposition} from './academic-store.mjs';
@@ -35,13 +35,11 @@ import {createAnalytics} from './analytics.mjs';
 import {deleteTask,listTasks,saveTask} from './tasks.mjs';
 import {nextBlockSite} from './next-block.mjs';
 import {releaseFile} from './native-releases.mjs';
-import {isGuide,serveGuide} from '../beta/guides.mjs';
+import {isGuide,serveGuide} from './guides.mjs';
 const publicDir=fileURLToPath(new URL('../public/',import.meta.url));
-const MIME={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.woff2':'font/woff2','.svg':'image/svg+xml','.png':'image/png','.webmanifest':'application/manifest+json','.json':'application/json'};
-const staticFiles=new Map();
 const htmlEscape=value=>String(value).replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
 export function createApp(db,env,{worker=null,canvas=null,notifications=null,nativePush=null,diagnostics=null,providerFetch=fetch,releaseDir=path.join(publicDir,'native-releases')}={}){
- const site=env.nextBlock?nextBlockSite(env.origin):null;
+ const site=nextBlockSite(env.origin);
  const canvasOps=canvas||createCanvasService(db,env,{fetcher:providerFetch});
  const notificationOps=notifications||createNotificationService(db,env);
  const nativePushOps=nativePush||createNativePush(db,env);
@@ -82,7 +80,7 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,nat
   const pathname=url.pathname,method=req.method||'GET';requestPath=diagnosticRoute(pathname);
   // Keep machine endpoints working for installed apps and subscribed calendars.
   // Only browser pages move. The target origin never comes from the Host header.
-  const legacySite=site&&env.origin==='https://nextblock.fyi'&&['wc.smke.gg','wcbapi.smke.gg','beta.nextblock.fyi'].includes(req.headers.host?.toLowerCase());
+  const legacySite=env.origin==='https://nextblock.fyi'&&['wc.smke.gg','wcbapi.smke.gg','beta.nextblock.fyi'].includes(req.headers.host?.toLowerCase());
   if(legacySite&&['GET','HEAD'].includes(method)&&(
    isGuide(pathname)||['/', '/index.html','/manage','/automation.html','/oauth/native/connect','/oauth/authorize'].includes(pathname)||pathname.startsWith('/auth/')
   )){
@@ -195,11 +193,6 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,nat
     if(principal&&!hasSchoolEmailIdentity(principal.user))return redirect(res,'/?auth_error='+encodeURIComponent('Link Google in Settings before connecting Google Classroom')+'#settings');
     const start=beginAppsScriptPairing(db,env,{mode,userId:principal?.user.id});res.setHeader('Set-Cookie',[cookie(pairName,start.browser,{secure:env.secure,maxAge:600}),cookie(pairPopupName,separateTab?'1':'',{secure:env.secure,maxAge:separateTab?600:0})]);return redirect(res,start.url);
    }
-   if(pathname==='/auth/apps-script/status'&&method==='GET'){
-    if(env.demo)throw new HttpError(400,'Apps Script is disabled in the fictional demo');loginLimit(ip);
-    try{const id=finishAppsScriptPairing(db,{state:url.searchParams.get('state'),browser:cookies(req)[pairName]});newSession(res,id);const sessionCookie=res.getHeader('Set-Cookie');res.setHeader('Set-Cookie',[sessionCookie,cookie(pairName,'',{secure:env.secure,maxAge:0}),cookie(pairPopupName,'',{secure:env.secure,maxAge:0})]);return json(res,{ready:true});}
-    catch(error){if(error instanceof HttpError&&error.status===409)return json(res,{ready:false},202);throw error;}
-   }
   if(pathname==='/auth/apps-script/callback'&&method==='GET'){
    if(env.demo)throw new HttpError(400,'Apps Script is disabled in the fictional demo');loginLimit(ip);const popup=cookies(req)[pairPopupName]==='1',clearPair=cookie(pairName,'',{secure:env.secure,maxAge:0}),clearPopup=cookie(pairPopupName,'',{secure:env.secure,maxAge:0});
    try{const id=finishAppsScriptPairing(db,{state:url.searchParams.get('state'),browser:cookies(req)[pairName]});newSession(res,id);const sessionCookie=res.getHeader('Set-Cookie');res.setHeader('Set-Cookie',[sessionCookie,clearPair,clearPopup]);if(!popup){res.writeHead(302,{Location:'/', 'Cache-Control':'no-store'});return res.end();}res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});return res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#254b42"><link rel="stylesheet" href="/style.css?v=65"><title>Google Classroom synced · Next Block</title></head><body><main class="pairing-page" data-pairing-result="success" data-message="Google Classroom sync finished."><section class="pairing-card"><div class="brand"><div class="brand-mark" aria-hidden="true"></div><div>Next Block<small>Google Classroom sync</small></div></div><span class="eyebrow green">Connected</span><h1>All done.</h1><p>Your classes and assignments are returning to Next Block. This window will close automatically.</p><button class="btn primary wide" type="button" data-close-window hidden>Close this window</button></section></main><script type="module" src="/pairing-complete.js?v=12"></script></body></html>`);}
@@ -214,12 +207,12 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,nat
   if(pathname.startsWith('/api/')){
    const {session,user}=signedIn(req);requestUserId=user.id;limit('user:'+user.id);const profile=publicUser(user,env);
    analyticsChannel='web';
-   const siteApi=site&&pathname.startsWith('/api/site/v1/');
+   const siteApi=pathname.startsWith('/api/site/v1/');
    // A second tab can replace the cookie in the middle of a paged dashboard load.
    if(siteApi && (['GET','HEAD'].includes(method)||req.headers['x-csrf-token']) &&
       !equal(req.headers['x-csrf-token'],session.csrf))throw new HttpError(401,'School session changed');
    if(!['GET','HEAD'].includes(method))csrf(req,session);
-   if(site&&pathname==='/api/site/session'&&method==='GET')return json(res,{csrf:session.csrf, user:profile});
+   if(pathname==='/api/site/session'&&method==='GET')return json(res,{csrf:session.csrf, user:profile});
    if(siteApi){
     url.pathname=pathname.replace('/api/site/v1/','/api/v1/');
     return await apiV1Route({db,env,req,res,url,json,user,scope:'api'});
@@ -259,7 +252,7 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,nat
     return json(res,{user:profile,googleLinkAvailable:loginProviders(env).google&&!hasSchoolEmailIdentity(user),csrf:session.csrf,settings:JSON.parse(user.settings),pwa:pwaState(db,user),config:getConfig(db),exceptions:getExceptions(db),courses,apiScopes:permissions,apiTokens:listApiTokens(db,user.id),oauthClients:listOAuthClients(db,user.id),oauthGrants:listOAuthGrants(db,user.id),
      assignments:assignmentViews(db,user.id),removedCourses:learning.removed,canvas:canvasView,
      tasks:listTasks(db,user.id),
-     lunch:lunchView(db),announcements:db.prepare('SELECT * FROM announcements ORDER BY start_date DESC').all(),feedStatus:db.prepare('SELECT kind,last_attempt,last_success,error FROM feed_status').all(),demo:env.demo,beta:!!env.beta,serverNow:env.demo?'2026-09-08T13:47:00.000Z':new Date().toISOString()});
+     lunch:lunchView(db),announcements:db.prepare('SELECT * FROM announcements ORDER BY start_date DESC').all(),feedStatus:db.prepare('SELECT kind,last_attempt,last_success,error FROM feed_status').all(),demo:env.demo,serverNow:env.demo?'2026-09-08T13:47:00.000Z':new Date().toISOString()});
    }
    if(pathname==='/api/settings'&&method==='PATCH'){
     const body=validateSettings(await readJson(req));const before=JSON.parse(db.prepare('SELECT settings FROM users WHERE id=?').get(user.id).settings);
@@ -280,13 +273,9 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,nat
    if(oauthClientMatch&&method==='DELETE'){const result=revokeOAuthClient(db,user.id,decodeURIComponent(oauthClientMatch[1]));audit(db,user.id,'oauth-client.revoke',oauthClientMatch[1]);return json(res,result);}
    const oauthGrantMatch=pathname.match(/^\/api\/developer\/oauth-grants\/([^/]+)$/);
    if(oauthGrantMatch&&method==='DELETE'){const result=revokeOAuthGrant(db,user.id,decodeURIComponent(oauthGrantMatch[1]));audit(db,user.id,'oauth-grant.revoke',oauthGrantMatch[1]);return json(res,result);}
-   if(pathname==='/api/sync'&&method==='POST'){
-    syncLimit(user.id);if(env.demo)return json(res,{courses:7,assignments:3,warnings:[],demo:true});
-    return json(res,{queued:false,appsScript:true,message:'Open Apps Script to refresh Google data now.'});
-   }
-   if(['/api/canvas','/api/admin/canvas'].includes(pathname)&&method==='POST'){syncLimit('canvas:'+user.id);const body=object(await readJson(req));return json(res,await canvasOps.connect(user.id,{accessToken:body.accessToken}));}
-   if(['/api/canvas/sync','/api/admin/canvas/sync'].includes(pathname)&&method==='POST'){syncLimit('canvas:'+user.id);return json(res,await canvasOps.syncNow(user.id));}
-   if(['/api/canvas','/api/admin/canvas'].includes(pathname)&&method==='DELETE')return json(res,canvasOps.disconnect(user.id));
+   if(pathname==='/api/canvas'&&method==='POST'){syncLimit('canvas:'+user.id);const body=object(await readJson(req));return json(res,await canvasOps.connect(user.id,{accessToken:body.accessToken}));}
+   if(pathname==='/api/canvas/sync'&&method==='POST'){syncLimit('canvas:'+user.id);return json(res,await canvasOps.syncNow(user.id));}
+   if(pathname==='/api/canvas'&&method==='DELETE')return json(res,canvasOps.disconnect(user.id));
    const dispositionMatch=pathname.match(/^\/api\/courses\/([^/]+)\/disposition$/);
    if(dispositionMatch&&method==='PATCH'){const id=decodeURIComponent(dispositionMatch[1]),body=object(await readJson(req)),result=setCourseDisposition(db,user.id,id,body.disposition);try{reconcileLocal(db,env,user.id);}catch{}return json(res,result);}
    const completionMatch=pathname.match(/^\/api\/assignments\/([^/]+)\/([^/]+)\/completion$/);
@@ -300,10 +289,6 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,nat
     if(method==='PATCH')return json(res,{ok:true,task:saveTask(db,user.id,await readJson(req),id)});
     deleteTask(db,user.id,id);
     return json(res,{ok:true});
-   }
-   if(pathname==='/api/schedule'&&method==='GET'){
-    const start=date(url.searchParams.get('date')||schoolDate());const days=Number(url.searchParams.get('days')||1);if(!Number.isInteger(days)||days<1||days>90)throw new HttpError(400,'Request 1–90 days');const c=getConfig(db),e=getExceptions(db),s=JSON.parse(user.settings);
-    const presentation=schedulePresentation(s,courseViews(db,user.id).courses);return json(res,{days:Array.from({length:days},(_,i)=>{const day=daySchedule(addDays(start,i),c,e,s);return {...day,slots:presentation.displaySlots(day.slots)};} )});
    }
    if(pathname==='/api/export.ics'&&method==='GET'){
     const start=date(url.searchParams.get('start')||schoolDate()),end=date(url.searchParams.get('end')||addDays(start,30));
@@ -389,12 +374,8 @@ export function createApp(db,env,{worker=null,canvas=null,notifications=null,nat
    if(method==='HEAD')return res.end();
    createReadStream(target).on('error',()=>res.destroy()).pipe(res);return;
   }
-  if(site&&site(req,res,pathname))return;
-  const requested=pathname==='/'?'index.html':decodeURIComponent(pathname.slice(1));
-  const target=path.resolve(publicDir,requested);if(!target.startsWith(publicDir)||requested.split('/').some(p=>p.startsWith('.')))throw new HttpError(404,'Not found');
-  let payload=staticFiles.get(target);if(!payload){const info=await stat(target).catch(()=>null);if(!info?.isFile())throw new HttpError(404,'Not found');payload=await readFile(target);staticFiles.set(target,payload);}
-  res.setHeader('Content-Type',MIME[path.extname(target)]||'application/octet-stream');res.setHeader('Cache-Control',requested==='sw.js'||requested.endsWith('.html')?'no-cache':'public, max-age=3600');
-  if(method==='HEAD')return res.end();res.end(payload);
+  if(site(req,res,pathname))return;
+  throw new HttpError(404,'Not found');
  }catch(e){if(res.headersSent){res.end();return;}const status=e instanceof HttpError?e.status:500;
   if(status===500)diagnosticOps.recordServerError(e,{requestId,route:requestPath,method:req.method||'GET'},requestUserId);json(res,{error:status===500?'An unexpected server error occurred. Please retry.':e.message,...(status===500?{requestId}:{})},status);
  }

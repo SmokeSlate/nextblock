@@ -4,7 +4,7 @@ import {pathToFileURL} from 'node:url';
 import {performance} from 'node:perf_hooks';
 
 const HOP_HEADERS=new Set(['connection','keep-alive','proxy-authenticate','proxy-authorization','te','trailer','transfer-encoding','upgrade']);
-export function cleanHeaders(headers){
+function cleanHeaders(headers){
  const removed=new Set(HOP_HEADERS);
  for(const name of String(headers.connection||'').split(','))if(name.trim())removed.add(name.trim().toLowerCase());
  return Object.fromEntries(Object.entries(headers).filter(([name])=>!removed.has(name.toLowerCase())));

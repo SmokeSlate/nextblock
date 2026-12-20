@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+const source=readFileSync(new URL('../public/account-app.js',import.meta.url),'utf8');
 const start=source.includes('let modalGeneration=')?source.indexOf('let modalGeneration='):source.indexOf('function openModal(');
 const code=source.slice(start,source.indexOf("ui.addEventListener('click'",start)).replace('\nsyncHash();','');
 for(const kind of ['runAccountDiagnostic'])for(const action of ['close','replace','navigate','repeat'])test(`${kind} ignores ${action} stale results`,async()=>{

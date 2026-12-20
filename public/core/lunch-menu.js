@@ -14,7 +14,7 @@ function titleCaseStation(label){
  return String(label||'').trim().toLowerCase().replace(/(^|[\s/-])\p{L}/gu,match=>match.toUpperCase());
 }
 
-export function normalizeNorthLine(raw){
+function normalizeNorthLine(raw){
  let text=String(raw||'').normalize('NFKC')
   .replace(/\s+/g,' ')
   .replace(/\bw([A-Z][a-z])/g,'w/ $1')
@@ -29,14 +29,14 @@ export function normalizeNorthLine(raw){
  return text.replace(/\bBbq\b/g,'BBQ').replace(/\bBlt\b/g,'BLT').replace(/\bPb&j\b/gi,'PB&J');
 }
 
-export function splitLeadingEmoji(value){
+function splitLeadingEmoji(value){
  const raw=String(value||'').trim();
  const match=raw.match(LEADING_EMOJI);
  if(!match)return {emoji:'',text:raw};
  return {emoji:match[1],text:raw.slice(match[0].length).trim()};
 }
 
-export function isClosedMenuItem(value){
+function isClosedMenuItem(value){
  const {text}=splitLeadingEmoji(value);
  const normalized=normalizeNorthLine(text);
  return !!normalized&&CLOSURE_LINE.test(normalized);

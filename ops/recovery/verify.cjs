@@ -24,7 +24,7 @@ async function verify(root) {
   const {openDatabase} = await load('db.mjs');
   const file = path.join(root,'wickcentral.db');
   const env = environment({...config, DATABASE_PATH:file, BACKGROUND_SYNC:'false', AI_BACKGROUND_SYNC:'false'});
-  if (!env.nextBlock || env.demo || env.origin !== 'https://nextblock.fyi') throw Error('Unexpected runtime');
+  if (env.demo || env.origin !== 'https://nextblock.fyi') throw Error('Unexpected runtime');
   function check(db) {
     try {
       for (const table of ['users','settings']) db.prepare('SELECT 1 FROM '+table+' LIMIT 1').get();

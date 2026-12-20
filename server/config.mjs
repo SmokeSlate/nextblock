@@ -1,13 +1,13 @@
 import {randomBytes} from 'node:crypto';
 import path from 'node:path';
 export function environment(overrides={}) {
- const env={...process.env,...overrides};const localDemo=env.DEMO_MODE==='true',beta=env.BETA_MODE==='true',demo=localDemo||beta;
+ const env={...process.env,...overrides};const demo=env.DEMO_MODE==='true';
+ if(env.BETA_MODE==='true')throw new Error('BETA_MODE has been retired. Use npm run demo locally.');
  const origin=env.APP_ORIGIN||'http://localhost:3000';const url=new URL(origin);
  if(url.pathname!=='/'||url.search||url.hash||url.username||url.password)throw new Error('APP_ORIGIN must be an origin without a path');
  if(!['https:','http:'].includes(url.protocol))throw new Error('Use an HTTP(S) APP_ORIGIN');
  if(url.protocol==='http:'&&!['localhost','127.0.0.1','[::1]'].includes(url.hostname))throw new Error('Public deployments require HTTPS');
- if(localDemo&&url.protocol!=='http:')throw new Error('Demo mode is local-only and must never be deployed publicly');
- if(beta&&url.protocol!=='https:')throw new Error('Public beta mode requires HTTPS');
+ if(demo&&url.protocol!=='http:')throw new Error('Demo mode is local-only and must never be deployed publicly');
  let key=env.TOKEN_ENCRYPTION_KEY?Buffer.from(env.TOKEN_ENCRYPTION_KEY,'base64'):null;
  if(demo&&!key)key=randomBytes(32);
  if(!key||key.length!==32)throw new Error('Generate a 32-byte TOKEN_ENCRYPTION_KEY with node scripts/setup.mjs');
@@ -33,7 +33,7 @@ export function environment(overrides={}) {
  if(pushParts.some(Boolean)&&!pushParts.every(Boolean))throw new Error('Configure both VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY');
  if(pushPublicKey&&(!/^[A-Za-z0-9_-]{80,100}$/.test(pushPublicKey)||!/^[A-Za-z0-9_-]{35,60}$/.test(pushPrivateKey)))throw new Error('Use valid base64url VAPID keys');
  if(pushPublicKey&&!/^(mailto:|https:\/\/)/.test(pushSubject))throw new Error('VAPID_SUBJECT must be a mailto: address or HTTPS URL');
- return {port:Number(env.PORT||3000),nextBlock:env.NEXT_BLOCK_SITE==='true'||url.origin==='https://nextblock.fyi',origin:url.origin,secure:url.protocol==='https:',key,demo,beta,
+ return {port:Number(env.PORT||3000),origin:url.origin,secure:url.protocol==='https:',key,demo,
    host:env.HOST||(demo?'127.0.0.1':'0.0.0.0'), dbPath:env.DATABASE_PATH||path.resolve('data/wickcentral.db'),
    appsScriptUrl:appsScriptUrl?.href||'',appsScriptSecret,domains,
    canvasReady:!!canvasOrigin,canvasOrigin,googleOAuth,canvasOAuth,
@@ -44,7 +44,7 @@ export function environment(overrides={}) {
    pollSeconds:Math.max(30,Number(env.AUTOMATION_POLL_SECONDS)||60),
    aiTimeout:Math.max(30,Number(env.AI_TIMEOUT_SECONDS)||180),
    background:env.BACKGROUND_SYNC!=='false'&&!demo,
-   aiBackground:env.AI_BACKGROUND_SYNC!=='false'&&!localDemo,
+   aiBackground:env.AI_BACKGROUND_SYNC!=='false'&&!demo,
    pushPublicKey,pushPrivateKey,pushSubject,nativePush:env.NATIVE_PUSH_ENABLED==='true'&&!demo?{
      apns:{topic:env.APNS_TOPIC,teamId:env.APNS_TEAM_ID,keyId:env.APNS_KEY_ID,privateKey:env.APNS_PRIVATE_KEY?.replace(/\\n/g,'\n')},
      fcm:{projectId:env.FCM_PROJECT_ID,clientEmail:env.FCM_CLIENT_EMAIL,privateKey:env.FCM_PRIVATE_KEY?.replace(/\\n/g,'\n')},

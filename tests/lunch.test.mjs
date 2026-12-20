@@ -5,7 +5,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {openDatabase} from '../server/db.mjs';
-import {parseSouthWeek,fetchSouthLunch,fetchSouthLunchHistory,replaceLunchRange,syncSouthLunch,backfillSouthLunch} from '../server/lunch.mjs';
+import {parseSouthWeek,fetchSouthLunch,fetchSouthLunchHistory,upsertLunchRange,syncSouthLunch,backfillSouthLunch} from '../server/lunch.mjs';
 import {importFeed,syncFeeds} from '../server/feeds.mjs';
 import {lunchView} from '../server/lunch-ai.mjs';
 import {defaultConfig} from '../public/core/schedule.js';
@@ -42,9 +42,9 @@ test('South dining fetch is bounded to requested school weeks',async()=>{
 
 test('replacing one school menu never erases the other school',t=>{
  const db=openDatabase(':memory:');t.after(()=>db.close());
- replaceLunchRange(db,'north',[{date:'2026-09-08',items:['Pasta']}],'2026-09-08','2026-09-08',1);
- replaceLunchRange(db,'south',[{date:'2026-09-08',items:['Tacos']}],'2026-09-08','2026-09-08',2);
- replaceLunchRange(db,'south',[{date:'2026-09-08',items:['Soup']}],'2026-09-08','2026-09-08',3);
+ upsertLunchRange(db,'north',[{date:'2026-09-08',items:['Pasta']}],'2026-09-08','2026-09-08',1);
+ upsertLunchRange(db,'south',[{date:'2026-09-08',items:['Tacos']}],'2026-09-08','2026-09-08',2);
+ upsertLunchRange(db,'south',[{date:'2026-09-08',items:['Soup']}],'2026-09-08','2026-09-08',3);
  const rows=db.prepare('SELECT school,items FROM lunch ORDER BY school').all().map(row=>({...row,items:JSON.parse(row.items)}));
  assert.deepEqual(rows,[{school:'north',items:['Pasta']},{school:'south',items:['Soup']}]);
 });
@@ -59,7 +59,7 @@ test('legacy production lunch rows migrate to North without data loss',t=>{
 
 test('syncing South lunch preserves past and same-day menus while updating future removals',async t=>{
  const db=openDatabase(':memory:');t.after(()=>db.close());
- replaceLunchRange(db,'south',[
+ upsertLunchRange(db,'south',[
   {date:'2026-09-07',items:['Old Monday Tacos']},
   {date:'2026-09-08',items:['Tuesday Ramen']},
   {date:'2026-09-09',items:['Today Pizza']},
@@ -84,15 +84,15 @@ test('syncing South lunch preserves past and same-day menus while updating futur
 
 test('lunch range updates ignore empty item rows and keep existing menus intact',t=>{
  const db=openDatabase(':memory:');t.after(()=>db.close());
- replaceLunchRange(db,'north',[{date:'2026-09-08',items:['Chicken']}],'2026-09-08','2026-09-12',10,{preserveThrough:'2026-09-08'});
- replaceLunchRange(db,'north',[{date:'2026-09-08',items:['  ']},{date:'2026-09-09',items:['Soup']}],'2026-09-08','2026-09-12',20,{preserveThrough:'2026-09-08'});
+ upsertLunchRange(db,'north',[{date:'2026-09-08',items:['Chicken']}],'2026-09-08','2026-09-12',10,{preserveThrough:'2026-09-08'});
+ upsertLunchRange(db,'north',[{date:'2026-09-08',items:['  ']},{date:'2026-09-09',items:['Soup']}],'2026-09-08','2026-09-12',20,{preserveThrough:'2026-09-08'});
  const rows=db.prepare('SELECT date,items FROM lunch WHERE school=? ORDER BY date').all('north').map(row=>[row.date,JSON.parse(row.items)]);
  assert.deepEqual(rows,[['2026-09-08',['Chicken']],['2026-09-09',['Soup']]]);
 });
 
 test('malformed or out-of-window South responses fail without erasing future menus or advancing last_success',async t=>{
  const db=openDatabase(':memory:');t.after(()=>db.close());
- replaceLunchRange(db,'south',[{date:'2026-09-11',items:['Friday Burgers']}],'2026-09-07','2026-09-13',100,{preserveThrough:'2026-09-09'});
+ upsertLunchRange(db,'south',[{date:'2026-09-11',items:['Friday Burgers']}],'2026-09-07','2026-09-13',100,{preserveThrough:'2026-09-09'});
  db.prepare("INSERT INTO feed_status VALUES('lunch-south',100,100,NULL)").run();
  const badDateFetch=async()=>({ok:true,json:async()=>({days:[{date:'2026-09-31',menu_items:[{food:{name:'Ghost Meal'}}]}]})});
  await assert.rejects(()=>syncSouthLunch(db,{now:new Date('2026-09-09T18:00:00Z'),weeks:1,force:true,fetchFn:badDateFetch}),/did not publish/);
@@ -123,7 +123,7 @@ test('overlapping South syncs serialize and roll back atomically if feed status 
 
 test('a malformed South week leaves that week intact even when another week succeeds',async t=>{
  const db=openDatabase(':memory:');t.after(()=>db.close());
- replaceLunchRange(db,'south',[{date:'2026-09-11',items:['Friday Burgers']}],'2026-09-07','2026-09-13',100,{preserveThrough:'2026-09-09'});
+ upsertLunchRange(db,'south',[{date:'2026-09-11',items:['Friday Burgers']}],'2026-09-07','2026-09-13',100,{preserveThrough:'2026-09-09'});
  const fetchFn=async url=>url.includes('2026/09/07')
   ?{ok:true,json:async()=>({days:[{date:'2026-09-31',menu_items:[{food:{name:'Invalid Day'}}]}]})}
   :{ok:true,json:async()=>({days:[{date:'2026-09-15',menu_items:[{food:{name:'Tuesday Pasta'}}]}]})};
@@ -136,7 +136,7 @@ test('a malformed South week leaves that week intact even when another week succ
 
 test('South history backfill pulls past weeks once per school year without deleting existing menus',async t=>{
  const db=openDatabase(':memory:');t.after(()=>db.close());
- replaceLunchRange(db,'south',[{date:'2026-09-21',items:['Current Week Lunch']}],'2026-09-21','2026-09-27',100,{preserveThrough:'2026-09-22'});
+ upsertLunchRange(db,'south',[{date:'2026-09-21',items:['Current Week Lunch']}],'2026-09-21','2026-09-27',100,{preserveThrough:'2026-09-22'});
  const urls=[];
  const fetchFn=async url=>{
   urls.push(url);
@@ -217,7 +217,7 @@ test('North menu structurer features the real main entree instead of Soup of the
 test('North iCal sync preserves past lunches, skips SCHOOL CLOSED days, and prioritizes main entrees in summaries',t=>{
  const db=openDatabase(':memory:');t.after(()=>db.close());
  db.prepare("UPDATE settings SET value=? WHERE key='school'").run(JSON.stringify(defaultConfig(2026)));
- replaceLunchRange(db,'north',[{date:'2026-11-10',items:['Taco Bar']}],'2026-11-10','2026-11-10',100,{preserveThrough:'2026-11-10'});
+ upsertLunchRange(db,'north',[{date:'2026-11-10',items:['Taco Bar']}],'2026-11-10','2026-11-10',100,{preserveThrough:'2026-11-10'});
  const ics=[
   'BEGIN:VCALENDAR','VERSION:2.0',
   'BEGIN:VEVENT','DTSTART;VALUE=DATE:20261207','SUMMARY:US Lunch Menu','DESCRIPTION:\\nLunch\\nSoup of the Day\\nCurry Chicken\\nBasmati Rice\\nBuild Your Own Salad: Greens\\nHOT BAR: Pasta with Marinara\\; Spicy Beef Patties','END:VEVENT',

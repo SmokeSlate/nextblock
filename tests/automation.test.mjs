@@ -18,7 +18,7 @@ test('calendar generation contains classes, lunch and assignments but no bus eve
 
 test('calendar ledger is idempotent and category feeds stay separate',t=>{const{db,env}=fixture(t);reconcileLocal(db,env,ID,{now:NOW,days:2});assert.equal(reconcileLocal(db,env,ID,{now:NOW+1000,days:2}).changed,0);const lunch=calendarIcs(db,env,ID,'lunch',{now:NOW});assert.match(lunch,/BEGIN:VCALENDAR/);assert.doesNotMatch(lunch,/CATEGORIES:CLASS/);assert.throws(()=>calendarIcs(db,env,ID,'bus',{now:NOW}),/not found/);for(const line of fold('DESCRIPTION:'+('🍎'.repeat(100))).split('\r\n'))assert.ok(Buffer.byteLength(line)<=74);});
 
-test('calendar worker only reconciles local calendar state',async t=>{const{db,env}=fixture(t),worker=createAutomationWorker(db,env);await worker.tick();assert.equal(profile(db,env,ID).status.calendar.ok,true);assert.ok(db.prepare('SELECT COUNT(*) n FROM auto_events').get().n>0);assert.equal(worker.busy,false);await worker.stop();});
+test('calendar worker only reconciles local calendar state',t=>{const{db,env}=fixture(t),worker=createAutomationWorker(db,env);t.after(()=>worker.stop());worker.start();assert.equal(profile(db,env,ID).status.calendar.ok,true);assert.ok(db.prepare('SELECT COUNT(*) n FROM auto_events').get().n>0);});
 
 test('calendar checks manual blocks against other manual and linked classes',()=>{
  const check=(courseBlocks,manual)=>readiness({verified:true},{

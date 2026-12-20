@@ -1,6 +1,6 @@
 # Deploy Next Block
 
-The live site and API share `https://nextblock.fyi`. See [production routing and migration](docs/NEXT_BLOCK_BETA.md) before deploying. Use `APP_ORIGIN=https://nextblock.fyi` for the combined site or `NEXT_BLOCK_SITE=true` to test that layout on a separate local origin. The old beta and preview Compose files are historical. Their ports now serve the main site and redirects.
+The live site and API share `https://nextblock.fyi`. See [production routing and migration](docs/PRODUCTION.md) before deploying. The dashboard and API run together on every host.
 
 This deployment runs the Node server and SQLite in Docker. Qwen3-4B runs outside Docker through a native llama.cpp system service. Google Workspace and Canvas sign-in use server-registered OAuth clients. The school Apps Script separately handles Google Classroom and Calendar.
 

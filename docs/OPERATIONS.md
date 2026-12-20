@@ -14,7 +14,7 @@ Keep `.env`, `TOKEN_ENCRYPTION_KEY`, and `APPS_SCRIPT_SHARED_SECRET` outside Git
 
 ## Privacy policy and terms
 
-Release `beta/guides.mjs` with `docs/site/` and restart the Node application. The policies are assembled once at startup. Verify `/privacy` and `/terms` without a session. Check that `/docs` and `/docs/api` return 404. Update the policy dates when their contents change.
+Release `server/guides.mjs` with `docs/site/` and restart the Node application. The policies are assembled once at startup. Verify `/privacy` and `/terms` without a session. Check that `/docs` and `/docs/api` return 404. Update the policy dates when their contents change.
 
 ## Health and logs
 

@@ -3,7 +3,7 @@ export const ZONE = 'America/New_York';
 const schoolDateFormat = new Intl.DateTimeFormat('en-US', {timeZone:ZONE,year:'numeric',month:'2-digit',day:'2-digit'});
 const schoolClockFormat = new Intl.DateTimeFormat('en-US', {timeZone:ZONE,hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 export const BLOCKS = ['A','B','C','D','E','F','G'];
-export const LUNCH_ORDERS = {meet_then_eat:'variant1',eat_then_meet:'variant2'};
+const LUNCH_ORDERS = {meet_then_eat:'variant1',eat_then_meet:'variant2'};
 export const ROTATION = [ ['A','B','C','D','E'], ['F','G','A','B','C'], ['D','E','F','G','A'], ['B','C','D','E','F'], ['G','A','B','C','D'], ['E','F','G','A','B'], ['C','D','E','F','G'] ];
 export function validDate(s) {
   return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s+'T12:00:00Z').toISOString().slice(0,10) === s;

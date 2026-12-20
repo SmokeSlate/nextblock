@@ -30,7 +30,7 @@ function parseResponse(raw){
  if(typeof content!=='string'||content.length>100000)throw new Error('The lunch model returned no usable JSON.');
  return JSON.parse(content);
 }
-export function cleanMenuText(value){
+function cleanMenuText(value){
  let text=String(value||'').normalize('NFKC').replace(/\s+/g,' ').replace(/\s+([,.;:!?])/g,'$1').replace(/([,;:])(?=\S)/g,'$1 ').trim();
  const letters=text.replace(/[^\p{L}]/gu,'');
  if(letters&&(letters===letters.toLowerCase()||letters===letters.toUpperCase()))text=text.toLowerCase().replace(/(^|[\s/(-])\p{L}/gu,match=>match.toUpperCase());
@@ -61,7 +61,7 @@ function validateOutput(group,uniqueItems,value){
  return group.days.map(day=>({date:day.date,items:day.items.map(item=>`${emojiByItem.get(item)} ${cleanMenuText(item)}`)}));
 }
 
-export async function formatLunchMonth(group,env,{fetcher=fetch}={}){
+async function formatLunchMonth(group,env,{fetcher=fetch}={}){
  if(!env.llamaUrl)throw new Error('Local lunch AI is not configured.');
  if(!group.days.length||group.days.length>31||group.days.some(day=>!Array.isArray(day.items)||day.items.length>MAX_ITEMS_PER_DAY))throw new Error('The lunch month is too large to format safely.');
  const uniqueItems=[...new Set(group.days.flatMap(day=>day.items))];

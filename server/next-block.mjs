@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { extname } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { assets } from '../beta/assets.mjs';
+import { assets } from './assets.mjs';
 
 const types = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -30,10 +30,7 @@ export function nextBlockSite(origin) {
     const ext = extname(path);
     if (ext === '.html') {
       body = Buffer.from(body.toString()
-        .replace('__ISSUER__', origin).replace('__API_ORIGIN__', origin)
-        .replace('<html lang="en"', '<html lang="en" data-first-party')
-        .replace('Next Block · Beta', 'Next Block')
-        .replace('<meta name="robots" content="noindex,nofollow" />', ''));
+        .replace('__ISSUER__', origin).replace('__API_ORIGIN__', origin));
     }
     // A weak validator covers both wire encodings of the same public file.
     const tag = 'W/"' + createHash('sha256').update(body).digest('base64url') + '"';

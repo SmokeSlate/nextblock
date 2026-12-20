@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import * as schedule from '../public/core/schedule.js';
 import * as assignments from '../public/core/assignments.js';
 
-const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+const source=readFileSync(new URL('../public/account-app.js',import.meta.url),'utf8');
 const view=name=>source.slice(source.indexOf('function '+name+'(')).split(/\n(?=function )/)[0];
 
 function render(due_at){

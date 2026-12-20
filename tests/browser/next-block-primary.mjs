@@ -12,7 +12,7 @@ const db = openDatabase(':memory:');
 seedDemo(db);
 const origin = 'http://127.0.0.1:3220';
 const env = {
-  demo:true, nextBlock:true, key:randomBytes(32), origin, domains:['example.invalid'],
+  demo:true,  key:randomBytes(32), origin, domains:['example.invalid'],
   admins:[], verifiedStudents:[], canvasReady:false, automation:false,
 };
 const api = createApp(db,env);
@@ -21,7 +21,7 @@ await once(api,'listening');
 let browser;
 try {
   // Headless Chromium otherwise hides the scrollbars that change menu geometry on desktop.
-  browser = await chromium.launch({executablePath:process.env.BETA_CHROME,headless:true,ignoreDefaultArgs:['--hide-scrollbars']});
+  browser = await chromium.launch({executablePath:process.env.CHROMIUM,headless:true,ignoreDefaultArgs:['--hide-scrollbars']});
   const context = await browser.newContext();
   const p=await context.newPage();
   const errors=[];
@@ -42,7 +42,7 @@ try {
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),path+' overflows at '+width);
       assert.ok(await p.evaluate(()=>[...document.querySelectorAll('.contents a')].every(a=>document.getElementById(a.hash.slice(1)))));
       assert.equal(await p.locator('a[href^="/docs"]').count(),0);
-      if(process.env.BETA_SHOTS)await p.screenshot({path:process.env.BETA_SHOTS+path+'-'+width+'.png'});
+      if(process.env.TEST_SHOTS)await p.screenshot({path:process.env.TEST_SHOTS+path+'-'+width+'.png'});
     }
   }
   await p.setViewportSize({width:1280,height:720});
@@ -56,7 +56,7 @@ try {
   const approval=shell.locator('dialog[open]');
   await approval.waitFor({timeout:6000});
   assert.match(await approval.locator('a').getAttribute('href'),/^\/auth\/external\?next=%2Foauth%2Fnative%2Fconnect/);
-  if(process.env.BETA_SHOTS)await shell.screenshot({path:process.env.BETA_SHOTS+'/native-login.png',animations:'disabled'});
+  if(process.env.TEST_SHOTS)await shell.screenshot({path:process.env.TEST_SHOTS+'/native-login.png',animations:'disabled'});
   await approval.getByText('Cancel').click();
   await approval.waitFor({state:'hidden',timeout:2000});
   await shell.close();
@@ -102,7 +102,7 @@ try {
   await alerts();
   const post=p.locator('.streamPost');
   assert.equal(await post.count(),2);
-  if(process.env.BETA_SHOTS)await p.screenshot({path:process.env.BETA_SHOTS+'/classroom-alerts.png',animations:'disabled'});
+  if(process.env.TEST_SHOTS)await p.screenshot({path:process.env.TEST_SHOTS+'/classroom-alerts.png',animations:'disabled'});
   await post.first().getByRole('button',{name:/Dismiss/}).click();
   await p.waitForFunction(()=>document.querySelectorAll('.streamPost').length===1);
   await post.first().getByRole('button',{name:/Dismiss/}).click();
@@ -159,7 +159,7 @@ try {
       assert.equal(await p.title(),'Next Block',key+' changed the browser title');
       if (key==='devices') assert.equal(await p.inputValue('#pwa-app-name'),'My School Day');
       await p.evaluate(()=>document.fonts.ready);
-      if (process.env.BETA_SHOTS) await p.screenshot({path:`${process.env.BETA_SHOTS}/settings-${key}-${width}.png`});
+      if (process.env.TEST_SHOTS) await p.screenshot({path:`${process.env.TEST_SHOTS}/settings-${key}-${width}.png`});
       const overflow = await p.locator('.workarea').evaluate(el => el.scrollWidth-el.clientWidth);
       assert.ok(overflow<=1,`${key} at ${width} overflowed by ${overflow} pixels`);
       if (width>820) {
@@ -362,7 +362,7 @@ try {
   await p.setViewportSize({width:390,height:844});
   await p.waitForSelector('#course-search');
   assert.ok(await p.locator('.workarea').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-  if(process.env.BETA_SHOTS) await p.screenshot({path:`${process.env.BETA_SHOTS}/settings-manual-390.png`});
+  if(process.env.TEST_SHOTS) await p.screenshot({path:`${process.env.TEST_SHOTS}/settings-manual-390.png`});
   await p.click('#blockSettings [type=submit]');
   await p.getByText('Classes and blocks saved').waitFor();
   await p.reload();

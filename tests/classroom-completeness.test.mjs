@@ -24,7 +24,7 @@ test('complete nonempty and genuine empty snapshots are explicitly complete',()=
 
 test('a failed second page identifies the course so the server keeps its saved work',()=>{
  const context=runtime();const pages=[];
- context.Classroom.Courses.CourseWork.list=(id,{pageToken})=>{pages.push(pageToken||'first');if(pageToken)throw new Error('service unavailable on second page');return {courseWork:[{id:'first-page-work',title:'First page'}],nextPageToken:'second'};};
+ context.Classroom.Courses.CourseWork.list=(_id,{pageToken})=>{pages.push(pageToken||'first');if(pageToken)throw new Error('service unavailable on second page');return {courseWork:[{id:'first-page-work',title:'First page'}],nextPageToken:'second'};};
  const snapshot=context.classroomSnapshot_();
  assert.equal(snapshot.complete,false);
  assert.ok(snapshot.failedCourseIds.length);

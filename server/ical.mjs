@@ -3,7 +3,7 @@ import {HttpError} from './validation.mjs';
 import {combineLunchAndFree} from '../public/core/schedule-presentation.js';
 const DAY={SU:0,MO:1,TU:2,WE:3,TH:4,FR:5,SA:6};
 const diff=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/86400000);
-export function plainText(s=''){return String(s).replace(/<br\s*\/?\s*>/gi,'\n').replace(/<[^>]*>/g,'').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'");}
+function plainText(s=''){return String(s).replace(/<br\s*\/?\s*>/gi,'\n').replace(/<[^>]*>/g,'').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'");}
 function unescape(s){return s.replace(/\\([nN,;\\])/g,(_,c)=>/[nN]/.test(c)?'\n':c);}
 function properties(lines){const out={};for(const line of lines){
  // Find the first colon outside a quoted parameter value.

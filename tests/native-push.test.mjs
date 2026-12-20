@@ -15,7 +15,7 @@ function fixture(t,send,clock=()=>now){
  return {db,service:createNativePush(db,{}, {providers:{fcm:send},clock,logger:{warn(){}}})};
 }
 test('native delivery honors preferences and dedupes concurrent ticks, rotation and toggles',async t=>{
- const sent=[];const {db,service}=fixture(t,async(row,key)=>{sent.push(key);return 'sent';});
+ const sent=[];const {db,service}=fixture(t,async(_row,key)=>{sent.push(key);return 'sent';});
  service.register('demo-user','grant',input);
  db.prepare('INSERT OR REPLACE INTO notification_preferences(user_id,assignments,announcements,lunch,updated_at) VALUES(?,?,?,?,?)').run('demo-user',1,0,1,now);
  assert.equal(await service.tick(),0);

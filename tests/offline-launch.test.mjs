@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 
-const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
-const api=source.slice(source.indexOf('async function api('),source.indexOf('async function nativeSignIn('));
+const source=readFileSync(new URL('../public/account-app.js',import.meta.url),'utf8');
+const api=source.slice(source.indexOf('async function api('),source.indexOf('async function reportBrowserBug('));
 const start=source.slice(source.indexOf('async function start(){'),source.indexOf('function renderLogin('));
 
 async function launch(error,{online=true,pending=false}={}){
@@ -40,8 +40,8 @@ test('the disconnected account shell loads installed modules without network att
  const self={navigator:{onLine:false},location:{origin:'https://nextblock.fyi'},
   addEventListener:(name,handler)=>handlers[name]=handler};
  const worker=file=>readFileSync(new URL(file,import.meta.url),'utf8');
- vm.runInNewContext(worker('../beta/sw.js'),{self,importScripts(){}});
- vm.runInNewContext(worker('../public/sw.js'),{
+ vm.runInNewContext(worker('../public/sw.js'),{self,importScripts(){}});
+ vm.runInNewContext(worker('../public/worker-shared.js'),{
   self,URL,caches:{match:async key=>key},fetch:async()=>{fetches++;throw new Error('offline');},
  });
  for(const path of self.accountShell){
@@ -58,7 +58,7 @@ test('a failed navigation uses cached modules only for that offline document',as
  const attempts=[];
  const self={navigator:{onLine:true},location:{origin:'https://nextblock.fyi'},
   accountShell:['/manage','/account-app.js'],addEventListener:(name,handler)=>handlers[name]=handler};
- vm.runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{
+ vm.runInNewContext(readFileSync(new URL('../public/worker-shared.js',import.meta.url),'utf8'),{
   self,URL,caches:{match:async key=>key},fetch:async request=>{attempts.push(request.url);throw Error('disconnected');},
  });
  async function request(path,clientId,resultingClientId){

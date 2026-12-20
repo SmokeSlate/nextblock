@@ -7,7 +7,7 @@ is `/opt/wickcentral-ha/sqlite-primary/wickcentral.db`.
 ## Routes
 
 - The [Next Block gateway](../ops/next-block-edge.mjs) forwards port 3005 to
-  3010 and redirects former beta traffic on 3015. See [production routing](NEXT_BLOCK_BETA.md).
+  3010 and redirects former beta traffic on 3015. See [production routing](PRODUCTION.md).
 - The old wc tunnel still serves installed clients and calendar subscriptions.
   On the primary host, [wickcentral-edge.service](../ops/wickcentral-edge.service) runs
   [edge-proxy.mjs](../ops/edge-proxy.mjs) from `/usr/local/lib/wickcentral-edge/`

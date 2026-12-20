@@ -7,7 +7,7 @@ import * as assignments from '../public/core/assignments.js';
 import { schedulePresentation } from '../public/core/schedule-presentation.js';
 
 // Exercise the dashboard loader with local API responses and no browser session.
-const source = readFileSync(new URL('../beta/api.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../public/api.js', import.meta.url), 'utf8');
 function fixture(rows, tasks = []) {
   let conversions = 0;
   const local = new Map();
@@ -15,7 +15,7 @@ function fixture(rows, tasks = []) {
     source.slice(source.indexOf('const deadlineClock'), source.indexOf('const api =')) +
     source.slice(source.indexOf('export const monday')).replaceAll('export ', '') + '\nAccount',
     {
-      ...schedule, ...assignments, schedulePresentation, firstParty: true, AbortController,
+      ...schedule, ...assignments, schedulePresentation, AbortController,
       taskConsent: () => false,
       assignmentDeadline(row) {
         conversions++;

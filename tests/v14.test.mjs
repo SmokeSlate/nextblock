@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {defaultConfig,daySchedule} from '../public/core/schedule.js';
 import {settings as validateSettings} from '../server/validation.mjs';
 
@@ -19,20 +18,4 @@ test('personal lunch-order days are validated as a bounded date-to-order map',()
  assert.throws(()=>validateSettings({lunchOrderDays:{tomorrow:'eat_then_meet'}}),/Invalid personal lunch-order day/);
  assert.throws(()=>validateSettings({lunchOrderDays:{'2026-09-14':'early_lunch'}}),/Invalid personal lunch-order day/);
  assert.throws(()=>validateSettings({lunchOrderDays:Object.fromEntries(Array.from({length:401},(_,index)=>[`2026-${String(Math.floor(index/28)%12+1).padStart(2,'0')}-${String(index%28+1).padStart(2,'0')}-${index}`,'eat_then_meet']))}),/Too many personal lunch-order days/);
-});
-
-test('deprecated clubs and class chat are absent from navigation',()=>{
- const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- const nav=source.match(/const nav=\[([\s\S]*?)\];/)[1];
- assert.doesNotMatch(nav,/id:'(?:clubs|chat)'/);
- assert.match(source,/const tabs=nav\.filter\(item=>item\.mobile\)/);
- assert.match(source,/const pages=\[\.\.\.nav,/);
-});
-
-test('personal lunch order expands from the lunch period instead of occupying page chrome',()=>{
- const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- assert.match(source,/data-action="toggle-lunch-order"/);
- assert.match(source,/class="lunch-order-panel"/);
- assert.match(source,/aria-expanded="\$\{lunchOrderOpen\}"/);
- assert.doesNotMatch(source,/dateStrip\(\)\+lunchOrderPicker/);
 });

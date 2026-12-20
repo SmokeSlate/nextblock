@@ -12,7 +12,7 @@ const db = openDatabase(':memory:');
 seedDemo(db);
 const origin = 'http://127.0.0.1:3294';
 const env = {
-  demo:true, nextBlock:true, key:randomBytes(32), origin, domains:['example.invalid'],
+  demo:true,  key:randomBytes(32), origin, domains:['example.invalid'],
   admins:[], verifiedStudents:[], canvasReady:false, automation:false,
 };
 const api = createApp(db,env);
@@ -20,7 +20,7 @@ api.listen(3294,'127.0.0.1');
 await once(api,'listening');
 let browser;
 try {
-  browser = await chromium.launch({executablePath:process.env.BETA_CHROME,headless:true});
+  browser = await chromium.launch({executablePath:process.env.CHROMIUM,headless:true});
   const context = await browser.newContext();
   context.setDefaultTimeout(8000);
   const errors=[];
@@ -37,7 +37,9 @@ try {
   await p.check('#offline-tasks');
   await p.waitForFunction(async()=>!!(await (await caches.match('/__wickcentral_private_snapshot__')).json()).taskOwner);
   await context.setOffline(true);
-  await p.goto(origin+'/?offline#reminders');
+  await p.goto(origin+'/?offline#today');
+  await p.waitForSelector('.daybook');
+  await p.click('a[href="#reminders"]');
   await p.click('[data-action="new-task"]');
   await p.fill('#task-title','Offline draft');
   await p.click('#task-form [type=submit]');
