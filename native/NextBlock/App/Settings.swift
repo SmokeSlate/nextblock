@@ -102,7 +102,7 @@ struct ThemeEditor: View {
   @State private var remove = false
   @State private var original = ""
   var body: some View {
-    Form {
+    ThemedForm {
       TextField("Theme name", text: $theme.name)
       HStack {
         ForEach(14...17, id: \.self) { i in

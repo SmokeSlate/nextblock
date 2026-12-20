@@ -209,7 +209,7 @@ struct Hero: View {
     let live = today && !after && s.now >= start
     let color = s.look.shade(14, scheme)
     Button {
-      s.sheet = .period(p, s.date)
+      s.open(.period(p, s.date))
     } label: {
       GeometryReader { bounds in
         let art = min(145, bounds.size.width * 0.31)
@@ -290,7 +290,7 @@ struct PeriodCard: View {
     let live = School.key(day) == School.key(s.now) && p.start <= clock && p.end > clock
     let room = s.look.rooms ? data.room(p) : ""
     Button {
-      s.sheet = .period(p, day)
+      s.open(.period(p, day))
     } label: {
       VStack(alignment: .leading, spacing: 4) {
         HStack(spacing: 3) {
@@ -351,7 +351,7 @@ struct OtherTiles: View {
               "Then", "book.closed", next.map(data.name) ?? "All done",
               next.map { School.label($0.start, suffix: true) } ?? "No more classes", 15
             ) {
-              if let next { s.sheet = .period(next, s.date) } else { s.page = .work }
+              if let next { s.open(.period(next, s.date)) } else { s.page = .work }
             }
           }
           if s.look.showLunch {
@@ -376,7 +376,7 @@ struct OtherTiles: View {
           "Last bell", "bell", last.map { School.label($0.end) } ?? "—", last.map(data.name) ?? "",
           nil
         ) {
-          if let last { s.sheet = .period(last, s.date) }
+          if let last { s.open(.period(last, s.date)) }
         }
       }
     }.frame(minHeight: max(0, height))

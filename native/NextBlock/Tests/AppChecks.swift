@@ -11,8 +11,46 @@ final class TestAlerts: AccountAlerts {
 
 @main
 struct AppChecks {
+  static func checkClassActivity() throws {
+    let now = School.instant("2026-09-22", "17:00")!
+    let work = [
+      Work(id: "late", title: "Read", course_id: "lit", due_at: "2026-09-22T20:00:00Z"),
+      Work(id: "today", title: "Essay", course_id: "lit", due_at: "2026-09-23T01:00:00Z"),
+      Work(id: "next", title: "Quiz", course_id: "lit", due_date: "2026-09-23", description: "Poetry"),
+      Work(id: "done", title: "Read", course_id: "lit", state: "TURNED_IN", due_date: "2026-09-23"),
+      Work(id: "none", title: "Review", course_id: "lit", notes: "Poetry"),
+      Work(id: "other", title: "Poetry", course_id: "other", due_date: "2026-09-23"),
+      Work(id: "personal", title: "Poetry"),
+    ]
+    func ids(_ filter: ClassWorkFilter, _ search: String = "") -> [String] {
+      filter.items(in: work, courseID: "lit", query: search, now: now).map(\.id)
+    }
+    precondition(ids(.open) == ["late", "today", "next", "none"])
+    precondition(ids(.today) == ["late", "today"])
+    precondition(ids(.tomorrow, " POETRY ") == ["next"])
+    precondition(ids(.undated) == ["none"])
+    precondition(ids(.overdue) == ["late"])
+    precondition(ids(.done) == ["done"])
+    precondition(ids(.all, "read") == ["late", "done"])
+    precondition(ids(.all, "poetry") == ["next", "none"])
+
+    let response = """
+      {"data":[
+        {"id":"1","courseId":"lit","kind":"announcement","postedAt":"2026-09-22T12:00:00Z",
+         "title":"","body":"Class update","url":null,"dismissed":true},
+        {"id":"2","courseId":"other","kind":"material","postedAt":"2026-09-21T12:00:00Z",
+         "title":"Book","body":""}],
+       "feeds":[{"courseId":"lit","kind":"announcement"},{"courseId":"lit","kind":"material"},
+                {"courseId":"lit","kind":"assignment"},{"courseId":"other","kind":"material"}]}
+      """
+    let stream = try JSONDecoder().decode(ClassroomStream.self, from: Data(response.utf8))
+    precondition(stream.posts(for: "lit").map(\.id) == ["1"])
+    precondition(stream.complete(for: "lit") && !stream.complete(for: "other"))
+  }
+
   @MainActor
   static func main() async throws {
+    try checkClassActivity()
     let original = Theme(name: "Morning", codes: Theme.palettes[0].codes)
     let renamed = Theme(name: "Afternoon", codes: original.codes)
     let other = Theme(name: "Night", codes: Theme.palettes[1].codes)
@@ -228,6 +266,13 @@ struct AppChecks {
     print("Encrypted cache, offline retry, rejected edits and deadline order passed.")
 
     let store = Store(remember: false)
+    store.page = .classes
+    store.phonePath = [PhoneRoute(item: .settings), PhoneRoute(item: .appearance)]
+    store.showSection(.day)
+    precondition(store.page == .day && store.phonePath.isEmpty)
+    store.phonePath = [PhoneRoute(item: .course(Course(id: "lit", name: "Literature")))]
+    store.showSection(.day)
+    precondition(store.phonePath.isEmpty)
     store.sheet = .work(nil)
     let oldDraft = store.sheetID
     store.sheet = nil

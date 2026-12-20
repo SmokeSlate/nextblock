@@ -134,6 +134,54 @@ struct Meal: Codable {
   var date, school: String
   var items: [String]
 }
+enum ClassWorkFilter: String, CaseIterable {
+  case open = "Open", today = "Today", tomorrow = "Tomorrow", overdue = "Overdue"
+  case done = "Done", all = "All", undated = "No date"
+
+  func items(in work: [Work], courseID: String, query: String, now: Date) -> [Work] {
+    let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    let today = School.calendar.startOfDay(for: now)
+    let tomorrow = School.add(today, 1)
+    let afterTomorrow = School.add(today, 2)
+    return work.filter { item in
+      guard item.course_id == courseID else { return false }
+      guard search.isEmpty || [item.title, item.description, item.notes].contains(where: {
+        $0?.localizedCaseInsensitiveContains(search) == true
+      }) else { return false }
+      switch self {
+      case .all: return true
+      case .done: return item.finished
+      case .open: return !item.finished
+      case .undated: return !item.finished && item.deadline == nil
+      case .today, .tomorrow, .overdue:
+        guard !item.finished, let due = item.deadline else { return false }
+        if self == .overdue { return item.hasDueTime ? due < now : due < today }
+        return self == .today ? (today..<tomorrow).contains(due) : (tomorrow..<afterTomorrow).contains(due)
+      }
+    }
+  }
+}
+
+struct ClassroomStream: Decodable {
+  struct Post: Decodable, Identifiable {
+    let id, courseId, kind, title, body, postedAt: String
+    let url: String?
+  }
+  struct Feed: Decodable {
+    let courseId, kind: String
+  }
+  let data: [Post]
+  let feeds: [Feed]
+
+  func posts(for courseID: String) -> [Post] {
+    data.filter { $0.courseId == courseID }
+  }
+  func complete(for courseID: String) -> Bool {
+    let kinds = Set(feeds.filter { $0.courseId == courseID }.map(\.kind))
+    return kinds.isSuperset(of: ["announcement", "material", "assignment"])
+  }
+}
+
 struct Work: Codable, Identifiable {
   var id, title: String
   var course_id, state, due_at, due_date, due_time, notes, description, url: String?

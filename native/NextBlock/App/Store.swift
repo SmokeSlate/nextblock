@@ -50,10 +50,49 @@ enum Sheet: Identifiable {
     }
   }
 }
+struct PhoneRoute: Hashable {
+  let id = UUID()
+  let item: Sheet
+
+  static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+  func hash(into hasher: inout Hasher) { hasher.combine(id) }
+}
+
 @Observable @MainActor
 final class Store {
   var data: SchoolData?
   var page: SectionID = .day
+  var phonePath: [PhoneRoute] = []
+
+  private var pendingProfileDestination: Sheet?
+
+  func showSection(_ section: SectionID) {
+    if isPhone, section == .settings || section == .search {
+      open(section == .settings ? .settings : .search)
+      return
+    }
+    pendingProfileDestination = nil
+    if case .profile? = sheet { sheet = nil }
+    phonePath.removeAll()
+    page = section
+  }
+
+  func open(_ item: Sheet) {
+    if isPhone, case .profile? = sheet {
+      pendingProfileDestination = item
+      sheet = nil
+      return
+    }
+    guard isPhone, sheet == nil else { sheet = item; return }
+    phonePath.append(PhoneRoute(item: item))
+  }
+
+  func sheetDismissed() {
+    guard let destination = pendingProfileDestination else { return }
+    pendingProfileDestination = nil
+    phonePath.append(PhoneRoute(item: destination))
+  }
+
   var date = Date()
   var now = Date()
   var week = false
@@ -135,12 +174,12 @@ final class Store {
           if args.contains("-classes") { page = .classes }
           if args.contains("-profile") { sheet = .profile }
           if args.contains("-setup") { sheet = .setup }
-          if args.contains("-account") { sheet = .account }
+          if args.contains("-account") { open(.account) }
           if args.contains("-edit") { sheet = .work(data?.work.first(where: { $0.personal })) }
           if args.contains("-block"),
             let p = data?.day(date)?.slots.first(where: { $0.block != nil })
           {
-            sheet = .period(p, date)
+            open(.period(p, date))
           }
         #endif
         publish()
@@ -264,6 +303,8 @@ final class Store {
     approval = nil
     message = nil
     sheet = nil
+    pendingProfileDestination = nil
+    phonePath.removeAll()
     page = .day
     date = .now
     week = false
@@ -517,6 +558,13 @@ final class Store {
       return false
     }
   }
+  func classroomStream() async throws -> ClassroomStream {
+    guard let session else { throw Failure.unavailable }
+    return try await session.perform { token in
+      try await JSONDecoder().decode(ClassroomStream.self, from: API(token: token).request("stream"))
+    }
+  }
+
   func toggle(_ w: Work) async {
     guard w.canToggle else { return }
     await saveChanges(

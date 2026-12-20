@@ -2,6 +2,7 @@ import SwiftUI
 
 struct EditAccount: View {
   @Environment(Store.self) private var s
+  @Environment(\.dismiss) private var dismiss
   let data: SchoolData
   @State private var original: Preferences
   @State private var originalName: String
@@ -18,7 +19,7 @@ struct EditAccount: View {
     _lunch = State(initialValue: data.prefs.lunchVariant ?? "")
   }
   var body: some View {
-    Form {
+    ThemedForm {
       Section("Profile") {
         Text(data.person.email).foregroundStyle(.secondary).textSelection(.enabled)
         TextField("Display name", text: $name)
@@ -39,8 +40,10 @@ struct EditAccount: View {
           if lunch != (original.lunchVariant ?? "") { fields["lunchVariant"] = lunch }
           let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
           if trimmed != originalName { fields["displayName"] = trimmed }
-          guard !fields.isEmpty else { s.sheet = nil; return }
-          Task { await s.saveChanges("settings", "PATCH", fields) }
+          guard !fields.isEmpty else { dismiss(); return }
+          Task {
+            if await s.saveChanges("settings", "PATCH", fields, close: false) { dismiss() }
+          }
         }.disabled(name.nonempty == nil || name.count > 80 || s.saving || s.busy)
         if let message = s.message { Text(message).font(.nextBlock(.footnote)).foregroundStyle(.red) }
       } footer: {
@@ -48,7 +51,7 @@ struct EditAccount: View {
       }
       Section("App access") {
         Link("Access tokens and OAuth apps", destination: URL(string: API.origin + "#settings/access")!)
-        Button("Connections") { s.sheet = .connections }
+        Button("Connections") { s.open(.connections) }
       }
     }.disabled(s.saving).formStyle(.grouped).navigationTitle("Account settings")
   }

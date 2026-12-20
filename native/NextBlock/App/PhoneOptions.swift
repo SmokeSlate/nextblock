@@ -35,7 +35,7 @@
       _ name: String, _ image: String, _ index: Int, _ destination: Sheet, _ detail: String = ""
     ) -> some View {
       Button {
-        s.sheet = destination
+        s.open(destination)
       } label: {
         HStack(spacing: 12) {
           badge(image, index)
@@ -60,7 +60,7 @@
       let name = data.person.name?.nonempty ?? data.person.email
       let color = s.look.shade(15, scheme)
       return Button {
-        s.sheet = .account
+        s.open(.account)
       } label: {
         HStack(spacing: 13) {
           Text(String(name.prefix(1)).uppercased()).font(.nextBlock(.title2, weight: .bold)).frame(
@@ -100,8 +100,8 @@
         VStack(spacing: 14) {
           person
           layout {
-            quick("Search", "magnifyingglass", 14) { s.sheet = .search }
-            quick("Settings", "gearshape", 17) { s.sheet = .settings }
+            quick("Search", "magnifyingglass", 14) { s.open(.search) }
+            quick("Settings", "gearshape", 17) { s.open(.settings) }
             quick(s.busy ? "Syncing" : "Sync", "arrow.triangle.2.circlepath", 15) {
               Task { await s.reload() }
             }
@@ -121,11 +121,41 @@
             Text(data.updated, style: .relative).font(.nextBlock(.caption)).foregroundStyle(.secondary)
           }
         }.padding(.horizontal, 18).padding(.bottom, 16)
-      }.presentationBackground(.ultraThinMaterial)
+      }
     }
+    private func menu<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+      let look = s.look
+      let paper = look.paper(scheme)
+      let sections = content()
+      return ScrollView {
+        VStack(alignment: .leading, spacing: 24) {
+          ForEach(sections: sections) { section in
+            VStack(alignment: .leading, spacing: 8) {
+              section.header
+                .font(.nextBlock(.subheadline, weight: .semibold))
+                .padding(.horizontal, 14)
+                .accessibilityAddTraits(.isHeader)
+              VStack(alignment: .leading, spacing: 0) {
+                ForEach(section.content) { row in
+                  if row.id != section.content.first?.id { Divider() }
+                  row
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .padding(.vertical, 5)
+                }
+              }
+              .padding(.horizontal, 14).padding(.vertical, 4)
+              .tile(look.card(scheme), radius: 22)
+            }
+          }
+        }.padding(18)
+      }
+      .background(paper.ignoresSafeArea())
+      .tint(look.formTint(scheme))
+    }
+
     var settings: some View {
       @Bindable var store = s
-      return Form {
+      return menu {
         Section {
           person
           row("Account settings", "person.crop.circle", 15, .account)
@@ -208,8 +238,8 @@
     }
     var appearance: some View {
       @Bindable var store = s
-      return Form {
-        Section("Day layout") { layouts.listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
+      return menu {
+        Section("Day layout") { layouts }
         Section("Appearance") {
           Picker("Mode", selection: $store.look.mode) {
             ForEach(["System", "Light", "Dark"], id: \.self) { Text($0) }
@@ -244,7 +274,7 @@
     }
     var widgets: some View {
       @Bindable var store = s
-      return Form {
+      return menu {
         if s.remember {
           SchoolAlertSettings()
           Section("Home Screen") {
@@ -278,7 +308,7 @@
     }
     var setup: some View {
       @Bindable var store = s
-      return Form {
+      return ThemedForm {
         Section {
           Text("Choose your day").font(s.look.heading(31))
           Text("Both layouts show your full schedule. Switch anytime in Appearance.")

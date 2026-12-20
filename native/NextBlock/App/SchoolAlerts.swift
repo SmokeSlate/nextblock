@@ -206,6 +206,8 @@
   }
 
   struct SchoolNotices: View {
+    @Environment(Store.self) private var store
+    @Environment(\.colorScheme) private var scheme
     @State private var items: [SchoolNotice]?
     @State private var failed = false
 
@@ -217,6 +219,7 @@
               Text(notice.title).font(.nextBlock(.headline))
               Text(notice.body).font(.nextBlock(.body)).textSelection(.enabled)
             }.padding(.vertical, 8)
+              .listRowBackground(isPhone ? store.look.card(scheme) : nil)
           }.refreshable { await load() }
         } else if failed {
           ContentUnavailableView {
@@ -253,7 +256,7 @@
           #else
           LocalAlertToggle()
           #endif
-          NavigationLink("View school announcements") { SchoolNotices() }
+          NavigationLink("View school announcements") { SchoolNotices().modifier(PhoneBackground()) }
           if let message = alerts.message {
             Text(message).font(.nextBlock(.footnote)).foregroundStyle(.secondary)
           }

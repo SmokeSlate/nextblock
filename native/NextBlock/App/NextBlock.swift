@@ -47,7 +47,7 @@ struct NextBlockApp: App {
         .task { await store.start() }
         .onOpenURL { url in
           if url.scheme == "nextblock" {
-            store.page = .day
+            store.showSection(.day)
             store.choose(.now)
           }
         }
@@ -74,12 +74,12 @@ struct NextBlockApp: App {
       }
       CommandMenu("Schedule") {
         Button("Today") {
-          store.page = .day
+          store.showSection(.day)
           store.choose(.now)
         }.keyboardShortcut("t")
         Button("Refresh") { Task { await store.reload() } }.keyboardShortcut("r")
         ForEach(SectionID.allCases.indices, id: \.self) { i in
-          Button(SectionID.allCases[i].rawValue) { store.page = SectionID.allCases[i] }
+          Button(SectionID.allCases[i].rawValue) { store.showSection(SectionID.allCases[i]) }
             .keyboardShortcut(KeyEquivalent(Character(String(i + 1))))
         }
       }
@@ -122,7 +122,7 @@ struct Root: View {
             TaskSyncStatus().environment(store)
           }
         }
-        .sheet(item: $s.sheet) { item in
+        .sheet(item: $s.sheet, onDismiss: { store.sheetDismissed() }) { item in
           Detail(item: item, data: data).environment(store).environment(\.timeZone, School.zone)
         }
       } else if store.starting || (store.busy && store.approval == nil && store.message == nil) {

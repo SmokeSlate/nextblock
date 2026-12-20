@@ -107,6 +107,9 @@ struct Look: Codable {
   var phoneStack: Bool?
   var appearance: ColorScheme? { mode == "System" ? nil : mode == "Dark" ? .dark : .light }
   var accent: Color { theme.color(0) }
+  func formTint(_ scheme: ColorScheme) -> Color {
+    scheme == .dark ? accent.mix(with: .white, by: 0.36) : accent
+  }
   func paper(_ scheme: ColorScheme) -> Color { theme.color(scheme == .dark ? 3 : 1) }
   func card(_ scheme: ColorScheme) -> Color {
     paper(scheme).mix(with: .white, by: scheme == .dark ? 0.07 : 0.8)
