@@ -8,9 +8,6 @@
     let course: Course?
     var period: Period?
     var day: Date?
-    var openCourse: ((Course) -> Void)? = nil
-    @Environment(\.reduceAppMotion) private var reduceMotion
-    @State private var arrived = false
     private struct Editor: Identifiable { let id = UUID() }
     @State private var edit: Editor?
     var block: String? { School.validBlock(period?.block ?? course?.block) }
@@ -52,8 +49,8 @@
               PhoneRows(data: data, tasks: tasks)
             }
             HStack {
-              if let course, let openCourse {
-                action("Open class", "book.closed", 14) { openCourse(course) }
+              if let course {
+                action("Open class", "book.closed", 14) { s.open(.course(course)) }
               }
               action("Add task", "plus", 15) { s.sheet = .work(nil, day: day) }
               if block != nil {
@@ -65,18 +62,11 @@
           }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
       }
-      .offset(y: arrived || reduceMotion ? 0 : 80)
-      .onAppear {
-        guard !arrived else { return }
-        withAnimation(reduceMotion ? nil : .smooth(duration: 0.4)) { arrived = true }
-      }
       .navigationTitle(period == nil ? "Class" : "")
-      .presentationBackground(.ultraThinMaterial)
       .sheet(item: $edit) { editor in
         let finish: (UUID?) -> Void = { owner in
           guard edit?.id == editor.id, owner == nil || owner == s.sheetID else { return }
           edit = nil
-          if let owner { s.closeSheet(owner) }
         }
         if let course, course.source == "manual" {
           ManualClassSettings(course: course, finish: finish)
@@ -112,10 +102,7 @@
           edit = Editor()
         }
       }
-      Text("Work").font(.nextBlock(.headline))
-      let tasks = data.work.filter { $0.course_id == c.id }
-      if !tasks.isEmpty { PhoneRows(data: data, tasks: tasks) }
-      Button("Add task", systemImage: "plus") { s.sheet = .work(nil) }
+      ClassActivity(course: c, data: data)
       let meetings = data.upcomingMeetings(block, at: s.now)
       if !meetings.isEmpty {
         Text("Next meetings").font(.nextBlock(.headline))
@@ -124,7 +111,7 @@
             Button {
               s.choose(meeting.start)
               s.page = .day
-              s.sheet = nil
+              s.phonePath.removeAll()
             } label: {
               HStack {
                 Label(School.format(meeting.start, "EEE, MMM d"), systemImage: "calendar")
@@ -139,6 +126,154 @@
     }
   }
 
+  private struct ClassActivity: View {
+    @Environment(Store.self) private var s
+    @Environment(\.colorScheme) private var scheme
+    let course: Course
+    let data: SchoolData
+    @State private var showStream = false
+    @State private var query = ""
+    @State private var filter = ClassWorkFilter.open
+
+    var body: some View {
+      if course.source == "classroom" {
+        Picker("Class activity", selection: $showStream) {
+          Text("Work").tag(false)
+          Text("Stream").tag(true)
+        }.pickerStyle(.segmented)
+      }
+      if showStream {
+        ClassStream(courseID: course.id)
+      } else {
+        work
+      }
+    }
+
+    @ViewBuilder private var work: some View {
+      let matches = filter.items(in: data.work, courseID: course.id, query: query, now: s.now)
+      let groups = matches.dueGroups(now: s.now)
+      HStack {
+        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+        TextField("Search classwork", text: $query)
+          .autocorrectionDisabled().submitLabel(.search)
+        if !query.isEmpty {
+          Button("Clear search", systemImage: "xmark.circle.fill") { query = "" }
+            .labelStyle(.iconOnly).foregroundStyle(.secondary)
+        }
+      }.padding(12).tile(s.look.card(scheme))
+      ScrollView(.horizontal) {
+        HStack(spacing: 7) {
+          ForEach(ClassWorkFilter.allCases, id: \.self) { choice in
+            let selected = choice == filter
+            Button {
+              filter = choice
+            } label: {
+              Text(choice.rawValue).font(.nextBlock(.subheadline, weight: .semibold))
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .foregroundStyle(selected ? s.look.accent.contrast : s.look.ink(scheme))
+                .background(selected ? s.look.accent : s.look.card(scheme), in: Capsule())
+            }.buttonStyle(Press()).accessibilityAddTraits(selected ? .isSelected : [])
+          }
+        }
+      }.scrollIndicators(.hidden)
+      HStack {
+        Text(matches.count == 1 ? "1 item" : "\(matches.count) items")
+          .font(.nextBlock(.subheadline)).foregroundStyle(.secondary)
+        Spacer()
+        Button("Add task", systemImage: "plus") { s.sheet = .work(nil) }
+      }
+      if matches.isEmpty {
+        VStack(spacing: 10) {
+          Text(query.isEmpty ? "No work in this filter" : "No matching work")
+            .foregroundStyle(.secondary)
+          if filter != .all || !query.isEmpty {
+            Button("Show all work") { query = ""; filter = .all }
+          }
+        }.frame(maxWidth: .infinity).padding(.vertical, 18).tile(s.look.card(scheme))
+      }
+      LazyVStack(alignment: .leading, spacing: 10) {
+        ForEach(groups.indices, id: \.self) { index in
+          Text(groups[index].0).font(.nextBlock(.headline))
+          PhoneRows(data: data, tasks: groups[index].1)
+        }
+      }
+    }
+  }
+
+  private struct ClassStream: View {
+    @Environment(Store.self) private var s
+    @Environment(\.colorScheme) private var scheme
+    let courseID: String
+    @State private var stream: ClassroomStream?
+    @State private var error: String?
+    @State private var revision = 0
+    @State private var loading = false
+
+    var body: some View {
+      LazyVStack(alignment: .leading, spacing: 12) {
+        HStack {
+          Text("Classroom stream").font(.nextBlock(.headline))
+          Spacer()
+          if loading {
+            ProgressView()
+          } else {
+            Button("Refresh stream", systemImage: "arrow.clockwise") { revision += 1 }
+              .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
+          }
+        }
+        if let error {
+          Text(error).font(.nextBlock(.subheadline)).foregroundStyle(.secondary)
+        }
+        if let stream {
+          let posts = stream.posts(for: courseID)
+          if !stream.complete(for: courseID) {
+            Text(posts.isEmpty ? "This class hasn't synced its stream yet." : "Some posts may be out of date.")
+              .foregroundStyle(.secondary)
+          } else if posts.isEmpty {
+            Text("No posts yet").foregroundStyle(.secondary)
+          }
+          ForEach(posts) { post in
+            VStack(alignment: .leading, spacing: 9) {
+              Label(post.kind.capitalized, systemImage: icon(post.kind))
+                .font(.nextBlock(.subheadline, weight: .semibold))
+              if let date = School.due(post.postedAt) {
+                Text(School.format(date, "MMM d, yyyy · h:mm a"))
+                  .font(.nextBlock(.caption)).foregroundStyle(.secondary)
+              }
+              if !post.title.isEmpty { Text(post.title).font(.nextBlock(.headline)) }
+              if !post.body.isEmpty { Text(post.body).textSelection(.enabled) }
+              if let url = post.url?.secureURL, url.host == "classroom.google.com" {
+                Link("Open in Classroom", destination: url).font(.nextBlock(.subheadline))
+              }
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(15).tile(s.look.card(scheme))
+          }
+        }
+      }
+      .task(id: revision) {
+        loading = true
+        error = nil
+        defer { loading = false }
+        do {
+          let result = try await s.classroomStream()
+          try Task.checkCancellation()
+          stream = result
+        } catch Failure.server(403) {
+          error = "Sign in again or use a token with Classroom stream access."
+        } catch {
+          if !Task.isCancelled { self.error = "Couldn't refresh the stream. Tap refresh to retry." }
+        }
+      }
+    }
+
+    private func icon(_ kind: String) -> String {
+      switch kind {
+      case "material": "doc.text"
+      case "assignment": "checklist"
+      default: "megaphone"
+      }
+    }
+  }
+
   struct ManualClassSettings: View {
     @Environment(Store.self) private var s
     let course: Course
@@ -149,7 +284,7 @@
 
     var body: some View {
       NavigationStack {
-        Form {
+        ThemedForm {
           TextField("Class name", text: $name)
           TextField("Room", text: $room)
           Picker("Block", selection: $block) {
@@ -158,6 +293,7 @@
           }
           if let message = s.message { Text(message).foregroundStyle(.red) }
         }
+        .modifier(PhoneBackground())
         .disabled(s.saving)
         .navigationTitle("Edit class").navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -205,7 +341,7 @@
     @State private var initialPrefs: Preferences?
     var body: some View {
       NavigationStack {
-        Form {
+        ThemedForm {
           Section("Block " + block) {
             TextField("Name", text: $name)
             TextField("Room", text: $room)
@@ -220,6 +356,7 @@
           }
           if let message = s.message { Text(message).foregroundStyle(.red) }
         }
+        .modifier(PhoneBackground())
         .disabled(s.saving)
         .navigationTitle("Edit block").navigationBarTitleDisplayMode(.inline)
         .toolbar {

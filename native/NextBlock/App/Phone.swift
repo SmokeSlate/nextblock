@@ -29,19 +29,26 @@
     let data: SchoolData
     var body: some View {
       @Bindable var store = s
-      TabView(selection: $store.page) {
-        Tab("Today", systemImage: "calendar", value: SectionID.day) { screen(.day) }
-        Tab("Work", systemImage: "checklist", value: SectionID.work) { screen(.work) }
-        Tab("Classes", systemImage: "book.closed.fill", value: SectionID.classes) {
-          screen(.classes)
+      NavigationStack(path: $store.phonePath) {
+        TabView(selection: $store.page) {
+          Tab("Today", systemImage: "calendar", value: SectionID.day) { screen(.day) }
+          Tab("Work", systemImage: "checklist", value: SectionID.work) { screen(.work) }
+          Tab("Classes", systemImage: "book.closed.fill", value: SectionID.classes) {
+            screen(.classes)
+          }
+          Tab("Lunch", systemImage: "fork.knife", value: SectionID.lunch) { screen(.lunch) }
         }
-        Tab("Lunch", systemImage: "fork.knife", value: SectionID.lunch) { screen(.lunch) }
+        .toolbar(.hidden, for: .navigationBar)
+        .navigationDestination(for: PhoneRoute.self) { route in
+          DetailContent(item: route.item, data: data)
+            .navigationBarTitleDisplayMode(.inline)
+        }
       }
       .tint(scheme == .dark ? Color.white : s.look.accent)
       .onChange(of: s.page) { previous, page in
         if page == .settings || page == .search {
           s.page = previous
-          s.sheet = page == .settings ? .settings : .search
+          s.open(page == .settings ? .settings : .search)
         }
       }
     }
@@ -271,7 +278,7 @@
       let fill = s.look.shade(14, scheme)
       let minutes = max(1, Int(ceil((live ? end : start).timeIntervalSince(s.now) / 60)))
       return Button {
-        s.sheet = .period(p, s.date)
+        s.open(.period(p, s.date))
       } label: {
         VStack(alignment: .leading, spacing: 10) {
           HStack(spacing: 6) {
@@ -326,7 +333,7 @@
     func block(_ p: Period, row: Bool) -> some View {
       let fill = s.look.phoneColor(p, scheme)
       return Button {
-        s.sheet = .period(p, s.date)
+        s.open(.period(p, s.date))
       } label: {
         VStack(alignment: .leading, spacing: 5) {
           HStack(spacing: 6) {

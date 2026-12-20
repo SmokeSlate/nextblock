@@ -150,7 +150,7 @@ struct Classes: View {
       ) {
         ForEach(data.courses.sorted { ($0.block ?? "~") < ($1.block ?? "~") }) { c in
           Button {
-            s.sheet = .course(c)
+            s.open(.course(c))
           } label: {
             VStack(alignment: .leading, spacing: 10) {
               HStack {
@@ -181,7 +181,6 @@ struct Classes: View {
   }
 }
 struct Search: View {
-  var openCourse: ((Course) -> Void)? = nil
   @Environment(Store.self) var s
   let data: SchoolData
   @State private var text = ""
@@ -201,12 +200,8 @@ struct Search: View {
             }
           ) { c in
             Button {
-              if let openCourse {
-                focus = false
-                openCourse(c)
-              } else {
-                s.sheet = .course(c)
-              }
+              focus = false
+              s.open(.course(c))
             } label: {
               Label(c.name, systemImage: "book.closed").font(.nextBlock(.headline)).frame(
                 maxWidth: .infinity, alignment: .leading
@@ -228,30 +223,62 @@ struct Search: View {
     }.padding().onAppear { focus = true }
   }
 }
+struct PhoneBackground: ViewModifier {
+  @Environment(Store.self) private var store
+  @Environment(\.colorScheme) private var scheme
+
+  func body(content: Content) -> some View {
+    #if os(iOS)
+      if isPhone {
+        let paper = store.look.paper(scheme)
+        content
+          .scrollContentBackground(.hidden)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .background(paper.ignoresSafeArea())
+          .toolbarBackground(paper, for: .navigationBar)
+          .foregroundStyle(store.look.ink(scheme))
+      } else {
+        content
+      }
+    #else
+      content
+    #endif
+  }
+}
+
+struct ThemedForm<Content: View>: View {
+  @Environment(Store.self) private var store
+  @Environment(\.colorScheme) private var scheme
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    if isPhone {
+      let look = store.look
+      Form {
+        content.listRowBackground(look.card(scheme))
+      }
+      .scrollContentBackground(.hidden)
+      .background(look.paper(scheme).ignoresSafeArea())
+      .tint(scheme == .dark ? look.accent.mix(with: .white, by: 0.36) : look.accent)
+    } else {
+      Form { content }
+    }
+  }
+}
+
 struct Detail: View {
   @Environment(\.dynamicTypeSize) private var typeSize
-  @State private var presentedCourse: Course?
-  @Environment(Store.self) var s
+  var detents: Set<PresentationDetent> {
+    if isPhone, case .profile = item, !typeSize.isAccessibilitySize { return [.medium, .large] }
+    if isPhone, case .calendar = item { return [.medium, .large] }
+    return [.large]
+  }
   @Environment(\.dismiss) var dismiss
   let item: Sheet, data: SchoolData
   var body: some View {
     NavigationStack {
-      Group {
-        #if os(iOS)
-          if isPhone, case .period(let p, let day) = item {
-            PhoneClass(
-              data: data, course: p.block.flatMap { data.course($0) }, period: p, day: day,
-              openCourse: showCourse)
-          } else if isPhone, case .course(let c) = item {
-            PhoneClass(data: data, course: c)
-          } else {
-            sharedContent
-          }
-        #else
-          sharedContent
-        #endif
-      }
-      .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+      DetailContent(item: item, data: data)
+        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
@@ -259,25 +286,32 @@ struct Detail: View {
     #if os(macOS)
       .frame(width: 510, height: 590)
     #else
-      .presentationDetents(fullHeight ? [.large] : [.medium, .large]).presentationDragIndicator(
-        .visible
-      )
-      // Present over the block or search sheet so it stays in place during the slide.
-      .sheet(item: $presentedCourse) { course in
-        Detail(item: .course(course), data: data)
-      }
+      .presentationDetents(detents).presentationDragIndicator(.visible)
     #endif
   }
-  private func showCourse(_ course: Course) {
-    presentedCourse = course
-  }
-  var fullHeight: Bool {
-    guard isPhone else { return false }
-    switch item {
-    case .profile: return typeSize.isAccessibilitySize
-    case .period, .calendar: return false
-    default: return true
+}
+
+struct DetailContent: View {
+  @Environment(Store.self) var s
+  @Environment(\.dismiss) var dismiss
+  let item: Sheet, data: SchoolData
+
+  var body: some View {
+    Group {
+      #if os(iOS)
+        if isPhone, case .period(let p, let day) = item {
+          PhoneClass(
+            data: data, course: p.block.flatMap { data.course($0) }, period: p, day: day)
+        } else if isPhone, case .course(let c) = item {
+          PhoneClass(data: data, course: data.courses.first { $0.id == c.id } ?? c)
+        } else {
+          sharedContent
+        }
+      #else
+        sharedContent
+      #endif
     }
+    .modifier(PhoneBackground())
   }
   @ViewBuilder var sharedContent: some View {
     switch item {
@@ -320,7 +354,7 @@ struct Detail: View {
         }.frame(maxWidth: .infinity, alignment: .leading).padding(20)
       }
     case .connections:
-      Form {
+      ThemedForm {
         Section("Next Block") {
           Text(data.person.email)
           Text("Updated " + School.format(data.updated, "MMM d · h:mm a"))
@@ -344,7 +378,7 @@ struct Detail: View {
         Button("Sign out", role: .destructive) { s.logout() }
       }.formStyle(.grouped).navigationTitle("Connections")
     case .account: EditAccount(data: data)
-    case .search: Search(openCourse: isPhone ? showCourse : nil, data: data)
+    case .search: Search(data: data)
     case .profile, .settings, .appearance, .widgets, .setup:
       #if os(iOS)
         PhoneOptions(data: data, item: item)

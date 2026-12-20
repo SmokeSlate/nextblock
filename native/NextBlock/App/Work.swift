@@ -207,7 +207,7 @@ struct WorkEditor: View {
       && (estimate.isEmpty || (1...1440).contains(Int(estimate) ?? 0))
   }
   var body: some View {
-    Form {
+    ThemedForm {
       if personal {
         if isPhone {
           Section {

@@ -2,6 +2,18 @@
   import SwiftUI
 
   extension Array where Element == Work {
+    func dueGroups(now: Date) -> [(String, [Work])] {
+      let keyed = Dictionary(grouping: self) { item in item.deadline.map(School.key) ?? "~" }
+      return keyed.keys.sorted().map { key in
+        let day = School.instant(key)
+        let label =
+          key == School.key(now)
+          ? "Today"
+          : key == School.key(School.add(now, 1))
+            ? "Tomorrow" : (day.map { School.format($0, "EEE, MMM d") } ?? "No date")
+        return (label, keyed[key] ?? [])
+      }
+    }
     var minutes: Int { compactMap(\.estimate_minutes).reduce(0, +) }
   }
 
@@ -164,7 +176,7 @@
         Text(upcoming).font(.nextBlock(.headline)).frame(maxWidth: .infinity, alignment: .leading)
         let color = s.look.phoneColor(p, scheme)
         Button {
-          s.sheet = .period(p, meeting.start)
+          s.open(.period(p, meeting.start))
         } label: {
           HStack {
             PhoneBadge(period: p)
@@ -190,7 +202,7 @@
       let local = c.id.hasPrefix("local-")
       let color = local ? s.look.card(scheme) : s.look.phoneColor(4 + index, scheme)
       return Button {
-        s.sheet = .course(c)
+        s.open(.course(c))
       } label: {
         VStack(alignment: .leading, spacing: 6) {
           HStack {
@@ -234,7 +246,7 @@
         LunchOrderPicker(data: data, date: s.date)
         let color = s.look.shade(14, scheme)
         Button {
-          s.sheet = .period(lunch, s.date)
+          s.open(.period(lunch, s.date))
         } label: {
           HStack {
             Label(lunch.hours, systemImage: "clock").font(.nextBlock(.subheadline, weight: .bold))
@@ -248,7 +260,7 @@
       if let lunch, let p = slots.first(where: { $0.start >= lunch.end }) {
         let color = s.look.phoneColor(p, scheme)
         Button {
-          s.sheet = .period(p, s.date)
+          s.open(.period(p, s.date))
         } label: {
           HStack {
             Label("Next up", systemImage: "arrow.right")

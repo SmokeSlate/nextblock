@@ -90,7 +90,7 @@ struct PeriodList: View {
     VStack(spacing: 6) {
       ForEach(slots) { p in
         Button {
-          s.sheet = .period(p, day)
+          s.open(.period(p, day))
         } label: {
           HStack(spacing: 10) {
             if s.look.layout != "Ledger" {

@@ -122,7 +122,7 @@ struct Root: View {
             TaskSyncStatus().environment(store)
           }
         }
-        .sheet(item: $s.sheet) { item in
+        .sheet(item: $s.sheet, onDismiss: { store.sheetDismissed() }) { item in
           Detail(item: item, data: data).environment(store).environment(\.timeZone, School.zone)
         }
       } else if store.starting || (store.busy && store.approval == nil && store.message == nil) {
