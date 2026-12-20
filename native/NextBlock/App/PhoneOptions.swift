@@ -316,6 +316,7 @@
           layouts
         }.listRowSeparator(.hidden).listRowBackground(Color.clear).listRowInsets(
           EdgeInsets(top: 6, leading: 3, bottom: 6, trailing: 3))
+        DayTour()
         Section("School accounts") {
           row(
             "Connections", "link", 10, .connections,

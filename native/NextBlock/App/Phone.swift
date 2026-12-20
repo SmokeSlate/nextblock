@@ -26,6 +26,7 @@
   struct PhoneHome: View {
     @Environment(Store.self) private var s
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.reduceAppMotion) private var reduce
     let data: SchoolData
     var body: some View {
       @Bindable var store = s
@@ -75,6 +76,11 @@
           }.frame(minHeight: page == .day ? max(0, bounds.size.height - 17) : 0, alignment: .top)
             .padding(.horizontal, 16).padding(.top, 5).padding(.bottom, 12)
         }.scrollIndicators(.hidden).refreshable { await s.reload() }
+          .dayGestures(enabled: page == .day || page == .lunch) { gesture in
+            withAnimation(reduce ? nil : .smooth(duration: 0.23)) {
+              s.choose(gesture.destination(from: s.date, today: s.now))
+            }
+          }
           .background(s.look.paper(scheme).ignoresSafeArea())
           .foregroundStyle(s.look.ink(scheme))
       }
@@ -161,16 +167,8 @@
             .accessibilityAddTraits(selected ? .isSelected : [])
         }
       }
-      .gesture(
-        DragGesture(minimumDistance: 25).onEnded { value in
-          let delta = value.translation
-          if abs(delta.width) > abs(delta.height) {
-            s.choose(School.add(s.date, delta.width < 0 ? 7 : -7))
-          }
-        }
-      )
       .accessibilityAdjustableAction { direction in
-        s.choose(School.add(s.date, direction == .increment ? 7 : -7))
+        s.choose(School.add(s.date, direction == .increment ? 1 : -1))
       }
     }
   }
