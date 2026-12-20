@@ -4417,3 +4417,20 @@ a {
   border-radius: 10px;
 }
 #app #study[aria-busy] { opacity: .65; }
+#app .classHero {
+  position: relative;
+  overflow: hidden;
+  padding: 26px 20% 26px 30px;
+  border-radius: 24px;
+  overflow-wrap: anywhere;
+}
+#app .classHero .orbit {
+  width: 15%;
+  right: 3%;
+  opacity: .65;
+}
+#app .classHero h1 {font-size: clamp(32px, 3.5vw, 50px);line-height:1.1}
+#app .classFilters .field {flex: 1 1 165px;min-width: 0}
+#app .coursePage .bar {flex-wrap:wrap}
+#app .coursePage .streamList {overflow:visible;margin:0;padding:0}
+#app .coursePage .error:empty {display:none}

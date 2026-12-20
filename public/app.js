@@ -421,7 +421,16 @@ function accountFields() {
 
   </form>`;
 }
+function classHash(c) {
+  return c.scheduleOnly ? '#classes/block/' + encodeURIComponent(c.block)
+    : '#classes/course/' + encodeURIComponent(c.id);
+}
+function currentCourse() {
+  return data.courses.find(c => classHash(c) === location.hash);
+}
 function notificationPage(hash = location.hash) {
+  if (hash === '#classes') return 'classes';
+  if (/^#classes\/(course|block)\/[^/]+$/.test(hash)) return 'course';
   if (hash === '#planner' || hash === '#reminders') return 'work';
   if (hash === '#lunch') return 'lunch';
   if (hash === '#today') return 'day';
@@ -740,7 +749,7 @@ function notify(s, success = false) {
 const indexOfCourse = (id) => data.courses.findIndex((c) => !c.scheduleOnly && c.id === id);
 const courseName = (id) => esc(data.courses[indexOfCourse(id)]?.name || 'Personal task');
 function rail() {
-  const current = page === 'week' ? 'day' : page;
+  const current = page === 'week' ? 'day' : page === 'course' ? 'classes' : page;
   const name = data.person.name || data.person.email || 'Account';
   const initials = name
     .split(/\s+/)
@@ -1329,7 +1338,7 @@ function postCard(post) {
     ${row(external(original,'Open in Classroom'),dismiss)}
   </article>`;
 }
-function streamPanel(tab, classIndex) {
+function streamPanel(tab, classIndex, inline = false) {
   const course = data.courses[classIndex];
   const history = tab==='stream';
   const posts = (history ? classroomPosts() : classroomAlerts()).filter(p=>!course||p.courseId===course.id);
@@ -1346,7 +1355,7 @@ function streamPanel(tab, classIndex) {
   const status = data.stream?.error ? small('Could not load Classroom. Refresh to try again.') :
     missing ? small('Some announcements or materials are unavailable. Check Google Classroom for the full stream.') : '';
   const content = school + posts.map(postCard).join('');
-  return D('streamView',row(controls,clear,'streamControls') +
+  return D('streamView',(inline ? '' : row(controls,clear,'streamControls')) +
     D('streamList',status+(content||empty(history?'No posts synced yet.':'No new alerts.'))));
 }
 function markDismissed(ids) {
@@ -1355,6 +1364,8 @@ function markDismissed(ids) {
   const bell=$('.noticeBell');
   if(bell)bell.outerHTML=alertsButton();
   const dialog=$('#app > dialog[open]:has(.streamView)');
+  const inline = $('.coursePage .streamView');
+  if (inline) inline.outerHTML = streamPanel('stream', data.courses.indexOf(currentCourse()), true);
   if(!dialog)return;
   const list=dialog.querySelector('.streamList'), top=list.scrollTop;
   const tab=dialog.dataset.streamTab, course=dialog.dataset.streamCourse;
@@ -1363,7 +1374,7 @@ function markDismissed(ids) {
   dialog.querySelector('.streamControls button[aria-pressed=true], .streamControls button')?.focus({preventScroll:true});
 }
 async function dismissPosts(id, target) {
-  const snapshot=data, dialog=target.closest('dialog');
+  const snapshot=data, dialog=target.closest('dialog, .coursePage');
   const selected=classroomAlerts().filter(post=>id==='all'||post.id===id);
   if(!selected.length || dialog.hasAttribute('aria-busy'))return;
   dialog.setAttribute('aria-busy','true');
@@ -1712,14 +1723,30 @@ function bindStudy(root, account) {
   update();
 }
 
+function matchesWorkFilter(t) {
+  return filter === 'All' || (filter === 'Done') === t.done;
+}
 function work() {
   workDay = schoolDate();
   workMinute = schoolMinutes();
-  const list = data.work.filter((t) => filter === 'All' || (filter === 'Done') === t.done);
+  const list = data.work.filter(matchesWorkFilter);
+  const body = groupedWork(list);
+  return (
+    title('Work', line(segment({ Open: 'Open', All: 'All', Done: 'Done' }, filter, 'filter') + add())) +
+    D(
+      'split',
+      stack(
+        panel('<section id="study" class="stack">Loading study plans...</section>') + (body || empty('Nothing here.')),
+        15,
+      ) + panel(head('Classes') + classRows()),
+    )
+  );
+}
+function groupedWork(list, inClass = false) {
   let body = '';
-  if (prefs.workLayout === 'List') body = panel(workRows(list));
+  if (!inClass && prefs.workLayout === 'List') body = panel(workRows(list));
   else {
-    const byClass = prefs.workLayout === 'By class';
+    const byClass = !inClass && prefs.workLayout === 'By class';
     const groups = new Map();
     for (const t of list) {
       const key = byClass ? t.course : isOverdue(t, workDay, workMinute) ? 'overdue' : t.date;
@@ -1739,16 +1766,56 @@ function work() {
       body += panel(head(heading, tag(String(tasks.length))) + workRows(tasks));
     }
   }
-  return (
-    title('Work', line(segment({ Open: 'Open', All: 'All', Done: 'Done' }, filter, 'filter') + add())) +
-    D(
-      'split',
-      stack(
-        panel('<section id="study" class="stack">Loading study plans...</section>') + (body || empty('Nothing here.')),
-        15,
-      ) + panel(head('Classes') + classRows()),
+  return body;
+}
+function classMeetings(c) {
+  if (!c.block) return [];
+  return [...data.meetingDays.keys()]
+    .filter((d) => d >= schoolDate())
+    .flatMap((d) =>
+      periods(d, data.meetingDays)
+        .filter((b) => b.k === c.block && !b.past)
+        .map((b) =>
+          item(pretty(d), meta(time(b.start) + ' – ' + time(b.end), b.room), 'day:' + d, icon('calendar')),
+        ),
     )
-  );
+    .slice(0, 4);
+}
+let classQuery = '', classTab = 'work';
+function saveClassView() {
+  history.replaceState({...history.state, classView: {classQuery, classTab, filter}}, '');
+}
+function classResults(c) {
+  workDay = schoolDate();
+  workMinute = schoolMinutes();
+  const term = classQuery.trim().toLowerCase();
+  const list = data.work.filter(t => t.course === c.id &&
+    matchesWorkFilter(t) && t.title.toLowerCase().includes(term));
+  return groupedWork(list, true) || empty(term ? 'No matching work.' : 'No work in this view.');
+}
+function course() {
+  const c = currentCourse();
+  const back = btn(icon('left','tiny') + ' Classes', 'go:classes', 'flat');
+  if (!c) return stack(back + empty('This class is no longer available.'));
+  const index = data.courses.indexOf(c);
+  const manual = c.source === 'manual';
+  const edit = manual ? btn(icon('edit','tiny') + ' Edit class','editManual:' + index) : '';
+  const hero = D('paint classHero', stack(
+    D('eyebrow', c.block ? esc(c.block) + ' BLOCK' : 'CLASS') + h(esc(c.name),1) +
+    D('', meta(c.section === 'Block ' + c.block ? '' : esc(c.section), prefs.rooms ? esc(c.room) : '')), 6) + orbit, paint(c.block));
+  const meetings = panel(head('Next meetings') + (classMeetings(c).join('') || small('No meetings in this schedule.')));
+  const link = external(c.url, c.source === 'classroom' ? 'Google Classroom' : 'Open class');
+  const top = row(back,edit) + hero;
+  if (manual || c.scheduleOnly) return stack(top + meetings + link);
+  const canStream = c.source === 'classroom' && data.stream;
+  const tabs = canStream ? segment({work:'Work',stream:'Stream'}, classTab, 'classTab') : h('Work');
+  const tools = row(tabs, btn(icon('plus','tiny') + ' Add personal task','add','primary'));
+  const search = '<input type="search" class="field" id="classQuery" aria-label="Search classwork" placeholder="Search classwork" value="' + esc(classQuery) + '">';
+  const activity = canStream && classTab === 'stream'
+    ? streamPanel('stream',index,true) + '<div class="error" role="alert"></div>'
+    : row(search,segment({Open:'Open',All:'All',Done:'Done'},filter,'filter'),'classFilters') +
+      D('classResults stack', classResults(c));
+  return D('coursePage stack', top + D('split', stack(tools + activity) + stack(meetings + link)));
 }
 function classes() {
   const meetings = new Map();
@@ -2354,16 +2421,7 @@ function detail(kind, k, n) {
   } else if (kind === 'class') {
     const c = data.courses[k];
     heading = esc(c.name);
-    const meetings = [...data.meetingDays.keys()]
-      .filter((d) => d >= schoolDate())
-      .flatMap((d) =>
-        periods(d, data.meetingDays)
-          .filter((b) => b.k === c.block && !b.past)
-          .map((b) =>
-            item(pretty(d), meta(time(b.start) + ' – ' + time(b.end), b.room), 'day:' + d, icon('calendar')),
-          ),
-      )
-      .slice(0, 4);
+    const meetings = classMeetings(c);
     body =
       sub(meta(c.block ? 'Block ' + esc(c.block) : '', esc(c.section), prefs.rooms ? esc(c.room) : '')) +
       external(c.url) +
@@ -2459,6 +2517,7 @@ function showPage(previous, previousDate) {
     day: '.kitGrid > .featured, .kitBlocks, .kitOther, .homeHero, .homePeriods, .noSchool, .dayGrid > .stack > :not(.gridweek), .dailySide > *, .dashAside > *',
     week: '.weekDay, .workarea > .stack > .twocol',
     work: '.workarea .split > .stack > .panel, .workarea .split > .panel',
+    course: '.classHero, .coursePage .split',
     classes: '.boardcard, .workarea .split > .panel',
     lunch: '.lunchDay > *, .lunchWeek',
     search: '.searchField, .results > *',
@@ -2520,7 +2579,7 @@ function render(keep = false) {
   const weekScroll = keep ? $('.timetable, .weekRows')?.scrollLeft : undefined;
   const workScroll = keep ? $('.assignmentList')?.scrollTop : 0;
   theme();
-  const content = { day: schedule, week: schedule, lunch, work, classes, search, settings }[page]();
+  const content = { day: schedule, week: schedule, lunch, work, classes, course, search, settings }[page]();
   const error = lastError ? panel(row(esc(lastError), btn('Retry', 'refresh')), 'warning') : '';
   app.innerHTML =
     rail() +
@@ -2604,10 +2663,14 @@ function followHash() {
     if (settingsHash() && $('#tokenMode')) login();
     return;
   }
+  if (!location.hash && history.state?.classReturn) {
+    const {target, day} = history.state.classReturn;
+    return navigate(target, day);
+  }
   if (notificationPage()) navigate(notificationPage(), schoolDate());
   else if (settingsHash()) navigate('settings');
   else if (location.hash === '#admin') location.assign('/manage#admin');
-  else if (page === 'settings') navigate('day');
+  else if (page === 'settings' || page === 'course' || page === 'classes') navigate('day');
 }
 function openSection(id) {
   const hash = '#settings/' + id;
@@ -2641,12 +2704,18 @@ async function navigate(target, day = date) {
     previousDate = date;
   if (day !== date) selectedPeriod = null;
   date = day;
+  if (page === 'course' && target !== 'course' && notificationPage() === 'course' && target !== 'settings') {
+    history.pushState({classReturn:{target,day}}, '', target === 'classes' ? '#classes' : location.pathname);
+  }
   if (target === 'settings' && !settingsHash()) history.pushState({}, '', '#settings');
-  if (target !== 'settings' && (settingsHash() || (notificationPage() && (notificationPage() !== target || day !== schoolDate())))) {
+  if (target !== 'settings' && (settingsHash() || (notificationPage() && (notificationPage() !== target || (day !== schoolDate() && !['course','classes'].includes(target)))))) {
     history.replaceState({}, '', location.pathname);
   }
+  const view = target === 'course' ? history.state?.classView : null;
+  classQuery = view?.classQuery ?? '';
+  classTab = view?.classTab ?? 'work';
+  filter = view?.filter ?? 'Open';
   page = target;
-  filter = 'Open';
   lastError = '';
   if (accountChanged) {
     accountChanged = false;
@@ -2871,9 +2940,23 @@ app.addEventListener('click', (e) => {
     if (a === 'reset') applyTheme(defaults);
     return savePrefs();
   }
+  if (a === 'class' && matchMedia('(min-width: 821px)').matches) {
+    history.replaceState({classReturn:{target:page,day:date}}, '', location.href);
+    history.pushState({}, '', classHash(data.courses[k]));
+    return navigate('course');
+  }
+  if (a === 'classTab') {
+    classTab = k;
+    saveClassView();
+    return render(true);
+  }
   if (a === 'filter') {
     if (filter === k) return;
     filter = k;
+    if (page === 'course') {
+      saveClassView();
+      return render(true);
+    }
     render();
     return revealSelection('.pagehead .switch .on', '.workarea .split > .stack > .panel');
   }
@@ -2904,6 +2987,13 @@ app.addEventListener('input', ({ target }) => {
   }
   if (target.id === 'taskname') target.setCustomValidity('');
   if (target.closest('.deadline')) return updateDeadline(target.form);
+  if (target.id === 'classQuery') {
+    classQuery = target.value;
+    saveClassView();
+    const c = currentCourse();
+    if (c) $('.classResults').innerHTML = classResults(c);
+    return;
+  }
   if (target.id === 'query') {
     query = target.value;
     $('.results').innerHTML = matches();
@@ -3043,12 +3133,13 @@ function tick() {
     $('dialog[open]') ||
     $('#profileMenu:popover-open') ||
     $('.previewClass[aria-expanded="true"]') ||
+    document.activeElement?.id === 'classQuery' ||
     page === 'search' ||
     page === 'settings'
   )
     return;
   if (Date.now() - data.updated.getTime() >= 300000) refresh();
-  else if (page === 'day' || page === 'week' || page === 'classes') render(true);
+  else if (page === 'day' || page === 'week' || page === 'classes' || page === 'course') render(true);
   else if (page === 'work') {
     const today = schoolDate(), now = schoolMinutes();
     if (today !== workDay || data.work.some(task =>
