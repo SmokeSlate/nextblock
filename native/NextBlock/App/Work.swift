@@ -244,7 +244,8 @@ struct WorkEditor: View {
         }.listRowBackground(isPhone ? s.look.shade(17, scheme) : nil)
           .foregroundStyle(isPhone ? s.look.shade(17, scheme).readableInk : s.look.ink(scheme))
         Section("Instructions") {
-          if let detail = item.description?.nonempty { Text(detail).textSelection(.enabled) }
+          if let detail = item.description?.nonempty { CourseText(detail) }
+          MaterialLinks(files: item.attachments)
           if let url = item.url?.secureURL { Link("Open assignment", destination: url) }
           if item.canToggle {
             Button(item.finished ? "Mark incomplete" : "Mark complete") {

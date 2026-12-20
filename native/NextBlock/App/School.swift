@@ -164,6 +164,7 @@ enum ClassWorkFilter: String, CaseIterable {
 
 struct ClassroomStream: Decodable {
   struct Post: Decodable, Identifiable {
+    var attachments: [CourseAttachment]? = nil
     let id, courseId, kind, title, body, postedAt: String
     let url: String?
   }
@@ -183,6 +184,7 @@ struct ClassroomStream: Decodable {
 }
 
 struct Work: Codable, Identifiable {
+  var attachments: [CourseAttachment]? = nil
   var id, title: String
   var course_id, state, due_at, due_date, due_time, notes, description, url: String?
   var estimate_minutes: Int?

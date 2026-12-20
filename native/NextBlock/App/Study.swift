@@ -7,10 +7,12 @@ struct StudyBoard: Decodable {
     let done: Bool
     let date: String?
     let minutes: Int?
+    let sources: [String]?
   }
   struct Material: Decodable, Identifiable {
     let id, title: String
     let url: String?
+    let attachments: [CourseAttachment]?
   }
   struct Exam: Decodable, Identifiable {
     let id, title, course, kind: String
@@ -163,7 +165,13 @@ struct StudySection: View {
                 }
               }
             } icon: { Image(systemName: step.done ? "checkmark.square.fill" : "square") }
+          }.multilineTextAlignment(.leading)
+          ForEach(step.sources ?? [], id: \.self) { id in
+            if let material = exam.materials.first(where: { $0.id == id }) {
+              StudyResource(material: material).padding(.leading, 22)
+            }
           }
+          Divider()
         }
         HStack {
           TextField("New subtask", text: Binding(get: { drafts[exam.id] ?? "" }, set: { drafts[exam.id] = $0 })).textFieldStyle(.roundedBorder)
@@ -177,7 +185,7 @@ struct StudySection: View {
 
   private func materials(_ exam: StudyBoard.Exam) -> some View {
     VStack(alignment: .leading, spacing: 12) {
-      Button(exam.matched ? "Refresh with AI" : "Find materials with AI") {
+      Button(exam.matched ? "Replan with AI" : "Plan from materials with AI") {
         Task { await update(["action":"match","id":exam.id]) }
       }
       if !exam.matched {
@@ -187,16 +195,8 @@ struct StudySection: View {
       }
       ForEach(exam.materials) { material in
         Divider()
-        if let raw = material.url, let url = URL(string: raw), url.scheme == "https" {
-          Link(destination: url) {
-            HStack {
-              Image(systemName: "doc.text")
-              Text(material.title).multilineTextAlignment(.leading)
-              Spacer()
-              Image(systemName: "arrow.up.right").font(.caption)
-            }.padding(.vertical, 4)
-          }
-        } else { Text(material.title) }
+        StudyResource(material: material)
+
       }
     }
   }
