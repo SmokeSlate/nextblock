@@ -54,3 +54,19 @@ test('Canvas stores safe assignment link destinations alongside their labels',as
  const row=db.prepare("SELECT description FROM assignments WHERE id='501' AND user_id='demo-user'").get();
  assert.equal(row.description,'Read the handout (https://school.instructure.com/handout?a=1&b=2) Unsafe target');
 });
+
+test('study search loads Canvas course resources only for a connected class', async t=>{
+ const {canvasStudyPosts}=await import('../server/canvas.mjs');
+ const {db,env}=setup(t);
+ await connect(db,env);
+ const {id}=db.prepare("SELECT id FROM courses WHERE source='canvas'").get();
+ const fetcher=async url=>{
+   assert.match(url.pathname,/courses\/101\//);
+   return json([{title:'Materials',html_url:'/courses/101/pages/cells'},
+     {title:'Unavailable',locked_for_user:true},{title:'Bad link',html_url:'https://other.example'}]);
+ };
+ const posts=await canvasStudyPosts(db,env,'demo-user',id,{fetcher});
+ assert.equal(posts.length,4);
+ assert.ok(posts.every(p=>p.title==='Materials' && p.courseId===id));
+ assert.deepEqual(await canvasStudyPosts(db,env,'demo-user','wrong',{fetcher}),[]);
+});

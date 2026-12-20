@@ -1,3 +1,4 @@
+import {canvasStudyPosts} from './canvas.mjs';
 import {study} from './study.mjs';
 import {randomUUID} from 'node:crypto';
 import {randomToken,hash,readJson} from './security.mjs';
@@ -150,8 +151,8 @@ export async function apiV1Route({db,env,req,res,url,json,user,scope}){
   const settings=settingsFor(db,userId);
   const courses=courseViews(db,userId).courses.map(c=>({...c,name:settings.courseNames?.[c.id]||c.name}));
   courses.push(...(settings.manualClasses||[]));
-  const input={courses,assignments:assignmentViews(db,userId),tasks:listTasks(db,userId),
-    posts:command?.action==='match'?readStream(db,userId).data:[]};
+  const input={courses,canvasPosts:id=>canvasStudyPosts(db,env,userId,id),assignments:assignmentViews(db,userId),tasks:listTasks(db,userId),
+    posts:command?.action==='match'?readStream(db,userId,{history:true}).data:[]};
   return json(res,{data:await study(db,userId,input,command,env)});
  }
  enforceScope(scope,path,method);
@@ -246,7 +247,7 @@ export async function apiV1Route({db,env,req,res,url,json,user,scope}){
 }
 
  export function openApiSpec(origin){
- const paths={};for(const [path,methods] of Object.entries({'/api/v1':{get:'Discover resources'},'/api/v1/me':{get:'Read profile'},'/api/v1/schedule':{get:'Read schedules'},'/api/v1/courses':{get:'List courses'},'/api/v1/courses/{courseId}':{patch:'Set course block or visibility'},'/api/v1/assignments':{get:'List assignments'},'/api/v1/assignments/{courseId}/{assignmentId}/completion':{patch:'Set completion'},'/api/v1/assignments/{courseId}/{assignmentId}/estimate':{patch:'Set or clear a personal time estimate'},'/api/v1/tasks':{get:'List tasks',post:'Create a task'},'/api/v1/tasks/{taskId}':{get:'Read a task',patch:'Update a task',delete:'Delete a task'},'/api/v1/lunch':{get:'List lunch menus'},'/api/v1/stream':{get:'Read Classroom stream posts',patch:'Dismiss Classroom alerts'},'/api/v1/announcements':{get:'List notices'},'/api/v1/notifications':{get:'Read notification preferences',patch:'Update notification preferences'},'/api/v1/settings':{get:'Read settings',patch:'Update settings'},'/api/v1/calendar.ics':{get:'Download a calendar snapshot'}}))paths[path]=Object.fromEntries(Object.entries(methods).map(([method,summary])=>[method,{summary,security:[{bearerAuth:[]},{oauth2:[requiredScope(path,method)].filter(Boolean)}],responses:{200:{description:'Success'},400:{description:'Invalid request'},401:{description:'Invalid token'},403:{description:'Insufficient permissions'},404:{description:'Not found'}}}]));
+ const paths={};for(const [path,methods] of Object.entries({'/api/v1':{get:'Discover resources'},'/api/v1/study':{get:'Read study plans',post:'Update study plans'},'/api/v1/me':{get:'Read profile'},'/api/v1/schedule':{get:'Read schedules'},'/api/v1/courses':{get:'List courses'},'/api/v1/courses/{courseId}':{patch:'Set course block or visibility'},'/api/v1/assignments':{get:'List assignments'},'/api/v1/assignments/{courseId}/{assignmentId}/completion':{patch:'Set completion'},'/api/v1/assignments/{courseId}/{assignmentId}/estimate':{patch:'Set or clear a personal time estimate'},'/api/v1/tasks':{get:'List tasks',post:'Create a task'},'/api/v1/tasks/{taskId}':{get:'Read a task',patch:'Update a task',delete:'Delete a task'},'/api/v1/lunch':{get:'List lunch menus'},'/api/v1/stream':{get:'Read Classroom stream posts',patch:'Dismiss Classroom alerts'},'/api/v1/announcements':{get:'List notices'},'/api/v1/notifications':{get:'Read notification preferences',patch:'Update notification preferences'},'/api/v1/settings':{get:'Read settings',patch:'Update settings'},'/api/v1/calendar.ics':{get:'Download a calendar snapshot'}}))paths[path]=Object.fromEntries(Object.entries(methods).map(([method,summary])=>[method,{summary,security:[{bearerAuth:[]},{oauth2:path==='/api/v1/study'?['courses:read','assignments:read','tasks:write','stream:read']:[requiredScope(path,method)].filter(Boolean)}],responses:{200:{description:'Success'},400:{description:'Invalid request'},401:{description:'Invalid token'},403:{description:'Insufficient permissions'},404:{description:'Not found'}}}]));
  paths['/api/v1/lunch'].get.parameters=[
   {name:'start',in:'query',schema:{type:'string',format:'date'},description:'Inclusive start date (YYYY-MM-DD, Eastern calendar date)'},
   {name:'end',in:'query',schema:{type:'string',format:'date'},description:'Inclusive end date (YYYY-MM-DD); combine with start for up to 367 days or with days to read backward'},

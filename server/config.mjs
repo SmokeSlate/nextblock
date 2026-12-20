@@ -36,7 +36,7 @@ export function environment(overrides={}) {
  return {port:Number(env.PORT||3000),origin:url.origin,secure:url.protocol==='https:',key,demo,
    host:env.HOST||(demo?'127.0.0.1':'0.0.0.0'), dbPath:env.DATABASE_PATH||path.resolve('data/wickcentral.db'),
    appsScriptUrl:appsScriptUrl?.href||'',appsScriptSecret,domains,
-   canvasReady:!!canvasOrigin,canvasOrigin,googleOAuth,canvasOAuth,
+   canvasStudy:env.CANVAS_STUDY_SCOPES==='true',canvasReady:!!canvasOrigin,canvasOrigin,googleOAuth,canvasOAuth,
    admins:split(env.ADMIN_EMAILS),verifiedStudents:split(env.VERIFIED_STUDENT_EMAILS),
    schoolFeed:env.SCHOOL_ICS_URL||'',lunchFeed:env.LUNCH_ICS_URL||'',southLunchUrl:env.SOUTH_LUNCH_URL||'',
    automation:env.AUTOMATION_ENABLED==='true'&&!demo,

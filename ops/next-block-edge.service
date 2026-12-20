@@ -1,5 +1,5 @@
 [Unit]
-Description=Next Block main site and beta redirects
+Description=Next Block main site and study beta
 After=network.target docker.service
 
 [Service]

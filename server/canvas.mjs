@@ -132,3 +132,39 @@ export function createCanvasService(db,env,{fetcher=fetch,clock=Date.now,setInte
   get busy(){return ticking||active.size>0;}
  };
 }
+
+// These scopes are optional so existing developer keys can still sign in.
+export const CANVAS_STUDY_SCOPES = ['modules','files','pages','discussion_topics']
+  .map(resource => 'url:GET|/api/v1/courses/:course_id/' + resource);
+
+export async function canvasStudyPosts(db,env,userId,id,{fetcher=fetch,now=Date.now()}={}) {
+  const course = db.prepare("SELECT external_id FROM courses WHERE user_id=? AND id=? AND source='canvas'").get(userId,id);
+  if (!course || !env.canvasOrigin) return [];
+  const {row,secret,origin} = credentials(db,env,userId);
+  if (secret.kind === 'oauth' && !env.canvasStudy) return [];
+  const auth = secret.kind === 'oauth' && secret.expiresAt <= now+60000
+    ? await refreshCanvasCredentials(db,env,row,secret,{fetcher,now}) : secret;
+  const root = '/courses/'+encodeURIComponent(course.external_id);
+  const lists = await Promise.allSettled(['modules?include[]=items','pages','files','discussion_topics'].map(resource => {
+    const url = new URL('/api/v1'+root+'/'+resource,origin);
+    url.searchParams.set('per_page','100');
+    return pages(fetcher,url,{token:auth.accessToken,origin,label:'Canvas study material'});
+  }));
+  const posts = [];
+  for (const list of lists) {
+    if (list.status !== 'fulfilled') continue; // Some classes disable individual resources.
+    for (const group of list.value) {
+      if (group.published === false || group.locked_for_user) continue;
+      for (const item of [group,...(group.items || [])]) {
+        if (item.published === false || item.locked_for_user || item.hidden_for_user) continue;
+        const title = bounded(item.title || item.display_name || item.name,500);
+        if (!title) continue;
+        const path = item.html_url || (item.filename ? root+'/files/'+encodeURIComponent(item.id) : root+'/modules');
+        let url;
+        try { url = sameOriginUrl(path,origin).href; } catch { continue; }
+        posts.push({courseId:id,title,url,body:plainText(item.message || item.body,origin)});
+      }
+    }
+  }
+  return posts;
+}

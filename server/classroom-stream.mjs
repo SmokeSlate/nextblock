@@ -6,7 +6,7 @@ const kinds=['announcement','material','assignment'];
 const week=7*86400000;
 
 function sanitizePosts(rows,courseId,kind,previous,now){
- if(!Array.isArray(rows)||rows.length>15)return null;
+ if(!Array.isArray(rows)||rows.length>(kind==='assignment'?15:500))return null;
  const seen=new Set(),posts=[];
  for(const row of rows){
   if(!row||typeof row.id!=='string'||!row.id||row.id.length>200||seen.has(row.id))return null;
@@ -52,9 +52,9 @@ function visibleFeeds(db,userId){
   WHERE s.user_id=? AND p.disposition IS NULL`).all(userId);
 }
 
-export function readStream(db,userId){
+export function readStream(db,userId,{history=false}={}){
  const feeds=visibleFeeds(db,userId);
- const data=feeds.flatMap(feed=>JSON.parse(feed.posts)).sort((a,b)=>b.postedAt.localeCompare(a.postedAt));
+ const data=feeds.flatMap(feed=>JSON.parse(feed.posts).slice(0,history?500:15)).sort((a,b)=>b.postedAt.localeCompare(a.postedAt));
  return {data,feeds:feeds.filter(f=>f.available).map(f=>({courseId:f.course_id,kind:f.kind}))};
 }
 

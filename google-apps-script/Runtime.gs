@@ -80,10 +80,12 @@ function classroomSnapshot_() {
     ['announcement', 'material'].forEach(function(kind) {
       if (unavailable[kind]) return;
       try {
-        var options = {pageSize: 15, orderBy: 'updateTime desc'};
-        var result = kind === 'announcement'
-          ? Classroom.Courses.Announcements.list(course.id, options).announcements
-          : Classroom.Courses.CourseWorkMaterials.list(course.id, options).courseWorkMaterial;
+        var result = paged_(function(token) {
+          var options = {pageSize: 100, orderBy: 'updateTime desc', pageToken: token || undefined};
+          return kind === 'announcement'
+            ? Classroom.Courses.Announcements.list(course.id, options)
+            : Classroom.Courses.CourseWorkMaterials.list(course.id, options);
+        }, kind === 'announcement' ? 'announcements' : 'courseWorkMaterial');
         stream[kind] = streamPosts_(result || [], kind);
       } catch (error) {
         if (/scope|authorization required|insufficient authentication|not have permission to call/i.test(String(error))) unavailable[kind] = true;
@@ -106,7 +108,7 @@ function streamPosts_(items, kind) {
     return item.id && item.creationTime && (!item.state || item.state === 'PUBLISHED');
   }).sort(function(a,b) {
     return Date.parse(b.creationTime) - Date.parse(a.creationTime);
-  }).slice(0,15).map(function(item) {
+  }).slice(0,kind === 'assignment' ? 15 : 500).map(function(item) {
     return {
       id: String(item.id), title: String(item.title || '').slice(0,500),
       body: String(item.text || item.description || '').slice(0,10000),

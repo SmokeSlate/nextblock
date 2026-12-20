@@ -3,7 +3,7 @@ import {defaultSettings,hasSchoolEmailIdentity,transaction} from './db.mjs';
 import {defaultDisplayName,syncIdentityName} from './profile.mjs';
 import {equal,hash,randomToken} from './security.mjs';
 import {HttpError} from './validation.mjs';
-import {CANVAS_SCOPES,canvasCallback,canvasOAuthToken,canvasProfile,saveCanvasConnection} from './canvas.mjs';
+import {CANVAS_STUDY_SCOPES,CANVAS_SCOPES,canvasCallback,canvasOAuthToken,canvasProfile,saveCanvasConnection} from './canvas.mjs';
 
 export const PROVIDER_LOGIN_TTL=600;
 const TOKEN_PATTERN=/^[A-Za-z0-9_-]{43}$/;
@@ -26,7 +26,7 @@ export function beginProviderLogin(db,env,provider,{returnTo,sessionId}={}){
  const google=provider==='google',client=google?env.googleOAuth:env.canvasOAuth;
  const state=randomToken(),browser=randomToken(),verifier=randomToken(),nonce=randomToken();
  const url=google?new URL('/o/oauth2/v2/auth',GOOGLE_ISSUER):new URL('/login/oauth2/auth',env.canvasOrigin);
- url.search=new URLSearchParams({client_id:client.id,response_type:'code',redirect_uri:callback(env,provider),state,scope:google?'openid email profile':CANVAS_SCOPES.join(' ')}).toString();
+ url.search=new URLSearchParams({client_id:client.id,response_type:'code',redirect_uri:callback(env,provider),state,scope:google?'openid email profile':CANVAS_SCOPES.concat(env.canvasStudy?CANVAS_STUDY_SCOPES:[]).join(' ')}).toString();
  if(google){
   url.searchParams.set('nonce',nonce);
   url.searchParams.set('code_challenge',createHash('sha256').update(verifier).digest('base64url'));

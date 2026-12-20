@@ -97,3 +97,9 @@ Tasks accept optional `notes` of up to 2,000 characters and a boolean `notify`, 
 ## Security
 
 Bearer tokens grant access to the owner's Next Block data and personal write actions. Store them as passwords and never put them in URLs. Next Block stores only SHA-256 hashes of personal, OAuth access, and OAuth refresh tokens. Revoke unused personal tokens and app connections in Settings. These tokens do not expose Google, Canvas, mailbox, push-subscription, or server credentials. They cannot call operator administration routes.
+
+## Study plans
+
+`GET /api/v1/study` returns classes and upcoming assessments with scheduled sessions, subtasks and matched materials. Requires courses, assignments and stream read permissions plus task write access. Dates follow the school time zone.
+
+Send JSON to `POST /api/v1/study` with an `action`. Use `add` with `course` (class ID), `title`, `kind` (Test or Quiz) and `date` (YYYY-MM-DD). All other actions need the assessment ID in `id`. Use `step` with a title, `check` with a step ID in `step` and the string "true" or "false" in `done`, `date` to supply a missing date, `match` to run local AI search, or `remove` to dismiss the plan. Removing a plan leaves the original assignment intact.

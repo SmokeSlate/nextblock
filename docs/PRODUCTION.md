@@ -1,14 +1,14 @@
 # Next Block 2.0.0 in production
 
-For day-to-day use, see the [student guide](STUDENT_GUIDE.md). The dashboard lives in `public/`. Use the `beta` Git branch to test changes before merging them into the default branch. The former beta hostname redirects to production.
+For day-to-day use, see the [student guide](STUDENT_GUIDE.md). The dashboard lives in `public/`. Use the `beta` Git branch to test changes before merging them into the default branch. The study beta runs on mm-1 at https://beta.nextblock.fyi.
 
 ## Production routing
 
-The main site, school login, OAuth issuer, API, administration and Apps Script bridge run at `https://nextblock.fyi`. Both `https://wc.smke.gg` and `https://beta.nextblock.fyi` redirect web visitors to the main site. A change of hostname requires a fresh school sign-in. Existing users, sessions, tasks, tokens, assignments, server preferences and school data remain in the same production database. Browser-specific settings, personal tokens and offline snapshots stay on the hostname where they were saved.
+The main site, school login, OAuth issuer, API, administration and Apps Script bridge run at `https://nextblock.fyi`. `https://wc.smke.gg` redirects web visitors to the main site. A change of hostname requires a fresh school sign-in. Existing users, sessions, tasks, tokens, assignments, server preferences and school data remain in the same production database. Browser-specific settings, personal tokens and offline snapshots stay on the hostname where they were saved.
 
 At cutover, the server stops sending to push registrations without a confirmed site origin. Turn notifications on again in **Settings → App & notifications** on each device that should receive reminders. Signing out disconnects that browser. Other confirmed devices keep receiving notifications.
 
-On the primary host, cloudflared still uses loopback ports 3005 and 3015. The systemd service in [ops](../ops/next-block-edge.service) runs the [site gateway](../ops/next-block-edge.mjs). Port 3005 forwards to the single backend on 3010. Port 3015 only redirects the former beta. Leave the old preview and beta containers stopped. The existing wc tunnel and port 3012 forward to the same backend for previously installed apps, external clients and subscribed calendars. The old hostname is no longer a separate application. Keep its route until those clients move.
+On the primary host, cloudflared still uses loopback ports 3005 and 3015. The systemd service in [ops](../ops/next-block-edge.service) runs the [site gateway](../ops/next-block-edge.mjs). Port 3005 forwards to the single backend on 3010. Port 3015 forwards beta traffic to the study service on loopback port 3016. Leave the old preview and beta containers stopped. The existing wc tunnel and port 3012 forward to the same backend for previously installed apps, external clients and subscribed calendars. The old hostname is no longer a separate application. Keep its route until those clients move.
 
 See [SQLite standby and legacy routing](SQLITE_PRIMARY.md) for the backup checks and failover procedure.
 
@@ -64,3 +64,11 @@ Both layouts put assignments below the schedule on narrow screens. Upcoming star
 ## Checks
 
 Run `npm test` and `npm run check`. With Playwright and Chromium available, run `node tests/browser/next-block-primary.mjs` to check school sign-in, admin permissions, same-origin writes and sign-out on an isolated demo database. Set `CHROMIUM` to the local Chrome executable if needed. Run `node tests/browser/offline-tasks.mjs` to check offline edits and sign-out.
+
+## Study beta
+
+The systemd unit in `ops/next-block-study.service` serves the current web build. The beta forwards OAuth approval and supported account operations to the issuer on port 3010. It holds a separate host-only session cookie. Native builds with the study beta option use production OAuth and send only study requests to beta.
+
+When the authenticated study collection returns 404, plans go into `/var/lib/next-block-study/plans.sqlite`. Beta records expire after 90 days of inactivity. Before rolling out production study support, stop the beta service, back up both databases and run `node ops/import-study.mjs BETA_DB PRODUCTION_DB` on the host. It imports plans for existing users without replacing production plans. Start production with study support, then restart the beta. Once the collection exists, all study requests go to production.
+
+The beta uses the local Qwen service on port 11435. Material search runs on request. The current production API supplies assignments and recent Classroom posts. Deploy the updated Classroom runtime and server together for deeper history within the bridge size limit. Canvas personal tokens can read accessible pages, modules, files and discussions. For OAuth, enable the additional read scopes in the Canvas developer key, set `CANVAS_STUDY_SCOPES=true` and reconnect Canvas. Matching uses titles and text excerpts. It does not download attachment contents.
