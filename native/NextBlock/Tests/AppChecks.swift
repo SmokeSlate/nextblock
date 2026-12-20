@@ -11,6 +11,30 @@ final class TestAlerts: AccountAlerts {
 
 @main
 struct AppChecks {
+  static func checkDayGestures() {
+    func swipe(_ x: CGFloat, _ y: CGFloat) -> DayGesture? {
+      DayGesture.swipe(CGSize(width: x, height: y))
+    }
+    precondition(swipe(-40, 0) == .previous)
+    precondition(swipe(40, -10) == .next)
+    precondition(swipe(-39, 0) == nil)
+    precondition(swipe(0, 120) == nil)
+    precondition(swipe(-60, 55) == nil)
+    precondition(swipe(80, -120) == nil)
+
+    let today = School.instant("2026-09-14")!
+    for (before, after) in [
+      ("2026-03-07", "2026-03-08"), ("2026-11-01", "2026-11-02"),
+      ("2026-12-31", "2027-01-01"), ("2028-02-28", "2028-02-29"),
+    ] {
+      let first = School.instant(before)!, second = School.instant(after)!
+      precondition(DayGesture.previous.destination(from: second, today: today) == first)
+      precondition(DayGesture.next.destination(from: first, today: today) == second)
+      precondition(DayGesture.today.destination(from: first, today: today) == today)
+    }
+    precondition(DayGesture.today.destination(from: today, today: today) == today)
+  }
+
   static func checkClassActivity() throws {
     let now = School.instant("2026-09-22", "17:00")!
     let work = [
@@ -50,6 +74,7 @@ struct AppChecks {
 
   @MainActor
   static func main() async throws {
+    checkDayGestures()
     try checkClassActivity()
     let original = Theme(name: "Morning", codes: Theme.palettes[0].codes)
     let renamed = Theme(name: "Afternoon", codes: original.codes)
