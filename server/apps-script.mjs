@@ -101,7 +101,7 @@ function classroomSnapshot(payload){
  if(!Array.isArray(source.courses)||!Array.isArray(source.assignments)||(source.complete===false&&!source.failedCourseIds?.length))throw new HttpError(503,'Incomplete Classroom import. Retry sync.');
  const courses=limited(source.courses,250,'course'),assignments=limited(source.assignments,5000,'assignment');
  const ids=new Set(),cleanCourses=courses.map(value=>{const c=object(value),id=text(String(c.id||''),200);if(ids.has(id))throw new HttpError(400,'Duplicate Classroom course');ids.add(id);return{id,name:text(String(c.name||'Untitled course'),200),section:text(String(c.section||''),200,true),room:text(String(c.room||''),100,true),url:classroomUrl(c.url)};});
- const seen=new Set(),cleanAssignments=assignments.map(value=>{const a=object(value),courseId=text(String(a.courseId||''),200),id=text(String(a.id||''),200),key=courseId+'\n'+id;if(!ids.has(courseId)||seen.has(key))throw new HttpError(400,'Invalid Classroom assignment relationship');seen.add(key);let dueAt=null;if(a.dueAt!==null&&a.dueAt!==undefined&&a.dueAt!==''){const parsed=new Date(a.dueAt);if(!Number.isFinite(parsed.getTime()))throw new HttpError(400,'Invalid Classroom due date');dueAt=parsed.toISOString();}return{courseId,id,title:text(String(a.title||'Untitled assignment'),500),description:text(String(a.description||''),10000,true),attachments:classroomAttachments(a.attachments),dueAt,url:classroomUrl(a.url),state:text(String(a.state||'NEW'),80),late:!!a.late};});
+ const seen=new Set(),cleanAssignments=assignments.map(value=>{const a=object(value),courseId=text(String(a.courseId||''),200),id=text(String(a.id||''),200),key=courseId+'\n'+id;if(!ids.has(courseId)||seen.has(key))throw new HttpError(400,'Invalid Classroom assignment relationship');seen.add(key);let dueAt=null;if(a.dueAt!==null&&a.dueAt!==undefined&&a.dueAt!==''){const parsed=new Date(a.dueAt);if(!Number.isFinite(parsed.getTime()))throw new HttpError(400,'Invalid Classroom due date');dueAt=parsed.toISOString();}return{courseId,id,title:text(String(a.title||'Untitled assignment'),500),description:text(String(a.description||''),10000,true),attachments:a.attachments===null?null:classroomAttachments(a.attachments),dueAt,url:classroomUrl(a.url),state:text(String(a.state||'NEW'),80),late:!!a.late};});
  return {courses:cleanCourses.map(c=>({...c,externalId:c.id})),assignments:cleanAssignments,warnings:limited(source.warnings||[],100,'warning').map(x=>text(String(x),500,true))};
 }
 
@@ -124,6 +124,12 @@ export async function importAppsScriptCycle(db,env,payload,{now=Date.now()}={}){
    LEFT JOIN assignment_attachments f ON f.user_id=a.user_id AND f.course_id=a.course_id AND f.assignment_id=a.id
    WHERE a.user_id=? AND a.course_id=? AND c.source='classroom'`);
   for(const id of ids)snapshot.assignments.push(...previous.all(user.id,id).map(({files,...a})=>({...a,attachments:JSON.parse(files||'[]')})));
+ }
+ const deferred=snapshot.assignments.filter(a=>a.attachments===null);
+ if(deferred.length){
+  const saved=db.prepare('SELECT files FROM assignment_attachments WHERE user_id=? AND course_id=? AND assignment_id=?');
+  for(const a of deferred)a.attachments=JSON.parse(saved.get(user.id,a.courseId,a.id)?.files||'[]');
+  snapshot.warnings.push('Some attachments could not be refreshed. Open the assignment in Classroom for the latest files.');
  }
  snapshot.streams=payload.classroom?.streams;
  const report=replaceAcademicSnapshot(db,user.id,'classroom',snapshot,{now});

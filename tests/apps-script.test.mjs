@@ -66,6 +66,14 @@ test('Classroom attachments survive sync and unsafe or duplicate destinations ar
  context.Classroom.Courses.CourseWork.StudentSubmissions.list=()=>{throw Error('try again')};
  await sync();
  assert.equal(files().length,4);
+ context.Classroom.Courses.CourseWork.StudentSubmissions.list=()=>({});
+ const snapshot=context.classroomSnapshot_();
+ snapshot.assignments[0].attachments=null;
+ await importAppsScriptCycle(db,env,{email:'student@example.invalid',classroom:snapshot},{now:NOW});
+ assert.equal(files().length,4);
+ item.materials=[];
+ await sync();
+ assert.deepEqual(files(),[]);
 });
 
 test('Classroom alerts stay private and dismissed across replacements, edits and partial reads',async t=>{

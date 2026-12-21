@@ -34,18 +34,37 @@ export function assignmentCounts(groups){
  return Object.fromEntries(Object.entries(groups).map(([key,items])=>[key,items.length]));
 }
 
+function webUrl(value){
+ try{
+  const url=new URL(value);
+  if(['http:','https:'].includes(url.protocol)&&!url.username&&!url.password)return url;
+ }catch{}
+ return null;
+}
+
 export function linkedText(text,h,fallback=''){
  if(!text?.trim())return h(fallback);
- const links=/(?:https?:\/\/|www\.)[^\s<>"']+/gi;
+ const links=/(?:https?:\/\/|www\.)[^\s<>"]+/gi;
  let output='',cursor=0;
  for(const match of text.matchAll(links)){
   if(/[\w@]/.test(text[match.index-1]||''))continue;
-  const raw=match[0];
-  let link=raw.replace(/[.,!?;:]+$/,'');
-  while(link.endsWith(')')&&(link.match(/\)/g)||[]).length>(link.match(/\(/g)||[]).length)link=link.slice(0,-1);
-  let url;
-  try{url=new URL(/^https?:\/\//i.test(link)?link:'https://'+link);}catch{continue;}
-  if(!['http:','https:'].includes(url.protocol)||url.username||url.password)continue;
+  let link=match[0];
+  const pairs={')':'(',']':'[','}':'{'};
+  const balance={')':0,']':0,'}':0};
+  for(const char of link){
+   for(const end of Object.keys(pairs)){
+    if(char===end)balance[end]++;
+    if(char===pairs[end])balance[end]--;
+   }
+  }
+  while(link){
+   const end=link.at(-1);
+   if(balance[end]>0)balance[end]--;
+   else if(!/[.,!?;:'’”]/.test(end))break;
+   link=link.slice(0,-1);
+  }
+  const url=webUrl(/^https?:\/\//i.test(link)?link:'https://'+link);
+  if(!url)continue;
   output+=h(text.slice(cursor,match.index))+`<a href="${h(url.href)}" target="_blank" rel="noopener noreferrer">${h(link)}</a>`;
   cursor=match.index+link.length;
  }
@@ -56,9 +75,8 @@ export function attachmentLinks(files,h){
  if(!Array.isArray(files))return '';
  const links=[];
  for(const file of files){
-  let url;
-  try{url=new URL(file?.url);}catch{continue;}
-  if(!['http:','https:'].includes(url.protocol)||url.username||url.password)continue;
+  const url=webUrl(file?.url);
+  if(!url)continue;
   links.push(`<a href="${h(url.href)}" target="_blank" rel="noopener noreferrer">${h(file.title||url.hostname)} <small>${h(url.hostname)}</small></a>`);
  }
  return links.length?`<div class="attachments"><strong>Attachments</strong>${links.join('')}</div>`:'';

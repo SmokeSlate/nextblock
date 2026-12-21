@@ -31,3 +31,17 @@ test('a failed second page identifies the course so the server keeps its saved w
  assert.equal(snapshot.assignments.length,0);
  assert.ok(pages.includes('second'));
 });
+
+test('oversized sync defers just enough attachment lists to fit the bridge',()=>{
+ const context=runtime();
+ context.Classroom.Courses.CourseWork.list=()=>({courseWork:[{
+  id:'a',materials:[{link:{title:'Résumé',url:'https://example.org/'}}]
+ }]});
+ const bytes=context.jsonBytes_;
+ assert.equal(bytes('Résumé'),Buffer.byteLength(JSON.stringify('Résumé')));
+ context.jsonBytes_=value=>value.assignments?3800010:bytes(value);
+ const snapshot=context.classroomSnapshot_();
+ assert.equal(snapshot.assignments[0].attachments[0].title,'Résumé');
+ assert.equal(snapshot.assignments[1].attachments,null);
+ assert.equal(snapshot.warnings.length,0);
+});

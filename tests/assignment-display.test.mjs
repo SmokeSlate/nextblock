@@ -51,6 +51,9 @@ test('links preserve punctuation, escape text and skip unsafe attachments',()=>{
  assert.ok(html.includes('href="https://example.org/a(b)?x=1&amp;y=2"'));
  assert.ok(html.includes('</a>). '));
  assert.ok(html.includes('href="https://www.example.org/"'));
+ const quoted=assignments.linkedText("[https://example.org/O'Brien]. 'https://example.org/end'",escape);
+ assert.ok(quoted.includes("O'Brien</a>]."));
+ assert.ok(quoted.includes("end</a>'"));
  const files=assignments.attachmentLinks([{title:'<notes>',url:'https://example.org/file'},{url:'javascript:alert(1)'}],escape);
  assert.ok(files.includes('&lt;notes>'));
  assert.doesNotMatch(files,/javascript:/);

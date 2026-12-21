@@ -92,19 +92,24 @@ function classroomSnapshot_() {
   });
   var snapshot = {complete: !failedCourseIds.length, courses: cleanCourses, assignments: assignments, warnings: warnings, failedCourseIds: failedCourseIds};
   // Leave room for the signed envelope and calendar result within the bridge's 4 MiB cap.
-  var size = encodeURIComponent(JSON.stringify(snapshot)).replace(/%../g, 'x').length;
-  if (size >= 3800000) {
-    // Keep the assignment sync working even if a large archive has too many files.
-    assignments.forEach(function(item) { delete item.attachments; });
-    warnings.push('Open assignments in Classroom to see attachments. The sync was too large.');
-    size = encodeURIComponent(JSON.stringify(snapshot)).replace(/%../g, 'x').length;
-  }
   snapshot.streams = [];
+  var budget = 3800000, size = jsonBytes_(snapshot);
+  // Defer only the files that don't fit. Null keeps a saved list, [] clears it.
+  for (var i = assignments.length - 1; i >= 0 && size >= budget; i--) {
+    var item = assignments[i];
+    if (!item.attachments.length) continue;
+    size -= jsonBytes_(item.attachments) - 4; // JSON null takes four bytes.
+    item.attachments = null;
+  }
   streams.forEach(function(stream) {
-    var bytes = encodeURIComponent(JSON.stringify(stream)).replace(/%../g, 'x').length;
-    if (size + bytes < 3800000) { snapshot.streams.push(stream); size += bytes; }
+    var bytes = jsonBytes_(stream) + 1;
+    if (size + bytes < budget) { snapshot.streams.push(stream); size += bytes; }
   });
   return snapshot;
+}
+
+function jsonBytes_(value) {
+  return encodeURIComponent(JSON.stringify(value)).replace(/%../g, 'x').length;
 }
 
 function attachments_(item) {
