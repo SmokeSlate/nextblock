@@ -1,6 +1,6 @@
 import {siteLogout} from './core/device.js?v=72';
 import {icon} from './icons.js?v=72';
-import {BLOCKS,ROTATION,isInstructional,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,validDate,weekday,ZONE} from './core/schedule.js?v=72';
+import {dueTime,displayDate,BLOCKS,ROTATION,isInstructional,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,validDate,weekday} from './core/schedule.js?v=72';
 import {schedulePresentation} from './core/schedule-presentation.js?v=72';
 import {assignmentDeadline,assignmentGroups,assignmentCounts,COMPLETE_ASSIGNMENT_STATES} from './core/assignments.js?v=72';
 import {createOfflineSnapshot,restoreOfflineSnapshot,taskConsent,setTaskConsent,pendingTasks,queueTask,syncTasks} from './core/offline-data.js?v=72';
@@ -12,7 +12,7 @@ const insideSettings = !accountSite;
 const [tools, admin] = insideSettings ? [{}, {}] : await Promise.all([
   import('./core/student-tools.js?v=72'), import('./core/admin-overview.js?v=72'),
 ]);
-const {outstandingWorkCount,pastLunchHistory}=tools;
+const {outstandingWorkCount,lunchHistory}=tools;
 const {adminOverview}=admin;
 if (accountSite) await mountAccount(document, await import('./manage.js'));
 
@@ -24,7 +24,7 @@ const root=ui.querySelector(embedded?'[data-account-content]':'#app'),modal=ui.q
 const favicon=document.querySelector('link[rel="icon"]'),defaultFaviconHref=favicon?.href;
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials=s=>String(s||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase();
-const fmt=(date,opts={})=>new Date(date+'T12:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',...opts});
+const fmt=(date,opts={})=>displayDate(new Date(date+'T12:00:00Z'),{timeZone:'UTC',...opts});
 const safeDate=value=>validDate(value)&&value>='1900-01-01'&&value<='2099-12-31';
 const phoneLayout=matchMedia('(max-width:760px)');
 const weekStart=startOfWeek;
@@ -253,7 +253,7 @@ function dueText(a){
  if(!deadline)return 'No due date';
  const {date,due}=deadline;
  const day=date===today()?'Today':date===addDays(today(),1)?'Tomorrow':fmt(date,{month:'short',day:'numeric'});
- return due?`${day}, ${due.toLocaleTimeString('en-US',{timeZone:ZONE,hour:'numeric',minute:'2-digit'})}`:day;
+ return due?`${day}, ${dueTime.format(due)}`:day;
 }
 function activeNotices(date=selected){return data.announcements.filter(n=>n.start_date<=date&&n.end_date>=date);}
 function shiftMonth(date,amount){const value=new Date(date+'T12:00:00Z');return new Date(Date.UTC(value.getUTCFullYear(),value.getUTCMonth()+amount,1)).toISOString().slice(0,10);}
@@ -306,7 +306,7 @@ function workPreview(week=false){
  const row=({item,due,assignment})=>{
   const attrs=`data-id="${h(item.id)}" ${assignment?`data-course="${h(item.course_id)}"`:''}`;
   const check=(!assignment||canToggleLocalCompletion(item))?`<button class="task-check" data-action="${assignment?'toggle-assignment':'toggle-task'}" ${attrs} aria-label="Complete ${h(item.title)}" ${disabled()}></button>`:icon('book');
-  const detail=due?`${item.course_name} · ${due.toLocaleTimeString('en-US',{timeZone:ZONE,hour:'numeric',minute:'2-digit'})}`:assignment?item.course_name:'Reminder';
+  const detail=due?`${item.course_name} · ${dueTime.format(due)}`:assignment?item.course_name:'Reminder';
   return `<div class="mini-task">${check}<button data-action="${assignment?'assignment':'edit-task'}" ${attrs} ${assignment?'':disabled()}><strong>${h(item.title)}</strong><small>${h(detail)}</small></button></div>`;
  };
  const grouped=items=>items.map((entry,i)=>{
@@ -530,6 +530,7 @@ function renderClasses(){
  const removedCards=removed.map(c=>`<article class="course-card"><div class="course-card-top"><div class="block">${icon('trash')}</div><span class="chip neutral">Removed · ${c.source==='canvas'?'Canvas':'Classroom'}</span></div><h2>${h(c.name)}</h2><p>Next Block no longer stores this course or its assignments.</p><button class="btn small" data-action="course-show" data-id="${h(c.id)}" ${disabled()}>Restore on next sync</button></article>`).join('');
  frame(heading('Classes','Courses imported from Classroom and Canvas.')+`<div class="toolbar"><div class="field" style="margin:0;max-width:360px;width:100%"><label for="course-search" class="visually-hidden">Search your courses</label><input type="search" id="course-search" placeholder="Find a course…" value="${h(courseSearch)}"></div><span class="small-note">${courses.length} visible · ${hidden.length} hidden · ${removed.length} removed</span></div><div class="course-grid">${courses.map(c=>card(c)).join('')}</div>${!courses.length?empty('No visible classes.','Sync a learning system or restore a hidden course.','book'):''}${hidden.length?`<div class="subhead"><h2>Hidden courses</h2><span>${hidden.length}</span></div><div class="course-grid">${hidden.map(c=>card(c,true)).join('')}</div>`:''}${removed.length?`<div class="subhead"><h2>Removed from Next Block</h2><span>${removed.length}</span></div><div class="course-grid">${removedCards}</div>`:''}`);
 }
+const lunchIndexes=new WeakMap();
 function renderLunch(){
  const current=today(),isPast=selected<current,isToday=selected===current,start=weekStart(selected),monday=addDays(start,1),isCurrentWeek=start===weekStart(current),day=selectedDay(),isWeekend=weekday(selected)===0||weekday(selected)===6;
  const schools=[
@@ -567,8 +568,13 @@ function renderLunch(){
   return `<article class="dining-card ${school.id}"><div class="dining-card-head"><div><div class="dining-date-line"><span class="eyebrow">${h(fmt(selected,{weekday:'long',month:'short',day:'numeric'}))}${isPast&&menu?' · Saved menu':''}</span>${isToday?'<span class="chip">Today</span>':''}</div><h2>${h(school.name)}</h2><span class="dining-subtitle">${h(school.subtitle)}</span></div>${icon('food')}</div>${body}<div class="dining-source"><span>${h(sourceNote)}</span></div>${!isPast&&status?.error?`<p class="source-error">Last refresh failed; the last good menu is still shown.</p>`:''}</article>`;
  };
  const weekly=school=>`<section class="card lunch-week"><div class="section-head"><h2>${h(school.name)}${isCurrentWeek?' this week':' · week of '+h(fmt(monday,{month:'short',day:'numeric'}))}</h2></div>${Array.from({length:5},(_,index)=>{const date=addDays(monday,index),menu=menuFor(school.id,date),rowDay=displayDay(date),closed=menu?isClosedMenu(menu.items):(school.id==='north'&&!rowDay.open);const highlights=menu&&!closed?(school.id==='north'?northHighlightItems(menu.items):menu.items):[];const preview=closed?(rowDay.reason||'School closed'):highlights.length?highlights.slice(0,3).join(' · '):'No menu published';return `<button class="lunch-day ${date===selected?'selected':''} ${date===current?'is-today':''} ${closed?'closed':''}" data-date="${date}"><span><strong>${h(fmt(date,{weekday:'short'}))}</strong>${h(fmt(date,{month:'short',day:'numeric'}))}</span><span>${h(preview)}</span>${icon('chevron')}</button>`;}).join('')}</section>`;
- const allPast=pastLunchHistory(data.lunch,{today:current}),pastDays=pastLunchHistory(data.lunch,{today:current,school:lunchHistorySchool,query:lunchHistorySearch}),visiblePast=pastDays.slice(0,lunchHistoryLimit);
- const history=`<section class="card lunch-history" aria-labelledby="lunch-history-title"><div class="section-head"><div><h2 id="lunch-history-title">Past lunches</h2><p class="small-note">Saved menus from earlier school days.</p></div><span class="chip neutral">${allPast.length} ${allPast.length===1?'day':'days'}</span></div>${allPast.length?`<div class="toolbar lunch-history-toolbar"><div class="field" style="margin:0;max-width:340px;width:100%"><label class="visually-hidden" for="lunch-history-search">Search past lunches</label><input type="search" id="lunch-history-search" placeholder="Search past dishes or dates…" value="${h(lunchHistorySearch)}"></div><div class="tabs" role="group" aria-label="Filter past lunches by school">${[['all','Both schools'],['north','North'],['south','South']].map(([value,label])=>`<button type="button" class="filter ${lunchHistorySchool===value?'active':''}" data-lunch-school="${value}" aria-pressed="${lunchHistorySchool===value}">${label}</button>`).join('')}</div></div>${visiblePast.length?`<div class="lunch-history-list">${visiblePast.map(entry=>`<button type="button" class="lunch-history-day ${entry.date===selected?'selected':''}" data-date="${entry.date}" data-lunch-history="1"><span class="lunch-history-date"><strong>${h(fmt(entry.date,{month:'short',day:'numeric'}))}</strong>${h(fmt(entry.date,{weekday:'short',year:'numeric'}))}</span><span class="lunch-history-menus">${entry.north?`<span><strong>North</strong> ${h(entry.north.summary||northHighlightItems(entry.north.items).slice(0,3).join(' · '))}</span>`:''}${entry.south?`<span><strong>South</strong> ${h(entry.south.summary||entry.south.items.slice(0,3).join(' · '))}</span>`:''}</span>${icon('chevron')}</button>`).join('')}</div>${pastDays.length>visiblePast.length?`<div class="lunch-history-foot"><span class="small-note">Showing ${visiblePast.length} of ${pastDays.length} saved days</span><button type="button" class="btn small" data-action="lunch-history-more">Show older lunches</button></div>`:''}`:'<p class="small-note">No saved menus match that search.</p>'}`:'<p class="small-note">Past menus will appear here automatically after each school day is synced.</p>'}</section>`;
+ let historyIndex=lunchIndexes.get(data);
+ if(historyIndex?.today!==current){
+  historyIndex={today:current,...lunchHistory(data.lunch,current)};
+  lunchIndexes.set(data,historyIndex);
+ }
+ const pastDays=historyIndex.search({school:lunchHistorySchool,query:lunchHistorySearch}),visiblePast=pastDays.slice(0,lunchHistoryLimit);
+ const history=`<section class="card lunch-history" aria-labelledby="lunch-history-title"><div class="section-head"><div><h2 id="lunch-history-title">Past lunches</h2><p class="small-note">Saved menus from earlier school days.</p></div><span class="chip neutral">${historyIndex.count} ${historyIndex.count===1?'day':'days'}</span></div>${historyIndex.count?`<div class="toolbar lunch-history-toolbar"><div class="field" style="margin:0;max-width:340px;width:100%"><label class="visually-hidden" for="lunch-history-search">Search past lunches</label><input type="search" id="lunch-history-search" placeholder="Search past dishes or dates…" value="${h(lunchHistorySearch)}"></div><div class="tabs" role="group" aria-label="Filter past lunches by school">${[['all','Both schools'],['north','North'],['south','South']].map(([value,label])=>`<button type="button" class="filter ${lunchHistorySchool===value?'active':''}" data-lunch-school="${value}" aria-pressed="${lunchHistorySchool===value}">${label}</button>`).join('')}</div></div>${visiblePast.length?`<div class="lunch-history-list">${visiblePast.map(entry=>`<button type="button" class="lunch-history-day ${entry.date===selected?'selected':''}" data-date="${entry.date}" data-lunch-history="1"><span class="lunch-history-date"><strong>${h(fmt(entry.date,{month:'short',day:'numeric'}))}</strong>${h(fmt(entry.date,{weekday:'short',year:'numeric'}))}</span><span class="lunch-history-menus">${entry.north?`<span><strong>North</strong> ${h(entry.north.summary||northHighlightItems(entry.north.items).slice(0,3).join(' · '))}</span>`:''}${entry.south?`<span><strong>South</strong> ${h(entry.south.summary||entry.south.items.slice(0,3).join(' · '))}</span>`:''}</span>${icon('chevron')}</button>`).join('')}</div>${pastDays.length>visiblePast.length?`<div class="lunch-history-foot"><span class="small-note">Showing ${visiblePast.length} of ${pastDays.length} saved days</span><button type="button" class="btn small" data-action="lunch-history-more">Show older lunches</button></div>`:''}`:'<p class="small-note">No saved menus match that search.</p>'}`:'<p class="small-note">Past menus will appear here automatically after each school day is synced.</p>'}</section>`;
  const actions=`<div class="lunch-day-nav"><button class="icon-btn border" data-action="day-prev" aria-label="Previous day">${icon('left')}</button><button class="btn" data-action="jump-today">Today</button><button class="icon-btn border" data-action="day-next" aria-label="Next day">${icon('chevron')}</button><button class="icon-btn border" data-action="date-picker" aria-label="Choose a date">${icon('calendar')}</button></div>`;
  frame(heading('Lunch',dateLong(selected),actions)+dateStrip()+`<div class="dining-grid">${schools.map(diningCard).join('')}</div><div class="lunch-weeks">${schools.map(weekly).join('')}</div>${history}<p class="allergen-note">Gluten-free options are available daily. Menus can change — confirm ingredients and allergen handling directly with each dining team.</p>`);
 }
@@ -1045,7 +1051,19 @@ async function reconnect(){
 function retryOfflineRead(){
  if(offline&&data&&navigator.onLine&&!document.hidden&&!modal.open)void reconnect();
 }
-document.addEventListener('visibilitychange',retryOfflineRead);
+let missedPoll=false;
+function pollAccount(){
+ if(!data||offline)return;
+ if(document.hidden){missedPoll=true;return;}
+ if(modal.open||document.activeElement?.matches('input,select,textarea'))return;
+ missedPoll=false;
+ refresh({quiet:!['today','lunch','planner'].includes(tab)}).catch(()=>{});
+}
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden)return;
+ if(offline)retryOfflineRead();
+ else if(missedPoll)pollAccount();
+});
 window.addEventListener('online',reconnect);
 window.addEventListener('offline',()=>{
  if(offline)return;
@@ -1065,6 +1083,6 @@ let lastMinute='';setInterval(()=>{if(offline&&data?.savedAt&&Date.now()-data.sa
   if(old.slice(0,10)!==today()||slotKey(Number(old.slice(11)))!==slotKey(schoolMinutes(now())))renderToday();
   else tick();
  }},10000);
-setInterval(()=>{if(data&&!offline&&!modal.open&&!document.activeElement?.matches('input,select,textarea'))refresh({quiet:!['today','lunch','planner'].includes(tab)}).catch(()=>{});},120000);
+setInterval(pollAccount,120000);
 await start();
 }

@@ -411,14 +411,6 @@ a {
   height: 100%;
   border-radius: inherit;
 }
-@keyframes periodElapsed {
-  to { transform: scaleX(1); }
-}
-@media (prefers-reduced-motion: no-preference) {
-  #app:not(.still) .ruler i {
-    animation: periodElapsed var(--remaining) linear forwards;
-  }
-}
 #app .badge,
 #app .paint {
   --strength: 54%;

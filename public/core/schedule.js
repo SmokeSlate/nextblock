@@ -1,7 +1,19 @@
 /** Date-only arithmetic is UTC-based; the school clock is explicitly New York. */
 export const ZONE = 'America/New_York';
+export const dueTime=new Intl.DateTimeFormat('en-US',{timeZone:ZONE,hour:'numeric',minute:'2-digit'});
 const schoolDateFormat = new Intl.DateTimeFormat('en-US', {timeZone:ZONE,year:'numeric',month:'2-digit',day:'2-digit'});
 const schoolClockFormat = new Intl.DateTimeFormat('en-US', {timeZone:ZONE,hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+// Callers supply a fixed set of display styles. Cache formats, never user dates.
+const displayFormats=new Map();
+export function displayDate(day,options) {
+  const key=JSON.stringify(options);
+  let format=displayFormats.get(key);
+  if(!format){
+    format=new Intl.DateTimeFormat('en-US',options);
+    displayFormats.set(key,format);
+  }
+  return Number.isNaN(day.getTime())?'Invalid Date':format.format(day);
+}
 export const BLOCKS = ['A','B','C','D','E','F','G'];
 const LUNCH_ORDERS = {meet_then_eat:'variant1',eat_then_meet:'variant2'};
 export const ROTATION = [ ['A','B','C','D','E'], ['F','G','A','B','C'], ['D','E','F','G','A'], ['B','C','D','E','F'], ['G','A','B','C','D'], ['E','F','G','A','B'], ['C','D','E','F','G'] ];
