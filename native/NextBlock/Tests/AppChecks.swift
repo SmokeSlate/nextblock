@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import SwiftUI
 @testable import NextBlock
 
 final class TestAlerts: AccountAlerts {
@@ -78,6 +79,7 @@ struct AppChecks {
     checkDayGestures()
     let linked = linkedSchoolText("Read 📚 https://example.org/notes. Then https://example.org/quiz")
     precondition(linked.runs.compactMap { $0.link?.path } == ["/notes", "/quiz"])
+    precondition(linked.runs.allSatisfy { ($0.link != nil) == ($0.underlineStyle == .single) })
     let json = #"{"id":"1","title":"Quiz","attachments":[{"title":"Read","url":"https://example.org/file"}]}"#
     let quiz = try JSONDecoder().decode(Work.self, from: Data(json.utf8))
     precondition(quiz.attachments?.first?.destination?.path == "/file")

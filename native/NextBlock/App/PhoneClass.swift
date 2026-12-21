@@ -121,7 +121,7 @@
           }
         }.tile(s.look.card(scheme))
       }
-      if let url = c.url?.secureURL { Link("Open class", destination: url) }
+      if let url = c.url?.secureURL { SchoolLink(title: "Open class", url: url) }
     }
   }
 
@@ -240,10 +240,10 @@
                   .font(.nextBlock(.caption)).foregroundStyle(.secondary)
               }
               if !post.title.isEmpty { Text(post.title).font(.nextBlock(.headline)) }
-              if !post.body.isEmpty { Text(linkedSchoolText(post.body)).textSelection(.enabled) }
+              if !post.body.isEmpty { Text(linkedSchoolText(post.body)).tint(.blue).textSelection(.enabled) }
               ClassroomFiles(files: post.attachments)
               if let url = post.url?.secureURL, url.host == "classroom.google.com" {
-                Link("Open in Classroom", destination: url).font(.nextBlock(.subheadline))
+                SchoolLink(title: "Open in Classroom", url: url).font(.nextBlock(.subheadline))
               }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(15).tile(s.look.card(scheme))
           }
