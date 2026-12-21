@@ -5,6 +5,7 @@ import { Account, siteSession, siteLogout } from './api.js';
 import { forgetToken, savedToken, loginChanged } from './remember.js';
 import {
   BLOCKS,
+  displayDate,
   schoolDate,
   schoolMinutes,
   timeLabel,
@@ -291,7 +292,7 @@ const feature = (over, name, info, progress = '') =>
 const dueDateFormat = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 const pretty = (iso, options) => {
   const day = new Date(iso + 'T12:00:00');
-  return options ? day.toLocaleDateString('en-US', options) : dueDateFormat.format(day);
+  return options ? displayDate(day, options) : dueDateFormat.format(day);
 };
 const dayName = (d) => pretty(d, { weekday: 'long', month: 'short', day: 'numeric' }),
   shortDay = (d) => pretty(d, { weekday: 'short' }) + ' <b>' + Number(d.slice(-2)) + '</b>';
@@ -814,7 +815,7 @@ const periodProgress = (b) => {
   const elapsed = Math.max(0, 1 - left / duration);
   return `<div class="ruler" role="progressbar" aria-label="${b.name} progress"
     aria-valuenow="${Math.floor(elapsed * 100)}" aria-valuetext="${Math.ceil(left)} min left">
-    <i style="transform:scaleX(${elapsed});--remaining:${left * 60}s"></i></div>`;
+    <i style="transform:scaleX(${elapsed})"></i></div>`;
 };
 const dayButton = (d, action) =>
   button(

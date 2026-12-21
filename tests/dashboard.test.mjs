@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { displayDate } from '../public/core/schedule.js';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 
@@ -59,7 +60,7 @@ test('Work redraws when a deadline passes and leaves open dialogs alone', () => 
 });
 
 test('work dates retain the short default and custom heading formats', () => {
-  const pretty = runInNewContext(section('const dueDateFormat', 'const dayName') + 'pretty');
+  const pretty = runInNewContext(section('const dueDateFormat', 'const dayName') + 'pretty', { displayDate });
   assert.equal(pretty('2026-09-22'), 'Tue, Sep 22');
   assert.equal(pretty('2026-09-22', { weekday: 'long' }), 'Tuesday');
 });

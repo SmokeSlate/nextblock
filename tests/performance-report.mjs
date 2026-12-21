@@ -5,6 +5,8 @@ const benchmarks={
   tasks:['Tasks, first 25 of 500',1],
   schedule:['Weekly schedule',0.5],
   lunch:['Lunch history search, 360 menus',6],
+  repeatLunch:['Lunch search after first query',1],
+  timed:['Calendar import, 100 timed events',12],
   calendar:['Calendar import, 100 events',6]
 };
 

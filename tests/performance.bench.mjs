@@ -22,7 +22,7 @@ async function measure(root){
   const {listTasks,saveTask}=await import(moduleUrl('tasks.mjs'));
   const {parseIcal}=await import(moduleUrl('ical.mjs'));
   const {addDays,defaultConfig,daySchedule}=await import(moduleUrl('../public/core/schedule.js'));
-  const {pastLunchHistory}=await import(moduleUrl('../public/core/student-tools.js'));
+  const {pastLunchHistory,lunchHistory}=await import(moduleUrl('../public/core/student-tools.js'));
   const db=openDatabase(':memory:');
   try{
     const courses=Array.from({length:8},(_,i)=>({id:'c'+i,externalId:i,name:'Course '+i,url:'https://canvas.example/'+i}));
@@ -69,9 +69,15 @@ async function measure(root){
         {date,school:'south',items:['Salad']}
       ];
     }).flat();
-    const search=()=>pastLunchHistory(menus,{today:'2027-04-12',query:'chicken tacos'});
+    const search=lunchHistory
+      ?()=>lunchHistory(menus,'2027-04-12').search({query:'chicken tacos'})
+      :()=>pastLunchHistory(menus,{today:'2027-04-12',query:'chicken tacos'});
     assert.equal(search().length,36);
     medians.lunch=median(search);
+    const index=lunchHistory?.(menus,'2027-04-12');
+    const repeat=index?()=>index.search({query:'chicken tacos'}):search;
+    assert.deepEqual(repeat(),search());
+    medians.repeatLunch=median(repeat);
 
     const events=Array.from({length:100},(_,i)=>[
       'BEGIN:VEVENT','UID:event-'+i,'SUMMARY:School event '+i,
@@ -83,6 +89,10 @@ async function measure(root){
     assert.deepEqual(parsed.warnings,[]);
     assert.equal(parsed.events.length,100);
     medians.calendar=median(parse);
+    const timed=calendar.replace(/;VALUE=DATE:(\d{8})/g,':$1T163000Z');
+    const importTimed=()=>parseIcal(timed,{startDate:'2026-09-01',endDate:'2026-12-31'});
+    assert.equal(importTimed().events.length,100);
+    medians.timed=median(importTimed);
     return medians;
   }finally{
     db.close();

@@ -1,6 +1,7 @@
 import {addDays,validDate,weekday,zonedInstant,schoolDate,ZONE,daySchedule} from '../public/core/schedule.js';
 import {HttpError} from './validation.mjs';
 import {combineLunchAndFree} from '../public/core/schedule-presentation.js';
+const schoolTime=new Intl.DateTimeFormat('en-US',{timeZone:ZONE,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const DAY={SU:0,MO:1,TU:2,WE:3,TH:4,FR:5,SA:6};
 const diff=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/86400000);
 function plainText(s=''){return String(s).replace(/<br\s*\/?\s*>/gi,'\n').replace(/<[^>]*>/g,'').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'");}
@@ -14,8 +15,7 @@ function stamp(p){if(!p)throw new Error('Missing DTSTART');const s=p.value;const
  if(!m)throw new Error('Unsupported calendar date');const date=`${m[1]}-${m[2]}-${m[3]}`;if(!validDate(date))throw new Error('Invalid calendar date');
  if(!m[4])return {date,allDay:true,localTime:'00:00'};
  const time=`${m[4]}:${m[5]}`;const instant=m[7]?new Date(`${date}T${time}:${m[6]}Z`):zonedInstant(date,time,p.params.TZID||ZONE);
- const fmt=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:ZONE,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(instant).map(x=>[x.type,x.value]));
- return {date:schoolDate(instant),allDay:false,localTime:`${fmt.hour}:${fmt.minute}`};
+ return {date:schoolDate(instant),allDay:false,localTime:schoolTime.format(instant)};
 }
 function expandRule(start,rule,windowStart,windowEnd){
  const r=Object.fromEntries(rule.split(';').map(s=>s.split('=')));const supported=['FREQ','INTERVAL','COUNT','UNTIL','BYDAY','BYMONTH','BYMONTHDAY','WKST'];

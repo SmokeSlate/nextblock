@@ -1,7 +1,7 @@
 import {applyAssignmentNames} from './academic-store.mjs';
 import {createHash} from 'node:crypto';
 import webpush from 'web-push';
-import {schoolDate,schoolMinutes,ZONE} from '../public/core/schedule.js';
+import {schoolDate,schoolMinutes,dueTime} from '../public/core/schedule.js';
 import {northHighlightItems,isClosedMenu} from '../public/core/lunch-menu.js';
 import {HttpError} from './validation.mjs';
 import {clipText,lunchSummary,lunchView} from './lunch-ai.mjs';
@@ -36,7 +36,7 @@ function lunchPayload(db,date){
 
 function assignmentPayload(row,due,now){
  const sameDay=schoolDate(due)===schoolDate(new Date(now));
- const time=due.toLocaleTimeString('en-US',{timeZone:ZONE,hour:'numeric',minute:'2-digit'});
+ const time=dueTime.format(due);
  return {kind:'assignment',title:clip(row.title,110),body:clip(`${row.course_name} · Due ${sameDay?'today':'tomorrow'} at ${time}`,180),url:'/#planner',tag:`assignment-${row.course_id}-${row.id}`};
 }
 

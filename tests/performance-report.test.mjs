@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {performanceReport} from './performance-report.mjs';
 
-const base={all:0.25,upcoming:1,completed:1,tasks:0.1,schedule:0.05,lunch:1,calendar:1};
+const base={all:0.25,upcoming:1,completed:1,tasks:0.1,schedule:0.05,lunch:1,repeatLunch:0.1,timed:2,calendar:1};
 
 test('assignment budgets apply even without a base checkout',()=>{
   assert.equal(performanceReport({...base,all:2,upcoming:4,completed:4}).failed,false);
@@ -19,7 +19,7 @@ test('regression requires both a relative and absolute slowdown',()=>{
   assert.match(report.markdown,/completed .*Pass/);
 });
 
-for(const [name,budget] of Object.entries({tasks:1,schedule:0.5,lunch:6,calendar:6})){
+for(const [name,budget] of Object.entries({tasks:1,schedule:0.5,lunch:6,repeatLunch:1,timed:12,calendar:6})){
   test(name+' enforces its budget and requires both measurements',()=>{
     assert.equal(performanceReport({...base,[name]:budget}).failed,false);
     assert.equal(performanceReport({...base,[name]:budget+0.01}).failed,true);
