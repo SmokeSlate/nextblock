@@ -1,5 +1,68 @@
 import SwiftUI
 
+private let linkDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+
+func linkedSchoolText(_ text: String) -> AttributedString {
+  var result = AttributedString(text)
+  let range = NSRange(text.startIndex..., in: text)
+  for match in linkDetector?.matches(in: text, range: range) ?? [] {
+    guard let url = match.url, url.isWebLink, let span = Range(match.range, in: result) else { continue }
+    result[span].link = url
+    result[span].underlineStyle = .single
+  }
+  return result
+}
+
+struct LinkedSchoolText: View {
+  private let content: AttributedString
+
+  init(_ text: String) {
+    content = linkedSchoolText(text)
+  }
+
+  var body: some View {
+    Text(content).tint(.blue).textSelection(.enabled)
+  }
+}
+
+struct SchoolLink: View {
+  let title: String
+  let url: URL
+  var attachment = false
+
+  var body: some View {
+    Link(destination: url) {
+      HStack(spacing: 10) {
+        if attachment { Image(systemName: "paperclip") }
+        VStack(alignment: .leading, spacing: 3) {
+          Text(title).fontWeight(.semibold).multilineTextAlignment(.leading)
+          if attachment, let host = url.host {
+            Text(host).font(.caption).foregroundStyle(Color.secondary)
+          }
+        }
+        Spacer(minLength: 0)
+        Image(systemName: "arrow.up.right").font(.footnote.bold()).accessibilityHidden(true)
+      }
+      .foregroundStyle(Color.blue)
+      .frame(minHeight: 44)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.borderless)
+  }
+}
+
+struct ClassroomFiles: View {
+  let files: [ClassroomAttachment]?
+
+  var body: some View {
+    ForEach(files ?? []) { file in
+      if let url = file.destination {
+        SchoolLink(title: file.title, url: url, attachment: true)
+      }
+    }
+  }
+}
+
 struct AddTask: View {
   @Environment(Store.self) var s
   var compact = false
@@ -243,8 +306,9 @@ struct WorkEditor: View {
         }.listRowBackground(isPhone ? s.look.shade(17, scheme) : nil)
           .foregroundStyle(isPhone ? s.look.shade(17, scheme).readableInk : s.look.ink(scheme))
         Section("Instructions") {
-          if let detail = item.description?.nonempty { Text(detail).textSelection(.enabled) }
-          if let url = item.url?.secureURL { Link("Open assignment", destination: url) }
+          if let detail = item.description?.nonempty { LinkedSchoolText(detail) }
+          ClassroomFiles(files: item.attachments)
+          if let url = item.url?.secureURL { SchoolLink(title: "Open assignment", url: url) }
           if item.canToggle {
             Button(item.finished ? "Mark incomplete" : "Mark complete") {
               Task {

@@ -1,4 +1,5 @@
 import { taskConsent, pendingTasks, setTaskConsent } from './core/offline-data.js';
+import { linkedText, attachmentLinks } from './core/assignments.js';
 import { APP_VERSION } from './core/release-notes.js';
 import { icon } from './icons.js';
 import { Account, siteSession, siteLogout } from './api.js';
@@ -1334,7 +1335,8 @@ function postCard(post) {
   return `<article class="streamPost">
     <header>${tag(streamTypes[post.kind])}<b>${esc(course?.name||'Classroom')}</b><small>${esc(when)}</small></header>
     ${post.title?h(esc(post.title),3):''}
-    ${post.body?D('description',esc(post.body)):(!post.title?small('View the attachment in Classroom.'):'')}
+    ${post.body?D('description',linkedText(post.body,esc)):(!post.title&&!post.attachments?.length?small('View the attachment in Classroom.'):'')}
+    ${attachmentLinks(post.attachments,esc)}
     ${row(external(original,'Open in Classroom'),dismiss)}
   </article>`;
 }
@@ -1343,7 +1345,7 @@ function streamPanel(tab, classIndex, inline = false) {
   const history = tab==='stream';
   const posts = (history ? classroomPosts() : classroomAlerts()).filter(p=>!course||p.courseId===course.id);
   const school = history ? '' : campusNotices().map(notice=>panel(stack(
-    tag(esc(notice.severity)) + h(esc(notice.title),3) + D('description',esc(notice.body)) +
+    tag(esc(notice.severity)) + h(esc(notice.title),3) + D('description',linkedText(notice.body,esc)) +
     small(pretty(notice.start_date)+' – '+pretty(notice.end_date)),10
   ))).join('');
   const controls = course ? btn(icon('left','tiny')+' Class details','class:'+classIndex,'flat') :
@@ -2369,7 +2371,8 @@ function detail(kind, k, n) {
       body =
         tag(t.done ? 'Done' : 'Open') +
         D('', '<b>' + courseName(t.course) + '</b>' + sub(due(t))) +
-        D('description', esc(t.description)) +
+        D('description', linkedText(t.description,esc)) +
+        attachmentLinks(t.attachments,esc) +
         external(t.url) +
         '<form id="estimate" data-index="' +
         k +

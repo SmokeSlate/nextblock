@@ -217,7 +217,7 @@
           List(items) { notice in
             VStack(alignment: .leading, spacing: 8) {
               Text(notice.title).font(.nextBlock(.headline))
-              Text(notice.body).font(.nextBlock(.body)).textSelection(.enabled)
+              LinkedSchoolText(notice.body).font(.nextBlock(.body))
             }.padding(.vertical, 8)
               .listRowBackground(isPhone ? store.look.card(scheme) : nil)
           }.refreshable { await load() }

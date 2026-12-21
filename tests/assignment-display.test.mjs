@@ -43,3 +43,18 @@ test('timestamps still use school time and invalid deadlines cannot break the ca
  assert.equal(invalid.label,'No due date');
  assert.doesNotMatch(invalid.calendar,/1 due/);
 });
+
+test('links preserve punctuation, escape text and skip unsafe attachments',()=>{
+ const escape=text=>text.replaceAll('&','&amp;').replaceAll('<','&lt;');
+ const html=assignments.linkedText('<tag> (https://example.org/a(b)?x=1&y=2). www.example.org',escape);
+ assert.ok(html.includes('&lt;tag>'));
+ assert.ok(html.includes('href="https://example.org/a(b)?x=1&amp;y=2"'));
+ assert.ok(html.includes('</a>). '));
+ assert.ok(html.includes('href="https://www.example.org/"'));
+ const quoted=assignments.linkedText("[https://example.org/O'Brien]. 'https://example.org/end'",escape);
+ assert.ok(quoted.includes("O'Brien</a>]."));
+ assert.ok(quoted.includes("end</a>'"));
+ const files=assignments.attachmentLinks([{title:'<notes>',url:'https://example.org/file'},{url:'javascript:alert(1)'}],escape);
+ assert.ok(files.includes('&lt;notes>'));
+ assert.doesNotMatch(files,/javascript:/);
+});

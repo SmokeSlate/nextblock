@@ -1,4 +1,4 @@
-/* WICKCENTRAL_RUNTIME:2.0.5 */
+/* WICKCENTRAL_RUNTIME:2.0.7 */
 /** Hosted Next Block runtime. Loaded only after the bootstrap verifies its HMAC signature. */
 // The bootstrap verifies this file with the project's shared HMAC key before running it.
 // Existing installations cache both URLs in Script Properties. Move them together
@@ -69,7 +69,7 @@ function classroomSnapshot_() {
       submissions.forEach(function(item) { own[String(item.courseWorkId)] = item; });
       work.forEach(function(item) {
         var submission = own[String(item.id)] || {};
-        assignments.push({courseId: String(course.id), id: String(item.id), title: item.title || 'Untitled assignment', description: item.description || '', dueAt: classroomDueAt_(item), url: safeClassroomUrl_(item.alternateLink), state: submission.state || 'NEW', late: submission.late === true});
+        assignments.push({courseId: String(course.id), id: String(item.id), title: item.title || 'Untitled assignment', description: item.description || '', attachments: attachments_(item), dueAt: classroomDueAt_(item), url: safeClassroomUrl_(item.alternateLink), state: submission.state || 'NEW', late: submission.late === true});
       });
     } catch (error) {
       failedCourseIds.push(String(course.id));
@@ -92,13 +92,59 @@ function classroomSnapshot_() {
   });
   var snapshot = {complete: !failedCourseIds.length, courses: cleanCourses, assignments: assignments, warnings: warnings, failedCourseIds: failedCourseIds};
   // Leave room for the signed envelope and calendar result within the bridge's 4 MiB cap.
-  var size = encodeURIComponent(JSON.stringify(snapshot)).replace(/%../g, 'x').length;
   snapshot.streams = [];
-  streams.forEach(function(stream) {
-    var bytes = encodeURIComponent(JSON.stringify(stream)).replace(/%../g, 'x').length;
-    if (size + bytes < 3800000) { snapshot.streams.push(stream); size += bytes; }
+  // Reserve room for announcements across all courses before adding files or
+  // repeating assignment descriptions in the stream. Null keeps saved files.
+  var withFiles = [];
+  assignments.forEach(function(item) {
+    if (!item.attachments.length) return;
+    withFiles.push({item: item, files: item.attachments});
+    item.attachments = null;
   });
+  var remaining = 3800000 - jsonBytes_(snapshot);
+  var selected = streams.map(function(stream) { return {courseId: stream.courseId}; });
+  function addFeeds(kind) {
+    streams.forEach(function(stream, index) {
+      if (!stream[kind]) return;
+      var target = selected[index];
+      // Count the comma, quoted key, colon and array. Charge the course
+      // wrapper only once. Missing feeds keep saved posts, empty arrays clear them.
+      var first = Object.keys(target).length === 1;
+      var bytes = kind.length + 4 + jsonBytes_(stream[kind]);
+      if (first) bytes += jsonBytes_(target) + (snapshot.streams.length ? 1 : 0);
+      if (bytes >= remaining) return;
+      if (first) snapshot.streams.push(target);
+      target[kind] = stream[kind];
+      remaining -= bytes;
+    });
+  }
+  addFeeds('announcement');
+  withFiles.forEach(function(entry) {
+    var bytes = jsonBytes_(entry.files) - 4; // Replace JSON null.
+    if (bytes >= remaining) return;
+    entry.item.attachments = entry.files;
+    remaining -= bytes;
+  });
+  addFeeds('material');
+  addFeeds('assignment');
   return snapshot;
+}
+
+function jsonBytes_(value) {
+  return encodeURIComponent(JSON.stringify(value)).replace(/%../g, 'x').length;
+}
+
+function attachments_(item) {
+  var files = [];
+  (item.materials || []).forEach(function(material) {
+    var drive = material.driveFile && material.driveFile.driveFile;
+    var file = drive || material.link || material.youtubeVideo || material.form;
+    if (!file) return;
+    var url = file.alternateLink || file.formUrl || file.url;
+    if (!url && material.youtubeVideo && file.id) url = 'https://www.youtube.com/watch?v=' + encodeURIComponent(file.id);
+    if (url && url.length <= 2048) files.push({title: String(file.title || '').slice(0,500), url: url});
+  });
+  return files;
 }
 
 function streamPosts_(items, kind) {
@@ -110,7 +156,7 @@ function streamPosts_(items, kind) {
     return {
       id: String(item.id), title: String(item.title || '').slice(0,500),
       body: String(item.text || item.description || '').slice(0,10000),
-      postedAt: item.creationTime, url: safeClassroomUrl_(item.alternateLink)
+      attachments: attachments_(item), postedAt: item.creationTime, url: safeClassroomUrl_(item.alternateLink)
     };
   });
 }

@@ -188,6 +188,7 @@ export class Account {
         title: a.title,
         estimate: a.estimate_minutes ?? null,
         description: a.description,
+        attachments: a.attachments,
         course: a.course_id,
         source: a.source,
         id: a.id,

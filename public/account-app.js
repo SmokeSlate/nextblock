@@ -2,7 +2,7 @@ import {siteLogout} from './core/device.js?v=72';
 import {icon} from './icons.js?v=72';
 import {dueTime,displayDate,BLOCKS,ROTATION,isInstructional,daySchedule,addDays,schoolDate,schoolMinutes,currentSlot,minutes,timeLabel,startOfWeek,validDate,weekday} from './core/schedule.js?v=72';
 import {schedulePresentation} from './core/schedule-presentation.js?v=72';
-import {assignmentDeadline,assignmentGroups,assignmentCounts,COMPLETE_ASSIGNMENT_STATES} from './core/assignments.js?v=72';
+import {linkedText,attachmentLinks,assignmentDeadline,assignmentGroups,assignmentCounts,COMPLETE_ASSIGNMENT_STATES} from './core/assignments.js?v=72';
 import {createOfflineSnapshot,restoreOfflineSnapshot,taskConsent,setTaskConsent,pendingTasks,queueTask,syncTasks} from './core/offline-data.js?v=72';
 import {APP_VERSION} from './core/release-notes.js?v=72';
 import {structureNorthMenu,northHighlightItems,adjacentMenuDate,isClosedMenu} from './core/lunch-menu.js?v=72';
@@ -277,10 +277,10 @@ function lunchOrderPicker(day){
 }
 function scheduleNotices(day,examWeek=false){
  const live=selected===today();
- return activeNotices().filter(n=>n.severity==='urgent').map(n=>`<div class="banner ${n.severity==='urgent'?'urgent':'info'}">${icon('bell')}<p><strong>${h(n.title)}</strong>${h(n.body)}</p></div>`).join('')+(live&&data.exceptions[addDays(today(),1)]?`<div class="banner">${icon('info')}<p><strong>Tomorrow: ${h(data.exceptions[addDays(today(),1)].label)}</strong>Check the published schedule before your next school day.</p></div>`:'')+(examWeek?`<div class="banner">${icon('clock')}<p>Midterms · The rotation pauses for exam week.</p></div>`:day.exception&&day.open&&!day.exception.midterms?`<div class="banner">${icon('clock')}<p><strong>${h(day.exception.label)}</strong>This date uses adjusted periods. ${day.exception.countsForRotation===false?'The rotation does not advance.':'The rotation advances normally.'}</p></div>`:'');
+ return activeNotices().filter(n=>n.severity==='urgent').map(n=>`<div class="banner ${n.severity==='urgent'?'urgent':'info'}">${icon('bell')}<p><strong>${h(n.title)}</strong>${linkedText(n.body,h)}</p></div>`).join('')+(live&&data.exceptions[addDays(today(),1)]?`<div class="banner">${icon('info')}<p><strong>Tomorrow: ${h(data.exceptions[addDays(today(),1)].label)}</strong>Check the published schedule before your next school day.</p></div>`:'')+(examWeek?`<div class="banner">${icon('clock')}<p>Midterms · The rotation pauses for exam week.</p></div>`:day.exception&&day.open&&!day.exception.midterms?`<div class="banner">${icon('clock')}<p><strong>${h(day.exception.label)}</strong>This date uses adjusted periods. ${day.exception.countsForRotation===false?'The rotation does not advance.':'The rotation advances normally.'}</p></div>`:'');
 }
 function campusNotes(){
- return activeNotices().filter(n=>n.severity!=='urgent').map(n=>`<section class="campus-note"><h3>${icon('bell')} ${h(n.title)}</h3><p>${h(n.body)}</p></section>`).join('');
+ return activeNotices().filter(n=>n.severity!=='urgent').map(n=>`<section class="campus-note"><h3>${icon('bell')} ${h(n.title)}</h3><p>${linkedText(n.body,h)}</p></section>`).join('');
 }
 function weekNavigation(){
  return `<div class="month-navigation"><button class="icon-btn" data-action="week-prev" aria-label="Previous week">${icon('left')}</button><button class="icon-btn" data-action="week-next" aria-label="Next week">${icon('chevron')}</button></div>`;
@@ -468,28 +468,11 @@ function tick(){
  const target=next?.start||current?.end;
  counter.textContent=target?(next?'In ':'Ends in ')+Math.max(1,Math.ceil(minutes(target)-min))+' min':'';
 }
-function assignmentDescription(text,fallback){
- if(!text?.trim())return h(fallback);
- const links=/(?:https?:\/\/|www\.)[^\s<>"']+/gi;
- let output='',cursor=0;
- for(const match of text.matchAll(links)){
-  if(/[\w@]/.test(text[match.index-1]||''))continue;
-  const raw=match[0];
-  let link=raw.replace(/[.,!?;:]+$/,'');
-  while(link.endsWith(')')&&(link.match(/\)/g)||[]).length>(link.match(/\(/g)||[]).length)link=link.slice(0,-1);
-  let url;
-  try{url=new URL(/^https?:\/\//i.test(link)?link:'https://'+link);}catch{continue;}
-  if(!['http:','https:'].includes(url.protocol)||url.username||url.password)continue;
-  output+=h(text.slice(cursor,match.index))+`<a href="${h(url.href)}" target="_blank" rel="noopener noreferrer">${h(link)}</a>`;
-  cursor=match.index+link.length;
- }
- return output+h(text.slice(cursor));
-}
 function renderAssignmentDetail(a){
  const provider=a.source==='canvas'?'Canvas':'Google Classroom',complete=COMPLETE_ASSIGNMENT_STATES.has(a.state),state=a.late?'Marked late':a.state.replaceAll('_',' ').toLowerCase();
  const sourceAction=offline?`<button class="btn primary wide" disabled>${icon('wifi')} Reconnect to open ${provider}</button>`:`<a class="btn primary wide" href="${h(a.url)}" target="_blank" rel="noopener noreferrer">Open in ${provider} ${icon('external')}</a>`;
  const completionAction=offline?'':canToggleLocalCompletion(a)?`<button class="btn wide" data-action="toggle-assignment" data-course="${h(a.course_id)}" data-id="${h(a.id)}">${icon('check')} ${complete?'Mark incomplete':'Mark done'}</button>`:a.completion_url?`<a class="btn wide" href="${h(a.completion_url)}" target="_blank" rel="noopener noreferrer">${icon('check')} Mark done in Classroom</a>`:'';
- frame(`<button class="assignment-detail-back" data-action="assignment-back">${icon('left')} Back to assignments</button><div class="assignment-detail-layout"><article class="assignment-detail-main"><header class="assignment-detail-header"><span class="assignment-detail-mark">${icon('book')}</span><div><span class="eyebrow green">${h(provider)} assignment</span><h1 tabindex="-1">${h(a.title)}</h1><p>${h(a.course_name)} · ${h(dueText(a))}</p></div></header><div class="assignment-detail-rule"></div><section class="assignment-detail-description"><h2>Instructions</h2><p>${assignmentDescription(a.description,'No instructions were provided for this assignment.')}</p></section></article><aside class="assignment-work-card"><div><span class="eyebrow">Your work</span><span class="chip ${a.late?'red':complete?'neutral':''}">${h(state)}</span></div><dl><div><dt>Due</dt><dd>${h(dueText(a))}</dd></div><div><dt>Class</dt><dd>${h(a.course_name)}</dd></div></dl>${sourceAction}${completionAction}<p>Submissions and teacher feedback stay in ${h(provider)}.</p></aside></div>`);
+ frame(`<button class="assignment-detail-back" data-action="assignment-back">${icon('left')} Back to assignments</button><div class="assignment-detail-layout"><article class="assignment-detail-main"><header class="assignment-detail-header"><span class="assignment-detail-mark">${icon('book')}</span><div><span class="eyebrow green">${h(provider)} assignment</span><h1 tabindex="-1">${h(a.title)}</h1><p>${h(a.course_name)} · ${h(dueText(a))}</p></div></header><div class="assignment-detail-rule"></div><section class="assignment-detail-description"><h2>Instructions</h2><p>${linkedText(a.description,h,'No instructions were provided for this assignment.')}</p>${attachmentLinks(a.attachments,h)}</section></article><aside class="assignment-work-card"><div><span class="eyebrow">Your work</span><span class="chip ${a.late?'red':complete?'neutral':''}">${h(state)}</span></div><dl><div><dt>Due</dt><dd>${h(dueText(a))}</dd></div><div><dt>Class</dt><dd>${h(a.course_name)}</dd></div></dl>${sourceAction}${completionAction}<p>Submissions and teacher feedback stay in ${h(provider)}.</p></aside></div>`);
 }
 function renderPlanner(){
  if(data.settings.fullAssignmentPage&&assignmentDetail){
@@ -836,7 +819,7 @@ function openAssignment(a){
  if(data.settings.fullAssignmentPage){switchTab('planner',{id:a.id,course:a.course_id});return;}
  const provider=a.source==='canvas'?'Canvas':'Classroom';
  const completion=offline?'':canToggleLocalCompletion(a)?`<button class="btn" data-action="toggle-assignment" data-course="${h(a.course_id)}" data-id="${h(a.id)}">${icon('check')} ${COMPLETE_ASSIGNMENT_STATES.has(a.state)?'Mark incomplete':'Mark done'}</button>`:a.completion_url?`<a class="btn" href="${h(a.completion_url)}" target="_blank" rel="noopener noreferrer">${icon('check')} Mark done in Classroom</a>`:'';
- openModal(a.title,`<p><strong>${h(a.course_name)}</strong><br>${h(dueText(a))}</p><p class="assignment-description">${assignmentDescription(a.description,'No description provided.')}</p><div class="form-actions">${completion}${offline?'':`<a class="btn primary" href="${h(a.url)}" target="_blank" rel="noopener noreferrer">Open in ${provider} ${icon('external')}</a>`}</div>`);
+ openModal(a.title,`<p><strong>${h(a.course_name)}</strong><br>${h(dueText(a))}</p><p class="assignment-description">${linkedText(a.description,h,'No description provided.')}</p>${attachmentLinks(a.attachments,h)}<div class="form-actions">${completion}${offline?'':`<a class="btn primary" href="${h(a.url)}" target="_blank" rel="noopener noreferrer">Open in ${provider} ${icon('external')}</a>`}</div>`);
 }
 ui.addEventListener('click',async event=>{
  const el=event.target.closest('button,a[data-action]');if(!el||el.disabled)return;

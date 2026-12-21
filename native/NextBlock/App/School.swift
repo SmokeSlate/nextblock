@@ -162,9 +162,26 @@ enum ClassWorkFilter: String, CaseIterable {
   }
 }
 
+struct ClassroomAttachment: Codable, Identifiable {
+  let title, url: String
+  var id: String { url }
+  var destination: URL? {
+    guard let value = URL(string: url), value.isWebLink else { return nil }
+    return value
+  }
+}
+
+extension URL {
+  var isWebLink: Bool {
+    ["http", "https"].contains(scheme?.lowercased() ?? "") && host?.isEmpty == false
+      && user == nil && password == nil
+  }
+}
+
 struct ClassroomStream: Decodable {
   struct Post: Decodable, Identifiable {
     let id, courseId, kind, title, body, postedAt: String
+    let attachments: [ClassroomAttachment]?
     let url: String?
   }
   struct Feed: Decodable {
@@ -185,6 +202,7 @@ struct ClassroomStream: Decodable {
 struct Work: Codable, Identifiable {
   var id, title: String
   var course_id, state, due_at, due_date, due_time, notes, description, url: String?
+  var attachments: [ClassroomAttachment]?
   var estimate_minutes: Int?
   var manual_completion_allowed, done, notify: Bool?
   var key: String { (course_id ?? "task") + "/" + id }
