@@ -1,4 +1,4 @@
-/* WICKCENTRAL_RUNTIME:2.0.6 */
+/* WICKCENTRAL_RUNTIME:2.0.7 */
 /** Hosted Next Block runtime. Loaded only after the bootstrap verifies its HMAC signature. */
 // The bootstrap verifies this file with the project's shared HMAC key before running it.
 // Existing installations cache both URLs in Script Properties. Move them together
@@ -93,18 +93,40 @@ function classroomSnapshot_() {
   var snapshot = {complete: !failedCourseIds.length, courses: cleanCourses, assignments: assignments, warnings: warnings, failedCourseIds: failedCourseIds};
   // Leave room for the signed envelope and calendar result within the bridge's 4 MiB cap.
   snapshot.streams = [];
-  var budget = 3800000, size = jsonBytes_(snapshot);
-  // Defer only the files that don't fit. Null keeps a saved list, [] clears it.
-  for (var i = assignments.length - 1; i >= 0 && size >= budget; i--) {
-    var item = assignments[i];
-    if (!item.attachments.length) continue;
-    size -= jsonBytes_(item.attachments) - 4; // JSON null takes four bytes.
+  // Reserve room for announcements across all courses before adding files or
+  // repeating assignment descriptions in the stream. Null keeps saved files.
+  var withFiles = [];
+  assignments.forEach(function(item) {
+    if (!item.attachments.length) return;
+    withFiles.push({item: item, files: item.attachments});
     item.attachments = null;
-  }
-  streams.forEach(function(stream) {
-    var bytes = jsonBytes_(stream) + 1;
-    if (size + bytes < budget) { snapshot.streams.push(stream); size += bytes; }
   });
+  var remaining = 3800000 - jsonBytes_(snapshot);
+  var selected = streams.map(function(stream) { return {courseId: stream.courseId}; });
+  function addFeeds(kind) {
+    streams.forEach(function(stream, index) {
+      if (!stream[kind]) return;
+      var target = selected[index];
+      // Count the comma, quoted key, colon and array. Charge the course
+      // wrapper only once. Missing feeds keep saved posts, empty arrays clear them.
+      var first = Object.keys(target).length === 1;
+      var bytes = kind.length + 4 + jsonBytes_(stream[kind]);
+      if (first) bytes += jsonBytes_(target) + (snapshot.streams.length ? 1 : 0);
+      if (bytes >= remaining) return;
+      if (first) snapshot.streams.push(target);
+      target[kind] = stream[kind];
+      remaining -= bytes;
+    });
+  }
+  addFeeds('announcement');
+  withFiles.forEach(function(entry) {
+    var bytes = jsonBytes_(entry.files) - 4; // Replace JSON null.
+    if (bytes >= remaining) return;
+    entry.item.attachments = entry.files;
+    remaining -= bytes;
+  });
+  addFeeds('material');
+  addFeeds('assignment');
   return snapshot;
 }
 

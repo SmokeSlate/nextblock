@@ -13,6 +13,18 @@ func linkedSchoolText(_ text: String) -> AttributedString {
   return result
 }
 
+struct LinkedSchoolText: View {
+  private let content: AttributedString
+
+  init(_ text: String) {
+    content = linkedSchoolText(text)
+  }
+
+  var body: some View {
+    Text(content).tint(.blue).textSelection(.enabled)
+  }
+}
+
 struct SchoolLink: View {
   let title: String
   let url: URL
@@ -294,7 +306,7 @@ struct WorkEditor: View {
         }.listRowBackground(isPhone ? s.look.shade(17, scheme) : nil)
           .foregroundStyle(isPhone ? s.look.shade(17, scheme).readableInk : s.look.ink(scheme))
         Section("Instructions") {
-          if let detail = item.description?.nonempty { Text(linkedSchoolText(detail)).tint(.blue).textSelection(.enabled) }
+          if let detail = item.description?.nonempty { LinkedSchoolText(detail) }
           ClassroomFiles(files: item.attachments)
           if let url = item.url?.secureURL { SchoolLink(title: "Open assignment", url: url) }
           if item.canToggle {

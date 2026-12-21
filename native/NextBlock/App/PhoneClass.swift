@@ -240,7 +240,7 @@
                   .font(.nextBlock(.caption)).foregroundStyle(.secondary)
               }
               if !post.title.isEmpty { Text(post.title).font(.nextBlock(.headline)) }
-              if !post.body.isEmpty { Text(linkedSchoolText(post.body)).tint(.blue).textSelection(.enabled) }
+              if !post.body.isEmpty { LinkedSchoolText(post.body) }
               ClassroomFiles(files: post.attachments)
               if let url = post.url?.secureURL, url.host == "classroom.google.com" {
                 SchoolLink(title: "Open in Classroom", url: url).font(.nextBlock(.subheadline))
