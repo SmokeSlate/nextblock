@@ -75,8 +75,7 @@ public sealed class NativeNotifications(WickCentralApi api)
             {
                 if (!SchoolClock.TryParseDate(menu.Date, out var day)) continue;
                 var localTen = day.ToDateTime(new TimeOnly(10, 0));
-                var zone = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
-                var alert = new DateTimeOffset(localTen, zone.GetUtcOffset(localTen));
+                var alert = new DateTimeOffset(localTen, SchoolClock.Zone.GetUtcOffset(localTen));
                 if (alert <= now || alert > now.AddDays(7)) continue;
                 items.Add(new SchoolNotification($"lunch:{menu.Date}:{menu.School}", "Lunch", $"Lunch at {menu.School}",
                     menu.Summary, alert, alert));

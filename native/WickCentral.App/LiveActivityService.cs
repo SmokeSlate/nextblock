@@ -16,7 +16,6 @@ public static class LiveActivityService
     public static event Action? StateChanged;
 
 #if IOS && NEXTBLOCK_WIDGETS
-    private static readonly TimeZoneInfo SchoolZone = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -448,7 +447,7 @@ public static class LiveActivityService
     private static double ToSchoolUnixSeconds(DateOnly date, TimeOnly time)
     {
         var local = date.ToDateTime(time, DateTimeKind.Unspecified);
-        var offset = SchoolZone.GetUtcOffset(local);
+        var offset = SchoolClock.Zone.GetUtcOffset(local);
         return new DateTimeOffset(local, offset).ToUnixTimeSeconds();
     }
 

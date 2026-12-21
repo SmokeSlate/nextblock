@@ -2326,7 +2326,8 @@ public sealed class TodayPage : DataPage
 
     private void OnCountdownTick(object? sender, EventArgs args)
     {
-        var today = SchoolClock.Today();
+        var schoolNow = SchoolClock.Now();
+        var today = DateOnly.FromDateTime(schoolNow);
         if (today != lastSchoolDate)
         {
             var wasToday = date == lastSchoolDate;
@@ -2338,7 +2339,7 @@ public sealed class TodayPage : DataPage
             return;
         }
         if (liveCountdown is null || liveEnd is null || liveStart is null || liveDate != today) return;
-        var now = TimeOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/New_York")));
+        var now = TimeOnly.FromDateTime(schoolNow);
         // A passing period can begin before the upcoming class starts.
         var boundary = currentEnds ?? (liveCurrent ? liveEnd.Value : liveStart.Value);
         if (now >= boundary)
@@ -2641,8 +2642,8 @@ public sealed class TodayPage : DataPage
         liveDate = date;
         lastTransitionBoundary = null;
         destination.Children.Clear();
-        var schoolNow = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/New_York"));
-        var today = date == SchoolClock.Today();
+        var schoolNow = SchoolClock.Now();
+        var today = date == DateOnly.FromDateTime(schoolNow);
         var current = today ? day.Slots.FirstOrDefault(slot => TimeOnly.TryParse(slot.Start, out var start) && TimeOnly.TryParse(slot.End, out var end) && start <= TimeOnly.FromDateTime(schoolNow) && end > TimeOnly.FromDateTime(schoolNow)) : null;
         var nextPeriod = day.Slots.FirstOrDefault(slot => !today || TimeOnly.TryParse(slot.Start, out var start) && start > TimeOnly.FromDateTime(schoolNow)) ?? current;
         var lastPeriod = current is not null && nextPeriod == current;
@@ -3630,9 +3631,13 @@ public sealed class WorkPage : DataPage
         if (pending > 0)
             tasksColumn.Children.Add(Ui.Detail($"{pending} pending · {Api.TaskSyncError ?? "Saved on this device"}"));
 
-        var shownTasks = tasks.Where(task => filter == "all" || filter == "done" ? filter == "all" || task.Done : !task.Done && (filter != "week" || !SchoolClock.TryParseDate(task.DueDate, out var due) || due <= SchoolClock.Today().AddDays(7))).ToList();
-        foreach (var task in shownTasks)
+        var weekEnd = filter == "week" ? SchoolClock.Today().AddDays(7) : default;
+        var hasTasks = false;
+        foreach (var task in tasks)
         {
+            if (filter != "all" && task.Done != (filter == "done")) continue;
+            if (filter == "week" && SchoolClock.TryParseDate(task.DueDate, out var dueDate) && dueDate > weekEnd) continue;
+            hasTasks = true;
             var isDone = task.Done;
             var checkIcon = Ui.Symbol(isDone ? "checkmark.circle.fill" : "circle", "check", 22, isDone ? "Accent" : "Muted", bold: false);
             var checkHit = new Border
@@ -3707,7 +3712,7 @@ public sealed class WorkPage : DataPage
             taskCard.SetDynamicResource(Border.StrokeProperty, "OutlineBrush");
             tasksColumn.Children.Add(taskCard);
         }
-        if (shownTasks.Count == 0) tasksColumn.Children.Add(Api.TryCachedTasks(out _, out _)
+        if (!hasTasks) tasksColumn.Children.Add(Api.TryCachedTasks(out _, out _)
             ? Ui.Empty("Nothing on your list", "Tap Add task whenever something comes up.")
             : Ui.Detail("Personal tasks are unavailable until the next sync."));
         Body.Children.Add(Ui.Columns(assignmentsColumn, tasksColumn));
