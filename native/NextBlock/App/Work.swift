@@ -1,5 +1,38 @@
 import SwiftUI
 
+private let linkDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+
+func linkedSchoolText(_ text: String) -> AttributedString {
+  var result = AttributedString(text)
+  let range = NSRange(text.startIndex..., in: text)
+  for match in linkDetector?.matches(in: text, range: range) ?? [] {
+    guard let url = match.url, url.isWebLink, let span = Range(match.range, in: result) else { continue }
+    result[span].link = url
+  }
+  return result
+}
+
+struct ClassroomFiles: View {
+  let files: [ClassroomAttachment]?
+
+  var body: some View {
+    ForEach(files ?? []) { file in
+      if let url = file.destination {
+        Link(destination: url) {
+          Label {
+            VStack(alignment: .leading) {
+              Text(file.title)
+              Text(url.host ?? "").font(.caption).foregroundStyle(.secondary)
+            }
+          } icon: {
+            Image(systemName: "paperclip")
+          }
+        }.buttonStyle(.borderless)
+      }
+    }
+  }
+}
+
 struct AddTask: View {
   @Environment(Store.self) var s
   var compact = false
@@ -243,7 +276,8 @@ struct WorkEditor: View {
         }.listRowBackground(isPhone ? s.look.shade(17, scheme) : nil)
           .foregroundStyle(isPhone ? s.look.shade(17, scheme).readableInk : s.look.ink(scheme))
         Section("Instructions") {
-          if let detail = item.description?.nonempty { Text(detail).textSelection(.enabled) }
+          if let detail = item.description?.nonempty { Text(linkedSchoolText(detail)).textSelection(.enabled) }
+          ClassroomFiles(files: item.attachments)
           if let url = item.url?.secureURL { Link("Open assignment", destination: url) }
           if item.canToggle {
             Button(item.finished ? "Mark incomplete" : "Mark complete") {

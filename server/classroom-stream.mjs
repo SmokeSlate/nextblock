@@ -5,6 +5,21 @@ import {HttpError} from './validation.mjs';
 const kinds=['announcement','material','assignment'];
 const week=7*86400000;
 
+export function classroomAttachments(rows){
+ const files=[],seen=new Set();
+ if(!Array.isArray(rows))return files;
+ for(const row of rows.slice(0,50)){
+  if(typeof row?.url!=='string'||row.url.length>2048||!/^https?:\/\//i.test(row.url))continue;
+  let url;
+  try{url=new URL(row.url);}catch{continue;}
+  if(url.username||url.password||seen.has(url.href))continue;
+  seen.add(url.href);
+  const title=typeof row.title==='string'?row.title.trim().slice(0,500):'';
+  files.push({title:title||url.hostname,url:url.href});
+ }
+ return files;
+}
+
 function sanitizePosts(rows,courseId,kind,previous,now){
  if(!Array.isArray(rows)||rows.length>15)return null;
  const seen=new Set(),posts=[];
@@ -19,7 +34,7 @@ function sanitizePosts(rows,courseId,kind,previous,now){
   const url=typeof row.url==='string'&&row.url.length<=2048&&row.url.startsWith('https://classroom.google.com/')?row.url:null;
   // An edit updates the text without making the same alert new again.
   const dismissed=previous.find(p=>p.id===id)?.dismissed ?? (created < now-week);
-  posts.push({id,courseId,kind,title,body,url,postedAt:new Date(created).toISOString(),dismissed});
+  posts.push({id,courseId,kind,title,body,attachments:classroomAttachments(row.attachments),url,postedAt:new Date(created).toISOString(),dismissed});
  }
  return posts;
 }

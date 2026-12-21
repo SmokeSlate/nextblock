@@ -1644,7 +1644,9 @@ a {
 #app dialog > .bar {
   margin-bottom: 16px;
 }
+#app .description a {text-decoration:underline}
 #app .description {
+  overflow-wrap:anywhere;
   white-space: pre-wrap;
 }
 #app .description:empty {
@@ -4403,3 +4405,7 @@ a {
 #app .coursePage .bar {flex-wrap:wrap}
 #app .coursePage .streamList {overflow:visible;margin:0;padding:0}
 #app .coursePage .error:empty {display:none}
+
+.attachments {display:grid;gap:8px;min-width:0;margin-block:12px}
+.attachments a {display:block;padding:10px 12px;border:1px solid var(--line);border-radius:10px;overflow-wrap:anywhere;text-decoration:underline}
+.attachments small {display:block;opacity:.8}

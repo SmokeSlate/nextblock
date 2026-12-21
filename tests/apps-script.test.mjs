@@ -10,7 +10,7 @@ import {profile,saveProfile} from '../server/automation/store.mjs';
 import {beginAppsScriptPairing,finishAppsScriptPairing,authenticateAppsScriptRequest,pairAppsScriptUser,importAppsScriptCycle,reportAppsScriptFailure} from '../server/apps-script.mjs';
 import {appsScriptRuntime} from '../server/apps-script-runtime.mjs';
 import {readStream,dismissStream} from '../server/classroom-stream.mjs';
-import {setCourseDisposition} from '../server/academic-store.mjs';
+import {assignmentViews,setCourseDisposition} from '../server/academic-store.mjs';
 
 test('Classroom imports published posts and keeps assignment sync working without optional grants',()=>{
  const posted={id:'123',creationTime:new Date(NOW).toISOString(),state:'PUBLISHED',alternateLink:'https://classroom.google.com/c/abc'};
@@ -33,6 +33,39 @@ test('Classroom imports published posts and keeps assignment sync working withou
  assert.equal(legacy.streams[0].announcement,undefined);
  assert.equal(legacy.assignments.length,1);
  assert.equal(legacy.streams[0].assignment.length,1);
+});
+
+test('Classroom attachments survive sync and unsafe or duplicate destinations are skipped',async t=>{
+ const {db,env}=setup(t);await pair(db,env);
+ const item={id:'1',creationTime:new Date(NOW).toISOString(),materials:[
+  {driveFile:{driveFile:{title:'Notes',alternateLink:'https://drive.google.com/file/d/1'}}},
+  {link:{title:'Read',url:'https://example.org/read'}},
+  {youtubeVideo:{title:'Watch',id:'abc'}},
+  {form:{title:'Quiz',formUrl:'https://docs.google.com/forms/1'}},
+  {link:{url:'javascript:alert(1)'}},{link:{url:'https://user@example.org/'}},
+  {link:{url:'https://example.org/read'}},{unknown:{}}
+ ]};
+ const context={Classroom:{Courses:{
+  list:()=>({courses:[{id:'art',name:'Art'}]}),
+  CourseWork:{list:()=>({courseWork:[item]}),StudentSubmissions:{list:()=>({})}},
+  Announcements:{list:()=>({announcements:[item]})}
+ }}};
+ vm.runInNewContext(appsScriptRuntime('q'.repeat(48)).source,context);
+ const sync=()=>importAppsScriptCycle(db,env,{email:'student@example.invalid',classroom:context.classroomSnapshot_()},{now:NOW});
+ await sync();
+ const files=()=>assignmentViews(db,'demo-user').find(a=>a.course_id==='art').attachments;
+ assert.deepEqual(files(),[
+  {title:'Notes',url:'https://drive.google.com/file/d/1'},
+  {title:'Read',url:'https://example.org/read'},
+  {title:'Watch',url:'https://www.youtube.com/watch?v=abc'},
+  {title:'Quiz',url:'https://docs.google.com/forms/1'}
+ ]);
+ const posts=readStream(db,'demo-user').data;
+ assert.equal(posts.length,2);
+ for(const post of posts)assert.deepEqual(post.attachments,files());
+ context.Classroom.Courses.CourseWork.StudentSubmissions.list=()=>{throw Error('try again')};
+ await sync();
+ assert.equal(files().length,4);
 });
 
 test('Classroom alerts stay private and dismissed across replacements, edits and partial reads',async t=>{

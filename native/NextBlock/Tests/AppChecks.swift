@@ -61,7 +61,7 @@ struct AppChecks {
     let response = """
       {"data":[
         {"id":"1","courseId":"lit","kind":"announcement","postedAt":"2026-09-22T12:00:00Z",
-         "title":"","body":"Class update","url":null,"dismissed":true},
+         "title":"","body":"Class update","attachments":[{"title":"Read","url":"https://example.org/read"}],"url":null,"dismissed":true},
         {"id":"2","courseId":"other","kind":"material","postedAt":"2026-09-21T12:00:00Z",
          "title":"Book","body":""}],
        "feeds":[{"courseId":"lit","kind":"announcement"},{"courseId":"lit","kind":"material"},
@@ -69,12 +69,19 @@ struct AppChecks {
       """
     let stream = try JSONDecoder().decode(ClassroomStream.self, from: Data(response.utf8))
     precondition(stream.posts(for: "lit").map(\.id) == ["1"])
+    precondition(stream.data.first?.attachments?.first?.destination?.path == "/read")
     precondition(stream.complete(for: "lit") && !stream.complete(for: "other"))
   }
 
   @MainActor
   static func main() async throws {
     checkDayGestures()
+    let linked = linkedSchoolText("Read 📚 https://example.org/notes. Then https://example.org/quiz")
+    precondition(linked.runs.compactMap { $0.link?.path } == ["/notes", "/quiz"])
+    let json = #"{"id":"1","title":"Quiz","attachments":[{"title":"Read","url":"https://example.org/file"}]}"#
+    let quiz = try JSONDecoder().decode(Work.self, from: Data(json.utf8))
+    precondition(quiz.attachments?.first?.destination?.path == "/file")
+    precondition(ClassroomAttachment(title: "Bad", url: "javascript:alert(1)").destination == nil)
     try checkClassActivity()
     let original = Theme(name: "Morning", codes: Theme.palettes[0].codes)
     let renamed = Theme(name: "Afternoon", codes: original.codes)

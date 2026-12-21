@@ -55,11 +55,13 @@ export function replaceAcademicSnapshot(db,userId,provider,snapshot,{now=Date.no
   const addCourse=db.prepare('INSERT INTO courses(user_id,id,name,section,room,url,verified_at,source,external_id) VALUES(?,?,?,?,?,?,?,?,?)');
   for(const c of accepted)addCourse.run(userId,c.id,c.name,c.section||'',c.room||'',c.url,now,provider,String(c.externalId));
   const addAssignment=db.prepare('INSERT INTO assignments(user_id,course_id,id,title,description,due_at,url,state,late) VALUES(?,?,?,?,?,?,?,?,?)');
+  const addFiles=db.prepare('INSERT INTO assignment_attachments(user_id,course_id,assignment_id,files) VALUES(?,?,?,?)');
   const addCapability=db.prepare('INSERT INTO assignment_capabilities(user_id,course_id,assignment_id,manual_completion_allowed) VALUES(?,?,?,?)');
   let assignmentCount=0;
   for(const a of assignments){
    if(!acceptedIds.has(a.courseId))continue;
    addAssignment.run(userId,a.courseId,a.id,a.title,a.description||'',a.dueAt||null,a.url,a.state||'NEW',a.late?1:0);
+   if(a.attachments?.length)addFiles.run(userId,a.courseId,a.id,JSON.stringify(a.attachments));
    addCapability.run(userId,a.courseId,a.id,Number(provider==='canvas'&&a.manualCompletionAllowed===true));
    assignmentCount++;
   }
@@ -79,16 +81,17 @@ export function replaceAcademicSnapshot(db,userId,provider,snapshot,{now=Date.no
 
 const assignmentState = "CASE WHEN o.completed_at IS NOT NULL THEN 'MANUALLY_COMPLETED' ELSE a.state END";
 const overrideJoin = 'LEFT JOIN assignment_overrides o ON o.user_id=a.user_id AND o.course_id=a.course_id AND o.assignment_id=a.id';
-const assignmentSelect = `SELECT a.*,c.name AS course_name,c.source,c.url AS course_url,COALESCE(p.disposition,'visible') course_visibility,
+const assignmentSelect = `SELECT a.*,f.files,c.name AS course_name,c.source,c.url AS course_url,COALESCE(p.disposition,'visible') course_visibility,
   COALESCE(cap.manual_completion_allowed,0) manual_completion_allowed,o.completed_at manual_completed_at,
   e.estimate_minutes,${assignmentState} AS effective_state
   FROM assignments a JOIN courses c ON a.user_id=c.user_id AND a.course_id=c.id
   ${overrideJoin}
+  LEFT JOIN assignment_attachments f ON f.user_id=a.user_id AND f.course_id=a.course_id AND f.assignment_id=a.id
   LEFT JOIN assignment_estimates e ON e.user_id=a.user_id AND e.course_id=a.course_id AND e.assignment_id=a.id
   LEFT JOIN course_preferences p ON p.user_id=c.user_id AND p.canonical_id=c.id
   LEFT JOIN assignment_capabilities cap ON cap.user_id=a.user_id AND cap.course_id=a.course_id AND cap.assignment_id=a.id`;
 const assignmentOrder = 'ORDER BY a.due_at IS NULL,a.due_at,a.id,a.course_id';
-const assignmentView = ({user_id,...row})=>({...row,state:row.effective_state,manual_completion_allowed:!!row.manual_completion_allowed,manual_completed_at:row.manual_completed_at||null,completion_url:assignmentCompletionUrl({...row,state:row.effective_state})});
+const assignmentView = ({user_id,files,...row})=>({...row,attachments:JSON.parse(files||'[]'),state:row.effective_state,manual_completion_allowed:!!row.manual_completion_allowed,manual_completed_at:row.manual_completed_at||null,completion_url:assignmentCompletionUrl({...row,state:row.effective_state})});
 
 // Apply personal names only to the query result, keeping the imported course intact.
 export function applyAssignmentNames(db,userId,rows){

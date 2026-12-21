@@ -33,3 +33,33 @@ export function assignmentGroups(assignments,today,now=new Date()){
 export function assignmentCounts(groups){
  return Object.fromEntries(Object.entries(groups).map(([key,items])=>[key,items.length]));
 }
+
+export function linkedText(text,h,fallback=''){
+ if(!text?.trim())return h(fallback);
+ const links=/(?:https?:\/\/|www\.)[^\s<>"']+/gi;
+ let output='',cursor=0;
+ for(const match of text.matchAll(links)){
+  if(/[\w@]/.test(text[match.index-1]||''))continue;
+  const raw=match[0];
+  let link=raw.replace(/[.,!?;:]+$/,'');
+  while(link.endsWith(')')&&(link.match(/\)/g)||[]).length>(link.match(/\(/g)||[]).length)link=link.slice(0,-1);
+  let url;
+  try{url=new URL(/^https?:\/\//i.test(link)?link:'https://'+link);}catch{continue;}
+  if(!['http:','https:'].includes(url.protocol)||url.username||url.password)continue;
+  output+=h(text.slice(cursor,match.index))+`<a href="${h(url.href)}" target="_blank" rel="noopener noreferrer">${h(link)}</a>`;
+  cursor=match.index+link.length;
+ }
+ return output+h(text.slice(cursor));
+}
+
+export function attachmentLinks(files,h){
+ if(!Array.isArray(files))return '';
+ const links=[];
+ for(const file of files){
+  let url;
+  try{url=new URL(file?.url);}catch{continue;}
+  if(!['http:','https:'].includes(url.protocol)||url.username||url.password)continue;
+  links.push(`<a href="${h(url.href)}" target="_blank" rel="noopener noreferrer">${h(file.title||url.hostname)} <small>${h(url.hostname)}</small></a>`);
+ }
+ return links.length?`<div class="attachments"><strong>Attachments</strong>${links.join('')}</div>`:'';
+}

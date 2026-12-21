@@ -1,4 +1,4 @@
-/* WICKCENTRAL_RUNTIME:2.0.5 */
+/* WICKCENTRAL_RUNTIME:2.0.6 */
 /** Hosted Next Block runtime. Loaded only after the bootstrap verifies its HMAC signature. */
 // The bootstrap verifies this file with the project's shared HMAC key before running it.
 // Existing installations cache both URLs in Script Properties. Move them together
@@ -69,7 +69,7 @@ function classroomSnapshot_() {
       submissions.forEach(function(item) { own[String(item.courseWorkId)] = item; });
       work.forEach(function(item) {
         var submission = own[String(item.id)] || {};
-        assignments.push({courseId: String(course.id), id: String(item.id), title: item.title || 'Untitled assignment', description: item.description || '', dueAt: classroomDueAt_(item), url: safeClassroomUrl_(item.alternateLink), state: submission.state || 'NEW', late: submission.late === true});
+        assignments.push({courseId: String(course.id), id: String(item.id), title: item.title || 'Untitled assignment', description: item.description || '', attachments: attachments_(item), dueAt: classroomDueAt_(item), url: safeClassroomUrl_(item.alternateLink), state: submission.state || 'NEW', late: submission.late === true});
       });
     } catch (error) {
       failedCourseIds.push(String(course.id));
@@ -93,12 +93,31 @@ function classroomSnapshot_() {
   var snapshot = {complete: !failedCourseIds.length, courses: cleanCourses, assignments: assignments, warnings: warnings, failedCourseIds: failedCourseIds};
   // Leave room for the signed envelope and calendar result within the bridge's 4 MiB cap.
   var size = encodeURIComponent(JSON.stringify(snapshot)).replace(/%../g, 'x').length;
+  if (size >= 3800000) {
+    // Keep the assignment sync working even if a large archive has too many files.
+    assignments.forEach(function(item) { delete item.attachments; });
+    warnings.push('Open assignments in Classroom to see attachments. The sync was too large.');
+    size = encodeURIComponent(JSON.stringify(snapshot)).replace(/%../g, 'x').length;
+  }
   snapshot.streams = [];
   streams.forEach(function(stream) {
     var bytes = encodeURIComponent(JSON.stringify(stream)).replace(/%../g, 'x').length;
     if (size + bytes < 3800000) { snapshot.streams.push(stream); size += bytes; }
   });
   return snapshot;
+}
+
+function attachments_(item) {
+  var files = [];
+  (item.materials || []).forEach(function(material) {
+    var drive = material.driveFile && material.driveFile.driveFile;
+    var file = drive || material.link || material.youtubeVideo || material.form;
+    if (!file) return;
+    var url = file.alternateLink || file.formUrl || file.url;
+    if (!url && material.youtubeVideo && file.id) url = 'https://www.youtube.com/watch?v=' + encodeURIComponent(file.id);
+    if (url && url.length <= 2048) files.push({title: String(file.title || '').slice(0,500), url: url});
+  });
+  return files;
 }
 
 function streamPosts_(items, kind) {
@@ -110,7 +129,7 @@ function streamPosts_(items, kind) {
     return {
       id: String(item.id), title: String(item.title || '').slice(0,500),
       body: String(item.text || item.description || '').slice(0,10000),
-      postedAt: item.creationTime, url: safeClassroomUrl_(item.alternateLink)
+      attachments: attachments_(item), postedAt: item.creationTime, url: safeClassroomUrl_(item.alternateLink)
     };
   });
 }

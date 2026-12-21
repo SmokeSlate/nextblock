@@ -22,7 +22,7 @@ export function createOfflineSnapshot({data,includeTasks=false,blockNames={},roo
   },
   firstName:text(data.user?.name).trim().split(/\s+/)[0]||'Student',
   assignments:(data.assignments||[]).filter(item=>item.course_visibility!=='hidden').map(item=>({
-   course_id:text(item.course_id),id:text(item.id),title:text(item.title),description:text(item.description),due_at:item.due_at||null,url:text(item.url),state:text(item.state),late:!!item.late,
+   course_id:text(item.course_id),id:text(item.id),title:text(item.title),description:text(item.description),attachments:item.attachments?.map(({title,url})=>({title,url})),due_at:item.due_at||null,url:text(item.url),state:text(item.state),late:!!item.late,
    course_name:text(item.course_name),source:item.source==='canvas'?'canvas':'classroom',course_visibility:'visible',manual_completion_allowed:false,manual_completed_at:null,completion_url:item.completion_url?text(item.completion_url):null
   })),
   lunch:(data.lunch||[]).map(menu=>({school:text(menu.school),date:text(menu.date),items:Array.isArray(menu.items)?menu.items.map(text):[],summary:text(menu.summary),updated_at:Number(menu.updated_at)||0})),
