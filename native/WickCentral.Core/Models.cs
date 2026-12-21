@@ -122,14 +122,13 @@ public sealed record NotificationPreferences(
 
 public readonly record struct AssignmentDeadline(DateOnly Day, DateTimeOffset? Instant)
 {
-    private static readonly TimeZoneInfo SchoolZone = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
 
     public static AssignmentDeadline? Parse(string? value)
     {
         if (SchoolClock.TryParseDate(value, out var date)) return new(date, null);
         if (value is not { Length: > 10 } || !DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal, out var instant)) return null;
-        var schoolTime = TimeZoneInfo.ConvertTime(instant, SchoolZone);
+        var schoolTime = TimeZoneInfo.ConvertTime(instant, SchoolClock.Zone);
         return new(DateOnly.FromDateTime(schoolTime.DateTime), schoolTime);
     }
 
@@ -138,7 +137,7 @@ public readonly record struct AssignmentDeadline(DateOnly Day, DateTimeOffset? I
 
     // Keep an untimed assignment visible through the school day without inventing an alert time.
     public DateTimeOffset WidgetExpiry => Instant
-        ?? TimeZoneInfo.ConvertTimeToUtc(Day.ToDateTime(TimeOnly.MaxValue), SchoolZone);
+        ?? TimeZoneInfo.ConvertTimeToUtc(Day.ToDateTime(TimeOnly.MaxValue), SchoolClock.Zone);
 }
 
 public static class SchoolClock
@@ -147,9 +146,7 @@ public static class SchoolClock
         DateOnly.TryParseExact(value, "O", System.Globalization.CultureInfo.InvariantCulture,
             System.Globalization.DateTimeStyles.None, out date);
 
-    public static DateOnly Today()
-    {
-        var zone = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
-        return DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zone));
-    }
+    public static TimeZoneInfo Zone { get; } = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
+    public static DateTime Now() => TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Zone);
+    public static DateOnly Today() => DateOnly.FromDateTime(Now());
 }

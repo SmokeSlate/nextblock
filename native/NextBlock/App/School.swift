@@ -319,8 +319,12 @@ struct SchoolData: Codable {
     return prefs.rooms?[block]?.nonempty ?? course(block)?.room ?? ""
   }
   func course(_ block: String) -> Course? {
-    let matches = courses.filter { $0.block == block }
-    return matches.count == 1 ? matches.first : nil
+    var match: Course?
+    for course in courses where course.block == block {
+      if match != nil { return nil }
+      match = course
+    }
+    return match
   }
   func subject(_ item: Work) -> String {
     courses.first { $0.id == item.course_id }?.name ?? "Personal task"

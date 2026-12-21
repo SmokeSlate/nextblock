@@ -228,28 +228,25 @@ public struct WickResolvedSchedule: Hashable {
 public enum WickScheduleResolver {
   private static let schoolTimeZone = TimeZone(identifier: "America/New_York") ?? .current
 
+  private static func formatter(_ pattern: String) -> DateFormatter {
+    let format = DateFormatter()
+    format.calendar = Calendar(identifier: .gregorian)
+    format.locale = Locale(identifier: "en_US_POSIX")
+    format.timeZone = schoolTimeZone
+    format.dateFormat = pattern
+    return format
+  }
+
+  private static let dayKey = formatter("yyyy-MM-dd")
+  private static let weekday = formatter("EEE")
+
   public static func dateKey(for date: Date) -> String {
-    let formatter = DateFormatter()
-    formatter.calendar = Calendar(identifier: .gregorian)
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.timeZone = schoolTimeZone
-    formatter.dateFormat = "yyyy-MM-dd"
-    return formatter.string(from: date)
+    dayKey.string(from: date)
   }
 
   public static func shortDayName(from dateKey: String) -> String {
-    let parser = DateFormatter()
-    parser.calendar = Calendar(identifier: .gregorian)
-    parser.locale = Locale(identifier: "en_US_POSIX")
-    parser.timeZone = schoolTimeZone
-    parser.dateFormat = "yyyy-MM-dd"
-    guard let date = parser.date(from: dateKey) else { return dateKey }
-    let out = DateFormatter()
-    out.calendar = Calendar(identifier: .gregorian)
-    out.locale = Locale(identifier: "en_US_POSIX")
-    out.timeZone = schoolTimeZone
-    out.dateFormat = "EEE"
-    return out.string(from: date)
+    guard let date = dayKey.date(from: dateKey) else { return dateKey }
+    return weekday.string(from: date)
   }
 
   public static func resolve(snapshot: WickWidgetSnapshot?, at now: Date) -> WickResolvedSchedule {
@@ -311,10 +308,9 @@ public enum WickScheduleResolver {
       }
     }
 
-    if let nextDay = snapshot.days
+    if let nextDay = snapshot.days.lazy
       .filter({ $0.date > todayKey && $0.open && !$0.slots.isEmpty })
-      .sorted(by: { $0.date < $1.date })
-      .first
+      .min(by: { $0.date < $1.date })
     {
       let sorted = nextDay.slots.sorted { $0.startEpoch < $1.startEpoch }
       let shortDay = shortDayName(from: nextDay.date)
