@@ -1,26 +1,10 @@
 // Preserve the two existing local cloudflared targets. The main hostname goes
 // to the single production backend, and the old beta serves redirects only.
 import { createServer, request } from 'node:http';
+import { countPage } from './next-block-analytics.mjs';
 
 const origin = 'https://nextblock.fyi';
 const loopback = '127.0.0.1';
-// Count only unauthenticated public documents. Never pass request headers or query strings to Umami.
-const publicPages = new Map([['/', 'Next Block'], ['/privacy', 'Privacy policy'], ['/terms', 'Terms of use']]);
-function countPublicPage(req, response) {
-  const title = publicPages.get(req.url);
-  if (!title || req.method !== 'GET' || response.statusCode !== 200 ||
-      req.headers['sec-fetch-dest'] !== 'document' || req.headers.dnt === '1' ||
-      req.headers['sec-gpc'] === '1' || req.headers.authorization ||
-      /(?:^|;\s*)(?:__Host-)?wickcentral_session=/.test(req.headers.cookie || '')) return;
-  const website = 'd7b3a080-0ed3-4362-8f80-86e5a04db595', hostname = 'nextblock.fyi';
-  void fetch('http://127.0.0.1:3878/api/send', {
-    method: 'POST', signal: AbortSignal.timeout(2000),
-    headers: {'content-type':'application/json', 'user-agent':'Next Block public page counter',
-      'x-umami-website-id':website, 'x-umami-hostname':hostname},
-    body: JSON.stringify({type:'event', payload:{website, hostname, url:req.url, title}}),
-  }).then(r => r.body?.cancel()).catch(() => {});
-}
-
 function clean(headers) {
   const drop = new Set(['connection','keep-alive','proxy-authenticate','proxy-authorization',
     'te','trailer','transfer-encoding','upgrade',...(headers.connection || '').split(',').map(x => x.trim().toLowerCase())]);
@@ -34,7 +18,7 @@ const main = createServer((req,res) => {
   }, response => {
     if (req.url === '/bridge/v1/cycle' && response.statusCode === 200)
       console.info('Next Block Classroom cycle accepted');
-    countPublicPage(req, response);
+    countPage(req, response);
     res.writeHead(response.statusCode,clean(response.headers));
     response.on('error', () => res.destroy());
     response.pipe(res);

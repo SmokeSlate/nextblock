@@ -10,6 +10,8 @@ At cutover, the server stops sending to push registrations without a confirmed s
 
 On the primary host, cloudflared still uses loopback ports 3005 and 3015. The systemd service in [ops](../ops/next-block-edge.service) runs the [site gateway](../ops/next-block-edge.mjs). Port 3005 forwards to the single backend on 3010. Port 3015 only redirects the former beta. Leave the old preview and beta containers stopped. The existing wc tunnel and port 3012 forward to the same backend for previously installed apps, external clients and subscribed calendars. The old hostname is no longer a separate application. Keep its route until those clients move.
 
+Deploy [next-block-analytics.mjs](../ops/next-block-analytics.mjs) beside the gateway as `/usr/local/lib/next-block/next-block-analytics.mjs`. On the main site, the gateway counts public documents and waits for a successful session check before counting a signed-in web open. It reports that open to Umami as `/` with the tag `signed-in`. Account details, request headers and query strings stay out of the event. Background API requests do not count as page views.
+
 See [SQLite standby and legacy routing](SQLITE_PRIMARY.md) for the backup checks and failover procedure.
 
 The live container retains its existing operational name, database volume and backup job. The December 15 release directory on the primary host is `/opt/wickcentral-ha/nextblock-2.0.0-20261215`. It holds the protected migration snapshot, deployment script and receipt. Use the main backend image for future releases. Ship the matching server, public, Google Apps Script and font assets together. Do not start a second sync worker against the primary database.
