@@ -31,11 +31,13 @@ try {
   await p.waitForSelector('.dashboard.kit');
   await p.goto(origin+'/#settings/privacy');
   await p.check('#offline-schedule');
-  const snapshot = async () => (await (await caches.match('/__wickcentral_private_snapshot__')).json());
-  await p.waitForFunction(async()=>!!await caches.match('/__wickcentral_private_snapshot__'));
-  assert.equal((await p.evaluate(snapshot)).tasks,undefined);
+  const initial=await p.waitForFunction(async()=>{
+    const entry=await caches.match('/__wickcentral_private_snapshot__');
+    return entry && await entry.json();
+  });
+  assert.equal((await initial.jsonValue()).tasks,undefined);
   await p.check('#offline-tasks');
-  await p.waitForFunction(async()=>!!(await (await caches.match('/__wickcentral_private_snapshot__')).json()).taskOwner);
+  await p.waitForFunction(async()=>!!(await (await caches.match('/__wickcentral_private_snapshot__'))?.json())?.taskOwner);
   await context.setOffline(true);
   await p.goto(origin+'/?offline#today');
   await p.waitForSelector('.daybook');
@@ -72,14 +74,15 @@ try {
   await context.setOffline(false);
   await root.waitForFunction(()=>!localStorage.getItem('wickcentral-task-changes'),null,{timeout:5000});
   assert.equal(db.prepare("SELECT count(*) n FROM tasks WHERE title='Open dashboard edit'").get().n,1);
-  await root.waitForFunction(async()=> (await (await caches.match('/__wickcentral_private_snapshot__')).json())
-    .tasks.some(task=>task.title==='Open dashboard edit'));
+  await root.waitForFunction(async()=> (await (await caches.match('/__wickcentral_private_snapshot__'))?.json())
+    ?.tasks?.some(task=>task.title==='Open dashboard edit'));
   await context.setOffline(true);
   await root.goto(origin+'/?offline#reminders');
   await root.click('[aria-label="Complete Open dashboard edit"]');
   await root.waitForSelector('[aria-label="Reopen Open dashboard edit"]');
   await context.setOffline(false);
-  await root.waitForFunction(()=>!localStorage.getItem('wickcentral-task-changes'));
+  // A document opened offline can miss the online event. Allow one 10s retry tick.
+  await root.waitForFunction(()=>!localStorage.getItem('wickcentral-task-changes'),null,{timeout:15000});
   assert.equal(db.prepare("SELECT done FROM tasks WHERE title='Open dashboard edit'").get().done,1);
   await root.waitForSelector('#offline-schedule, .dashboard.kit, .settingsMenu');
   await context.setOffline(true);
@@ -88,6 +91,7 @@ try {
   await root.waitForSelector('[aria-label="Complete Saved offline"]');
   root.once('dialog',dialog=>dialog.accept());
   await root.click('[data-action="logout"]');
+  await root.waitForURL(origin+'/');
   await root.waitForFunction(()=>!localStorage.getItem('wickcentral-task-owner'));
   assert.equal(await root.evaluate(()=>localStorage.getItem('wickcentral-task-changes')),null);
   assert.deepEqual(errors,[]);

@@ -18,6 +18,7 @@ Use the [student guide](STUDENT_GUIDE.md) for sign-in, schedules, manual classes
 | Build a third-party app | [API reference](API.md), [OpenAPI](https://nextblock.fyi/api/v1/openapi.json), [OAuth](OAUTH.md) |
 | Ship an app or enable alerts | [Native builds and JAS](NATIVE_BUILDS.md), [updates](NATIVE_UPDATES.md), [Web Push](PUSH_NOTIFICATIONS.md), [native alerts](NATIVE_PUSH.md) |
 | Check the school calendar | [2026–27 planner import](PLANNER_IMPORT.md) |
+| Compare the five student clients | [Feature parity audit v1, December 2026](PARITY-v1.md) |
 
 ## Website policies
 
