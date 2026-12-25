@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net8.0-android;net8.0-windows10.0.19041.0</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <UseMaui>true</UseMaui>
+    <SingleProject>true</SingleProject>
+    <RootNamespace>WickCentral.App</RootNamespace>
+    <ApplicationId>invalid.example.nextblock.visual</ApplicationId>
+    <ApplicationTitle>Next Block visual tests</ApplicationTitle>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <WindowsPackageType>None</WindowsPackageType>
+    <AndroidSdkDirectory Condition="'$(AndroidSdkDirectory)' == '' and '$(ANDROID_HOME)' != ''">$(ANDROID_HOME)</AndroidSdkDirectory>
+    <SupportedOSPlatformVersion Condition="$(TargetFramework.Contains('-android'))">24.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion Condition="$(TargetFramework.Contains('-windows'))">10.0.19041.0</SupportedOSPlatformVersion>
+    <Client>..\..\WickCentral.App</Client>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls" Version="8.0.100" />
+    <PackageReference Include="Plugin.LocalNotification" Version="11.1.4" Condition="$(TargetFramework.Contains('-windows'))" />
+    <ProjectReference Include="..\..\WickCentral.Core\WickCentral.Core.csproj" />
+    <!-- Compile the actual controls without the app, session restoration or startup services. -->
+    <Compile Include="$(Client)\*.cs" Exclude="$(Client)\App.cs;$(Client)\MauiProgram.cs" />
+    <Compile Include="$(Client)\Platforms\Android\*.cs" Condition="$(TargetFramework.Contains('-android'))" />
+    <Compile Include="$(Client)\Platforms\Windows\App.xaml.cs" Condition="$(TargetFramework.Contains('-windows'))" />
+    <MauiFont Include="$(Client)\Resources\Fonts\*.ttf" />
+    <MauiImage Include="$(Client)\Resources\Images\daybook_campus.svg" BaseSize="350,172" />
+    <MauiSplashScreen Include="$(Client)\Resources\Splash\splash_logo.svg" Color="#254B42" BaseSize="116,116" />
+  </ItemGroup>
+</Project>

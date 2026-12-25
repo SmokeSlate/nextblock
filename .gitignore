@@ -23,6 +23,7 @@ native/WickCentral.App/Platforms/iOS/WidgetExtension/build/
 /native-releases/
 /native/WickCentral.App/Platforms/Android/google-services.json
 native/visual-tests/artifacts/
+native/visual-tests/Apple/VisualChecks.xcodeproj/
 
 # Recovery material stays in the restricted Windows job directory.
 *.nbak

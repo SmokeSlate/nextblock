@@ -137,6 +137,10 @@ run `npx playwright install chromium` once. Set `CHROMIUM` to use a specific exe
 cover the same pages. Review visual changes in the PR comment. Each update
 replaces the images on the dedicated `pr-screenshots/<number>` branch.
 
+For pixel comparisons, see [Visual regression checks](docs/VISUAL_TESTS.md).
+Use `npm run visual:update` on a reviewed revision and `npm run test:visual`
+on the candidate. The local report is in `test-results/visual/web/index.html`.
+
 Run `npm run test:perf` to run only the benchmarks. Each check verifies the
 result, warms up with 20 runs, then measures the median of 151 runs.
 
