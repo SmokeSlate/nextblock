@@ -25,6 +25,17 @@ struct SchoolTests {
     precondition(
       Set("ABCDEFG".map(String.init)).isSubset(of: Set(data.courses.compactMap(\.block))))
     let snap = data.snapshot("Pine")
+    if CommandLine.arguments.contains("--parity") {
+      // The demo API returns zero-based indices. Check both paths seen on the lock screen.
+      guard let first = snap.days.first(where: { $0.rotationIndex == 0 && !$0.slots.isEmpty }),
+        let start = first.slots.first?.startDate else { throw Failure.invalid }
+      let current = WickScheduleResolver.resolve(snapshot: snap, at: start)
+      let preview = WickScheduleResolver.resolve(
+        snapshot: snap, at: School.calendar.startOfDay(for: start).addingTimeInterval(-1))
+      print("Rotation index 0, current '\(current.dayLabel)', preview '\(preview.dayLabel)'")
+      guard current.dayLabel == "Day 1", preview.mode == .nextDay,
+        preview.dayLabel.hasSuffix("Day 1") else { exit(1) }
+    }
     let record = snap.days.first { !$0.slots.isEmpty }!
     let slot = record.slots.first!
     precondition(slot.startLabel == School.format(slot.startDate, "h:mm a"))

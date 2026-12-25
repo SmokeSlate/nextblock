@@ -47,6 +47,28 @@ test('Classroom posts and dismissals require distinct scopes from campus notices
  assert.ok(result.data.every(p=>p.dismissed));
 });
 
+test('a stale lunch list replaces another device’s edit, while single-date writes preserve it', async t => {
+ const {call} = await fixture(t);
+ const {token:bearer} = await (await call('/api/developer/tokens', {
+  method:'POST', browser:true, body:{name:'Two devices'}
+ })).json();
+ const settings = async body => {
+  const response = await call('/api/v1/settings', {bearer, method:body ? 'PATCH' : 'GET', body});
+  assert.equal(response.status, 200);
+  return (await response.json()).data.lunchOrderDays;
+ };
+ const a = '2026-09-09', b = '2026-09-10';
+ const cached = await settings();
+ const otherDevice = {lunchOrderEdit:{date:b, order:'eat_then_meet'}};
+ await settings(otherDevice);
+ // Reproduce the full replacement sent by the MAUI picker at the audited revision.
+ await settings({lunchOrderDays:{...cached, [a]:'meet_then_eat'}});
+ assert.equal((await settings())[b], undefined);
+ await settings(otherDevice);
+ await settings({lunchOrderEdit:{date:a, order:null}});
+ assert.deepEqual(await settings(), {[b]:'eat_then_meet'});
+});
+
 test('a lunch edit changes only the selected date and clearing restores its schedule',async t=>{
  const {db,call}=await fixture(t);
  const {token:bearer}=await(await call('/api/developer/tokens',{method:'POST',browser:true,body:{name:'Lunch'}})).json();

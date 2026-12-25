@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {pendingTasks, queueTask, setTaskConsent, syncTasks} from '../public/core/offline-data.js';
+import {openDatabase} from '../server/db.mjs';
+import {seedDemo} from '../server/demo.mjs';
+import {deleteTask, listTasks, readTask, saveTask} from '../server/tasks.mjs';
 
 function device(t) {
  const entries=new Map([['wickcentral-offline-consent','1']]);
@@ -56,6 +59,33 @@ test('offline reads render queued changes without waiting on another tab’s net
  const state=await syncTasks('student',[],null);
  assert.equal(state.pending,1);
  assert.equal(state.tasks[0].title,'Draft');
+});
+
+test('a remote delete leaves an edit pending while a title-only PATCH preserves newer notes',async t=>{
+ device(t);
+ const db=openDatabase(':memory:');
+ t.after(()=>db.close());
+ seedDemo(db);
+ const owner='demo-user';
+ setTaskConsent(owner);
+ const removed=saveTask(db,owner,{title:'Deleted elsewhere'});
+ const kept=saveTask(db,owner,{title:'Original'});
+ await queueTask(owner,'PATCH',removed.id,{done:true});
+ await queueTask(owner,'PATCH',kept.id,{title:'Offline title'});
+ deleteTask(db,owner,removed.id);
+ const added=saveTask(db,owner,{title:'Added elsewhere'});
+ saveTask(db,owner,{title:'Online title',notes:'Other device'},kept.id);
+ const result=await syncTasks(owner,listTasks(db,owner),async(method,id,fields)=>{
+  assert.equal(method,'PATCH');
+  return saveTask(db,owner,fields,id);
+ });
+ assert.match(result.failure,/404/);
+ assert.deepEqual(pendingTasks(owner).map(edit=>edit.id),[removed.id]);
+ assert.ok(result.tasks.some(task=>task.id===added.id));
+ const saved=readTask(db,owner,kept.id);
+ assert.equal(saved.notes,'Other device');
+ // Same-field edits currently use the last write, even if it was queued first.
+ assert.equal(saved.title,'Offline title');
 });
 
 test('a forbidden edit stays queued without blocking other tasks',async t=>{
