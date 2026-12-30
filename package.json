@@ -28,7 +28,10 @@
     "native:android:app": "dotnet build native/WickCentral.App/WickCentral.App.csproj -p:TargetFrameworksOverride=net8.0-android",
     "native:ios:app": "bash native/NextBlock/build.sh simulator",
     "native:app:smoke": "dotnet run --project native/WickCentral.Core.Smoke/WickCentral.Core.Smoke.csproj",
-    "test:screenshots": "node tests/browser/screenshots.mjs"
+    "test:screenshots": "node tests/browser/screenshots.mjs",
+    "test:visual": "node tests/browser/visual.mjs",
+    "visual:update": "node tests/browser/visual.mjs --update",
+    "visual:probe": "node tests/browser/visual.mjs --probe"
   },
   "dependencies": {
     "web-push": "^3.6.7"

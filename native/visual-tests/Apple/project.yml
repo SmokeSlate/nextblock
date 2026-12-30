@@ -1,0 +1,48 @@
+name: VisualChecks
+options:
+  deploymentTarget:
+    iOS: '18.0'
+    macOS: '15.0'
+settings:
+  base:
+    GENERATE_INFOPLIST_FILE: YES
+    SWIFT_VERSION: '5.0'
+    CODE_SIGNING_ALLOWED: NO
+targetTemplates:
+  checks:
+    type: bundle.unit-test
+    sources:
+      - ../../NextBlock/App
+      - ../../NextBlock/Shared
+      - VisualChecks.swift
+targets:
+  PhoneChecks:
+    platform: iOS
+    templates: [checks]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: invalid.example.visual.phone
+      SUPPORTED_PLATFORMS: iphonesimulator
+    sources:
+      - path: ../../WickCentral.App/Resources/Fonts/NextBlockDisplay-Regular.ttf
+        buildPhase: resources
+      - path: ../../NextBlock/Fonts
+        includes: ["*.ttf"]
+        buildPhase: resources
+  MacChecks:
+    platform: macOS
+    templates: [checks]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: invalid.example.visual.mac
+schemes:
+  PhoneChecks:
+    build:
+      targets:
+        PhoneChecks: [test]
+    test:
+      targets: [PhoneChecks]
+  MacChecks:
+    build:
+      targets:
+        MacChecks: [test]
+    test:
+      targets: [MacChecks]
