@@ -575,6 +575,9 @@ public sealed partial class WickCentralApi(HttpClient http, Action<Action>? enqu
         StoreCache(owner, "settings", data, TimeSpan.FromMinutes(5), revision: revision);
         return data;
     }
+    public Task<ScheduleSettings> SetLunchOrder(DateOnly date, string? order, CancellationToken ct = default) =>
+        UpdateScheduleSettings(new { lunchOrderEdit = new { date = date.ToString("O"), order } }, ct);
+
     public async Task<ScheduleSettings> UpdateScheduleSettings(object patch, CancellationToken ct = default)
     {
         var owner = SessionEnded;
@@ -636,15 +639,31 @@ public sealed partial class WickCentralApi(HttpClient http, Action<Action>? enqu
             lock (dataCacheLock)
             {
                 owner.ThrowIfCancellationRequested();
-                if (journal is { Changes.Count: > 0 }) return journal.Rows;
                 revision = BeginRead("tasks").Revision;
             }
         }
-        var data = await AllWork<PersonalTask>("api/v1/tasks?limit=500", owner, ct).ConfigureAwait(false);
+        List<PersonalTask> data;
+        try { data = await AllWork<PersonalTask>("api/v1/tasks?limit=500", owner, ct).ConfigureAwait(false); }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException or WickCentralApiException { StatusCode: >= 500 })
+        {
+            owner.ThrowIfCancellationRequested();
+            ct.ThrowIfCancellationRequested();
+            lock (dataCacheLock)
+            {
+                owner.ThrowIfCancellationRequested();
+                if (journal is { Changes.Count: > 0 }) return journal.Rows;
+            }
+            throw;
+        }
         lock (dataCacheLock)
         {
-            StoreCache(owner, "tasks", data, TimeSpan.FromMinutes(3), revision: revision);
-            if (journal != null && !journal.Rows.SequenceEqual(data)) SaveJournal(new(data, []));
+            owner.ThrowIfCancellationRequested();
+            ct.ThrowIfCancellationRequested();
+            if (readRevisions.GetValueOrDefault("tasks") != revision) throw new CacheInvalidatedException();
+            var pending = journal is { Changes.Count: > 0 };
+            if (pending) data = OverlayChanges(data, journal!);
+            if (journal != null && !journal.Rows.SequenceEqual(data)) SaveJournal(new(data, journal.Changes));
+            StoreCache(owner, "tasks", data, pending ? TimeSpan.Zero : TimeSpan.FromMinutes(3), revision: revision);
         }
         return data;
     }

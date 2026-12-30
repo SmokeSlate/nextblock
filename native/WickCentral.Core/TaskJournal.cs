@@ -10,6 +10,10 @@ public sealed partial class WickCentralApi
     public string? TaskSyncError { get; private set; }
     public int PendingTaskChanges { get { lock (dataCacheLock) return journal?.Changes.Count ?? 0; } }
 
+    public sealed record RejectedTask(string Id, string Title, string Reason);
+    private readonly Dictionary<string, RejectedTask> rejectedTasks = new();
+    public RejectedTask[] RejectedTasks { get { lock (dataCacheLock) return [.. rejectedTasks.Values]; } }
+
     private sealed record Change(string Id, string Kind, Dictionary<string, object?> Fields);
     private sealed record Journal(List<PersonalTask> Rows, List<Change> Changes);
     private Journal? journal;
@@ -68,6 +72,7 @@ public sealed partial class WickCentralApi
             BindCredential(cachePrefix, key);
             journalKey = key;
             journal = null;
+            rejectedTasks.Clear();
             journalLoaded = false;
             LoadJournal();
         }
@@ -94,6 +99,30 @@ public sealed partial class WickCentralApi
         journal = next;
     }
 
+    private static PersonalTask ApplyFields(PersonalTask row, Dictionary<string, object?> fields)
+    {
+        var node = JsonSerializer.SerializeToNode(row, Json)!.AsObject();
+        foreach (var field in fields) node[field.Key] = JsonSerializer.SerializeToNode(field.Value, Json);
+        return node.Deserialize<PersonalTask>(Json)!;
+    }
+
+    // Preserve server fields we did not edit. Missing rows still need a local copy for recovery.
+    private static List<PersonalTask> OverlayChanges(List<PersonalTask> remote, Journal pending)
+    {
+        var changes = pending.Changes.ToLookup(edit => edit.Id);
+        var rows = new List<PersonalTask>();
+        var seen = new HashSet<string>();
+        foreach (var task in remote)
+        {
+            seen.Add(task.Id);
+            var edits = changes[task.Id];
+            if (edits.Any(edit => edit.Kind == "delete")) continue;
+            rows.Add(edits.Aggregate(task, (row, edit) => ApplyFields(row, edit.Fields)));
+        }
+        rows.AddRange(pending.Rows.Where(row => !seen.Contains(row.Id) && changes.Contains(row.Id)));
+        return rows;
+    }
+
     private async Task<PersonalTask> QueueChange(string id, string kind, Dictionary<string, object?> fields, CancellationToken ct)
     {
         var owner = SessionEnded;
@@ -110,13 +139,12 @@ public sealed partial class WickCentralApi
                 if (kind == "delete") rows.RemoveAt(index);
                 else
                 {
-                    var node = JsonSerializer.SerializeToNode(row, Json)!.AsObject();
-                    foreach (var field in fields) node[field.Key] = JsonSerializer.SerializeToNode(field.Value, Json);
-                    row = node.Deserialize<PersonalTask>(Json)!;
+                    row = ApplyFields(row, fields);
                     if (index < 0) rows.Insert(0, row);
                     else rows[index] = row;
                 }
                 SaveJournal(new(rows, [.. journal?.Changes ?? [], new(id, kind, fields)]));
+                rejectedTasks.Remove(id);
                 StoreCache(owner, "tasks", rows, TimeSpan.Zero, persist: false);
                 return row;
             }
@@ -135,9 +163,35 @@ public sealed partial class WickCentralApi
             catch (UnauthorizedAccessException) { }
         }
         journal = null;
+        rejectedTasks.Clear();
         journalKey = null;
         journalLoaded = false;
         TaskSyncError = null;
+    }
+
+    // Refetch before dropping a rejected task. A failed read or newer edit leaves the queue intact.
+    public async Task DiscardRejectedTask(RejectedTask rejected)
+    {
+        var owner = SessionEnded;
+        await replay.WaitAsync(owner).ConfigureAwait(false);
+        try
+        {
+            var remote = await AllWork<PersonalTask>("api/v1/tasks?limit=500", owner, owner).ConfigureAwait(false);
+            lock (dataCacheLock)
+            {
+                owner.ThrowIfCancellationRequested();
+                if (!ReferenceEquals(rejectedTasks.GetValueOrDefault(rejected.Id), rejected))
+                    throw new InvalidOperationException("This task changed. Review the latest edit first.");
+                var remaining = journal!.Changes.Where(edit => edit.Id != rejected.Id).ToList();
+                var rows = OverlayChanges(remote, new(journal.Rows, remaining));
+                SaveJournal(new(rows, remaining));
+                rejectedTasks.Remove(rejected.Id);
+                TaskSyncError = rejectedTasks.Values.FirstOrDefault()?.Reason;
+                StoreCache(owner, "tasks", rows, TimeSpan.Zero, persist: false);
+            }
+        }
+        finally { replay.Release(); }
+        TaskChangesUpdated?.Invoke();
     }
 
     public async Task SyncTasks()
@@ -169,6 +223,8 @@ public sealed partial class WickCentralApi
                         owner.ThrowIfCancellationRequested();
                         TaskSyncError = error.Message;
                         blocked.Add(change.Id);
+                        var title = journal!.Rows.Find(row => row.Id == change.Id)?.Title ?? $"Deletion ({change.Id})";
+                        rejectedTasks[change.Id] = new(change.Id, title, error.Message);
                     }
                     continue;
                 }
@@ -181,6 +237,7 @@ public sealed partial class WickCentralApi
                     if (saved != null && !remaining.Any(item => item.Id == change.Id))
                         rows = rows.Select(row => row.Id == change.Id ? saved : row).ToList();
                     SaveJournal(new(rows, remaining));
+                    rejectedTasks.Remove(change.Id);
                     StoreCache(owner, "tasks", rows, TimeSpan.Zero, persist: false);
                     if (remaining.Count == 0) TaskSyncError = null;
                 }

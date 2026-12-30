@@ -2758,9 +2758,14 @@ public sealed class TodayPage : DataPage
                 var group = past && (nextPeriod is not null || phone) ? earlier : timeline;
                 var row = Ui.PeriodRow(slot, name, room, slot == current, past, out var chevron);
                 var lunchPeriod = slot.Type == "lunch" || slot.ContainsLunch;
-                if (lunchPeriod)
+                if (lunchPeriod && day.FixedLunchOrder)
                 {
-                    var picker = LunchOrderPicker(settings);
+                    if (chevron is not null) chevron.IsVisible = false;
+                    group.Children.Add(row);
+                }
+                else if (lunchPeriod)
+                {
+                    var picker = LunchOrderPicker(settings, date);
                     picker.IsVisible = lunchOrderExpanded;
                     if (chevron is not null) chevron.Rotation = lunchOrderExpanded ? 90 : 0;
                     row.AutomationId = "Choose lunch order";
@@ -2884,7 +2889,7 @@ public sealed class TodayPage : DataPage
             await ShowSelection(dir);
         });
 
-    private View LunchOrderPicker(ScheduleSettings settings)
+    private View LunchOrderPicker(ScheduleSettings settings, DateOnly date)
     {
         var selected = settings.LunchOrderDays?.GetValueOrDefault(date.ToString("O")) ?? "";
         var buttons = new FlexLayout { Wrap = FlexWrap.Wrap, Direction = FlexDirection.Row, AlignItems = FlexAlignItems.Center };
@@ -2901,11 +2906,7 @@ public sealed class TodayPage : DataPage
                 saving = true;
                 try
                 {
-                    var days = new Dictionary<string, string>(settings.LunchOrderDays ?? []);
-                    var key = date.ToString("O");
-                    if (value.Length == 0) days.Remove(key);
-                    else days[key] = value;
-                    await Api.UpdateScheduleSettings(new { lunchOrderDays = days });
+                    await Api.SetLunchOrder(date, value.Length == 0 ? null : value);
                     await Reload();
                 }
                 catch (Exception error) { await ShowError("Lunch order", error.Message); }
@@ -3630,6 +3631,23 @@ public sealed class WorkPage : DataPage
         var pending = Api.PendingTaskChanges;
         if (pending > 0)
             tasksColumn.Children.Add(Ui.Detail($"{pending} pending · {Api.TaskSyncError ?? "Saved on this device"}"));
+
+        foreach (var rejected in Api.RejectedTasks)
+        {
+            var discard = Ui.QuietAction("Discard local changes");
+            discard.Clicked += async (_, _) =>
+            {
+                var message = $"Discard all unsynced changes to {rejected.Title}? This restores the server copy, or removes the task if it was deleted elsewhere.";
+#if NET10_0_OR_GREATER
+                if (!await DisplayAlertAsync("Discard changes?", message, "Discard", "Cancel")) return;
+#else
+                if (!await DisplayAlert("Discard changes?", message, "Discard", "Cancel")) return;
+#endif
+                try { await Api.DiscardRejectedTask(rejected); }
+                catch (Exception error) { await ShowError("Task", error.Message); }
+            };
+            tasksColumn.Children.Add(Ui.Card(Ui.Detail($"{rejected.Title}: {rejected.Reason}"), discard));
+        }
 
         var weekEnd = filter == "week" ? SchoolClock.Today().AddDays(7) : default;
         var hasTasks = false;

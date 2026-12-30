@@ -65,4 +65,4 @@ Both layouts put assignments below the schedule on narrow screens. Upcoming star
 
 ## Checks
 
-Run `npm test` and `npm run check`. With Playwright and Chromium available, run `node tests/browser/next-block-primary.mjs` to check school sign-in, admin permissions, same-origin writes and sign-out on an isolated demo database. Set `CHROMIUM` to the local Chrome executable if needed. Run `node tests/browser/offline-tasks.mjs` to check offline edits and sign-out.
+Run `npm test` and `npm run check`. With Playwright and Chromium available, run `node tests/browser/next-block-primary.mjs` to check school sign-in, admin permissions, same-origin writes and sign-out on an isolated demo database. Set `CHROMIUM` to the local Chrome executable if needed. Run `node tests/browser/offline-tasks.mjs` to check offline edits and sign-out. Run `node tests/browser/task-replay.mjs` to check concurrent edits from a second device, explicit clears and replay after restart.

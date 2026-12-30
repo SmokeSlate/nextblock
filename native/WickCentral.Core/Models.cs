@@ -17,7 +17,8 @@ public sealed record SchoolDay(
     [property: JsonPropertyName("open")] bool Open,
     [property: JsonPropertyName("reason")] string? Reason,
     [property: JsonPropertyName("rotationIndex")] int? RotationIndex,
-    [property: JsonPropertyName("slots")] List<ScheduleSlot> Slots);
+    [property: JsonPropertyName("slots")] List<ScheduleSlot> Slots,
+    [property: JsonPropertyName("fixedLunchOrder")] bool FixedLunchOrder = false);
 
 public sealed record ScheduleSlot(
     [property: JsonPropertyName("label")] string Label,

@@ -633,6 +633,79 @@ try
 }
 finally { replayFolder.Delete(true); }
 
+var pendingFolder = Directory.CreateTempSubdirectory("pending-");
+try
+{
+    var offline = false;
+    var taskList = """{"data":[{"id":"a","title":"Missing"},{"id":"b","title":"Before"},{"id":"c","title":"Delete"}]}""";
+    using var transport = new HttpClient(new StubHandler(request =>
+    {
+        if (offline) throw new HttpRequestException("offline");
+        if (request.Method == HttpMethod.Get) return Response(taskList);
+        return new HttpResponseMessage(request.RequestUri!.AbsolutePath.EndsWith("/a") ?
+            HttpStatusCode.NotFound : HttpStatusCode.Forbidden) { Content = new StringContent("{}") };
+    }));
+    WickCentralApi Restart() => new(transport) { Token = "fixture", TaskDirectory = pendingFolder.FullName };
+    var client = Restart();
+    await client.Tasks();
+    await client.SetTaskDone("a", true);
+    await client.SetTaskDone("b", true);
+    await client.DeleteTask("c");
+    await client.SyncTasks();
+    taskList = """{"data":[{"id":"b","title":"New title"},{"id":"c","title":"Delete"},{"id":"d","title":"New task"}]}""";
+    var rows = await client.Tasks();
+    if (!rows.Any(t => t.Id == "a" && t.Done) || !rows.Any(t => t.Id == "d") || rows.Any(t => t.Id == "c") ||
+        !rows.Any(t => t.Id == "b" && t.Done && t.Title == "New title") || client.PendingTaskChanges != 3)
+        throw new Exception("Pending task edits masked remote changes or a deletion came back");
+    var retry = Restart();
+    offline = true;
+    if (!(await retry.Tasks()).SequenceEqual(rows) || retry.PendingTaskChanges != 3)
+        throw new Exception("Offline restart lost merged tasks or pending edits");
+    offline = false;
+    await retry.Tasks();
+    var rejected = retry.RejectedTasks.Single(t => t.Id == "a");
+    offline = true;
+    try { await retry.DiscardRejectedTask(rejected); throw new Exception("Discard without a fresh copy"); }
+    catch (HttpRequestException) { }
+    if (retry.PendingTaskChanges != 3) throw new Exception("Read failure dropped pending changes");
+    offline = false;
+    await retry.DiscardRejectedTask(rejected);
+    var restored = Restart();
+    if (!restored.TryCachedTasks(out var copy, out _) || restored.PendingTaskChanges != 2 ||
+        copy.Any(t => t.Id is "a" or "c") || !copy.Any(t => t.Id == "b" && t.Done))
+        throw new Exception("Discard affected unrelated edits");
+    var stale = retry.RejectedTasks.Single(t => t.Id == "b");
+    await retry.SetTaskDone("b", false);
+    await retry.SyncTasks();
+    try { await retry.DiscardRejectedTask(stale); throw new Exception("Stale confirmation lost newer edits"); }
+    catch (InvalidOperationException) { }
+    if (retry.PendingTaskChanges != 3) throw new Exception("Stale discard modified the journal");
+}
+finally { pendingFolder.Delete(true); }
+
+{
+    var patches = new List<JsonElement>();
+    using var httpLunch = new HttpClient(new AsyncStubHandler(async (request, ct) =>
+    {
+        if (request.Method != HttpMethod.Patch || request.RequestUri!.AbsolutePath != "/api/v1/settings")
+            throw new Exception("Unexpected lunch request");
+        patches.Add(JsonSerializer.Deserialize<JsonElement>(await request.Content!.ReadAsStringAsync(ct)));
+        return Response("""{"data":{"lunchOrderDays":{"2026-09-10":"eat_then_meet"}}}""");
+    }));
+    var client = new WickCentralApi(httpLunch) { Token = "lunch" };
+    var date = new DateOnly(2026,9,9);
+    await client.SetLunchOrder(date, "meet_then_eat");
+    await client.SetLunchOrder(date, null);
+    if (patches.Any(p => p.EnumerateObject().Count() != 1 ||
+            p.GetProperty("lunchOrderEdit").GetProperty("date").GetString() != "2026-09-09") ||
+        patches[0].GetProperty("lunchOrderEdit").GetProperty("order").GetString() != "meet_then_eat" ||
+        patches[1].GetProperty("lunchOrderEdit").GetProperty("order").ValueKind != JsonValueKind.Null ||
+        !client.TryCachedScheduleSettings(out var saved, out _) || saved.LunchOrderDays?["2026-09-10"] != "eat_then_meet")
+        throw new Exception("Lunch edits must only change the selected date");
+    var fixedDay = JsonSerializer.Deserialize<SchoolDay>("""{"date":"2027-01-19","fixedLunchOrder":true,"slots":[]}""");
+    if (fixedDay?.FixedLunchOrder != true) throw new Exception("Fixed lunch order was ignored");
+}
+
 Console.WriteLine("Native API client protocol checks passed.");
 
 sealed class TestSecrets : ISecretStore
