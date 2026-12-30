@@ -946,7 +946,22 @@ ui.addEventListener('submit',async event=>{
   if(form.id==='profile-form')await saveSettings(v,'Your profile is saved.');
   if(form.id==='blocks-form')await saveSettings({blockNames:Object.fromEntries(BLOCKS.map(b=>[b,v['name-'+b]])),rooms:Object.fromEntries(BLOCKS.map(b=>[b,v['room-'+b]]))},'Block details saved.');
   if(form.id==='date-form'){if(!safeDate(v.date))throw new Error('Choose a date between 1900 and 2099.');selected=v.date;if(tab==='today')mode='day';expandedLunchDate='';closeModal();render();window.scrollTo(0,0);}
-  if(form.id==='task-form'){if(!v.title.trim())throw Error('Enter a reminder title.');const id=form.dataset.id;const result=await writeTask(id?'PATCH':'POST',id,{...v,notify:f.has('notify')});closeModal();updateReminders(result.task);if(!id&&tab!=='reminders')switchTab('reminders');toast(id?'Reminder updated.':'Reminder added.');}
+  if(form.id==='task-form'){
+   if(!v.title.trim())throw Error('Enter a reminder title.');
+   const id=form.dataset.id, fields={...v,notify:f.has('notify')};
+   if(id){
+    // Compare with what was displayed when the editor opened, even after a refresh.
+    for(const key of Object.keys(fields)){
+     const input=form.elements.namedItem(key);
+     if(fields[key]===(key==='notify'?input.defaultChecked:input.defaultValue))delete fields[key];
+    }
+    if(!Object.keys(fields).length){closeModal();return;}
+   }
+   const result=await writeTask(id?'PATCH':'POST',id,fields);
+   closeModal();updateReminders(result.task);
+   if(!id&&tab!=='reminders')switchTab('reminders');
+   toast(id?'Reminder updated.':'Reminder added.');
+  }
   if(form.id==='api-token-form'){const result=await api('/api/developer/tokens',{method:'POST',body:{name:v.name,scopes:new FormData(form).getAll('scope'),expiresInDays:Number(v.expiresInDays)}});await refresh();openModal('Copy your API token',`<p>Next Block will not show this token again.</p><pre id="issued-api-token" class="api-token-value">${h(result.token)}</pre><div class="form-actions"><button class="btn" data-action="copy-api-token" type="button">Copy token</button><button class="btn primary" data-action="close-modal" type="button">Done</button></div>`);}
   if(form.id==='oauth-client-form'){const result=await api('/api/developer/oauth-clients',{method:'POST',body:{name:v.name,scopes:new FormData(form).getAll('scope'),redirectUris:v.redirectUris.split(/\r?\n/).map(uri=>uri.trim()).filter(Boolean)}});await refresh();openModal('App registered',`<p>Use this public client ID with the authorization code and PKCE flow. The client ID remains visible in Settings.</p><pre class="api-token-value">${h(result.id)}</pre><div class="form-actions"><button class="btn primary" data-action="close-modal" type="button">Done</button></div>`);}
    if(form.id==='delete-account-form'){await api('/api/account',{method:'DELETE',body:v});await clearOffline();closeModal();data=null;if(management)return await management.signedOut();renderLogin();toast('Account deleted.');}
