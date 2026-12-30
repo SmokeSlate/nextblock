@@ -4,6 +4,12 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using WickCentral.Core;
 
+if (args is ["--parity"])
+{
+    Environment.ExitCode = await ParityChecks.Run();
+    return;
+}
+
 const string instructions = "Read (https://example.com/wiki/Math_(topic)).\nThen visit www.example.org. Ignore javascript:alert(1).";
 var parts = AssignmentLinks.Parse(instructions).ToArray();
 if (string.Concat(parts.Select(part => part.Text)) != instructions ||
